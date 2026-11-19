@@ -32,7 +32,7 @@ Kontrak lengkap: `docs/frontend.md`. Design: `docs/superpowers/specs/`.
 
 ```bash
 flutter analyze          # 0 error/warning
-flutter test             # 29 tes
+flutter test             # 30 tes
 ```
 
 Larangan web (tidak boleh ada di `lib/`): `dart:io`, `File`, `Image.file`,

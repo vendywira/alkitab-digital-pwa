@@ -31,6 +31,13 @@ abstract class _BibleStore with Store {
   @observable
   String translation = 'TB';
 
+  /// Rentang ayat yang baru dibuka dari referensi (0 = tidak ada).
+  @observable
+  int rangeStart = 0;
+
+  @observable
+  int rangeEnd = 0;
+
   late final Computed<BookRow?> _currentBook = Computed(() {
     for (final b in books) {
       if (b.id == bookId) return b;
@@ -61,10 +68,20 @@ abstract class _BibleStore with Store {
 
   @action
   Future<void> open(int newBookId, int newChapter) async {
+    final maxChapter = books
+            .where((b) => b.id == newBookId)
+            .map((b) => b.chapterCount)
+            .firstOrNull ??
+        1;
     bookId = newBookId;
-    chapter = newChapter;
+    chapter = newChapter.clamp(1, maxChapter);
+    rangeStart = 0;
+    rangeEnd = 0;
     await _loadVerses();
   }
+
+  @action
+  Future<void> openChapter(int delta) => open(bookId, chapter + delta);
 
   @action
   Future<void> _loadVerses() async {
@@ -103,5 +120,7 @@ abstract class _BibleStore with Store {
     final book = books.where((b) => b.name == name).firstOrNull;
     if (book == null) return;
     await open(book.id, ref.chapter);
+    rangeStart = ref.wholeChapter ? 0 : ref.startVerse;
+    rangeEnd = ref.wholeChapter ? 0 : ref.endVerse;
   }
 }

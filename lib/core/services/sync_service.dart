@@ -4,7 +4,8 @@ import '../db/user_db.dart';
 import '../network/api_client.dart';
 import 'download_service.dart';
 
-enum SyncOutcome { upToDate, serverOlder, updated, failed }
+/// `downloaded` = paket terverifikasi tersimpan, dipakai saat app dibuka ulang.
+enum SyncOutcome { upToDate, serverOlder, downloaded, failed }
 
 /// Swap atomik: pointer versi dipindah hanya setelah kandidat divalidasi.
 /// Rename file tidak tersedia di IndexedDB, jadi pointer = operasi atomik.
@@ -49,9 +50,10 @@ class SyncService {
         local,
         manifest.version,
         ok ? 'downloaded' : 'failed',
-        ok ? 'paket siap, menunggu impor DB' : 'checksum/unduhan gagal',
+        ok ? 'paket tersimpan + checksum cocok' : 'checksum/unduhan gagal',
       );
-      return ok ? SyncOutcome.updated : SyncOutcome.failed;
+      // v1 belum punya backend penerapan; paket tidak diklaim aktif.
+      return ok ? SyncOutcome.downloaded : SyncOutcome.failed;
     } catch (e) {
       await userDb.logSync(local, -1, 'failed', e.toString());
       return SyncOutcome.failed;

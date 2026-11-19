@@ -9,6 +9,7 @@ import '../../shared/widgets/app_top_bar.dart';
 import '../../shared/widgets/tag_chip.dart';
 import 'attachment_sheet.dart';
 import 'tag_sheet.dart';
+import '../video_player/video_sheet.dart';
 
 /// Editor catatan: teks bebas + toolbar + tag + media.
 class NoteEditorScreen extends StatefulWidget {
@@ -228,6 +229,14 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                         icon: const Icon(Icons.close, size: 18),
                         onPressed: () => setState(() => attachments.remove(a)),
                       ),
+                      onTap: a.kind.value == 'video'
+                          ? () => showVideoSheet(
+                                context,
+                                storageKey: a.storageKey.value,
+                              )
+                          : a.kind.value == 'voice'
+                              ? null
+                              : null,
                     ),
                 ],
                 Row(

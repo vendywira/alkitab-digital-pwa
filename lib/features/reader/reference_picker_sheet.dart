@@ -14,22 +14,37 @@ Future<void> showReferencePicker(BuildContext context) {
     isScrollControlled: true,
     child: SizedBox(
       height: MediaQuery.of(context).size.height * 0.62,
-      child: _ReferencePicker(scope: scope, onOpen: (ref) async {
-        await scope.bible.openReference(ref);
-        if (context.mounted) {
-          Navigator.of(context).pop();
-          context.go('/baca');
-        }
-      }),
+      child: _ReferencePicker(
+        scope: scope,
+        onOpen: (ref) async {
+          await scope.bible.openReference(ref);
+          if (context.mounted) {
+            Navigator.of(context).pop();
+            context.go('/baca');
+          }
+        },
+        onOpenChapter: (bookId, chapter) async {
+          await scope.bible.open(bookId, chapter);
+          if (context.mounted) {
+            Navigator.of(context).pop();
+            context.go('/baca');
+          }
+        },
+      ),
     ),
   );
 }
 
 class _ReferencePicker extends StatefulWidget {
-  const _ReferencePicker({required this.scope, required this.onOpen});
+  const _ReferencePicker({
+    required this.scope,
+    required this.onOpen,
+    required this.onOpenChapter,
+  });
 
   final dynamic scope;
   final Future<void> Function(VerseRef ref) onOpen;
+  final Future<void> Function(int bookId, int chapter) onOpenChapter;
 
   @override
   State<_ReferencePicker> createState() => _ReferencePickerState();
@@ -149,16 +164,9 @@ class _ReferencePickerState extends State<_ReferencePicker> {
             children: [
               for (var v = 1; v <= 31; v++)
                 _pill('$v', false, () {
-                  final name = books
-                      .where((b) => b.id == bookId)
-                      .map((b) => b.name)
-                      .firstOrNull;
-                  widget.onOpen(VerseRef(
-                    bookQuery: resolveKeyFor(name),
-                    chapter: chapter,
-                    startVerse: v,
-                    endVerse: v,
-                  ));
+                  if (bookId != null) {
+                    widget.onOpenChapter(bookId!, chapter);
+                  }
                 }),
             ],
           ),
@@ -243,19 +251,4 @@ class _ReferencePickerState extends State<_ReferencePicker> {
       ),
     );
   }
-}
-
-/// `Yohanes` → alias kunci (`yoh`).
-String resolveKeyFor(String? name) {
-  const map = {
-    'Kejadian': 'kej',
-    'Keluaran': 'kel',
-    'Mazmur': 'mzm',
-    'Yohanes': 'yoh',
-    'Rut': 'rut',
-    'Matius': 'mat',
-    'Roma': 'rom',
-    'Wahyu': 'why',
-  };
-  return map[name] ?? (name ?? '').toLowerCase();
 }

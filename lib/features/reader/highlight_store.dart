@@ -7,9 +7,10 @@ import '../../core/db/user_db.dart';
 part 'highlight_store.g.dart';
 
 class _NoteUndo {
-  _NoteUndo(this.note, this.links);
+  _NoteUndo(this.note, this.links, this.attachments);
   final NoteRow note;
   final List<NoteTagsCompanion> links;
+  final List<AttachmentRow> attachments;
 }
 
 // store koleksi
@@ -85,6 +86,12 @@ abstract class _HighlightStore with Store {
       for (final b in bookmarks) {
         verseLabels[b.verseId] = verseLabelFor(names, b.verseId);
       }
+      for (final h in highlights) {
+        verseLabels.putIfAbsent(
+          h.verseId,
+          () => verseLabelFor(names, h.verseId),
+        );
+      }
       isLoading = false;
     } catch (e) {
       error = e.toString();
@@ -149,7 +156,11 @@ abstract class _HighlightStore with Store {
     _undo.clear();
     for (final id in ids) {
       final note = notes.firstWhere((n) => n.id == id);
-      _undo.add(_NoteUndo(note, await db.linksOf([id])));
+      _undo.add(_NoteUndo(
+        note,
+        await db.linksOf([id]),
+        await db.attachmentsOf(id),
+      ));
     }
     await db.deleteNotes(ids);
     clearSelection();
@@ -163,6 +174,9 @@ abstract class _HighlightStore with Store {
     _undo.clear();
     await db.restoreNotes(items.map((e) => e.note).toList());
     await db.restoreTags(items.expand((e) => e.links).toList());
+    for (final e in items) {
+      await db.restoreAttachments(e.attachments);
+    }
     await load();
   }
 

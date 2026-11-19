@@ -51,6 +51,20 @@ void main() {
     expect(store.tagsByNote.length, tagCountBefore);
   });
 
+  test('undo mengembalikan lampiran catatan', () async {
+    await store.seedDemo();
+    final note = store.notes.firstWhere((n) => n.verseId == 1001003);
+    final before = await user.attachmentsOf(note.id);
+    expect(before, isNotEmpty);
+
+    store.toggleSelect(note.id);
+    await store.deleteSelected();
+    expect(await user.attachmentsOf(note.id), isEmpty);
+
+    await store.undoDelete();
+    expect((await user.attachmentsOf(note.id)).length, before.length);
+  });
+
   test('highlight bisa dipasang dan dihapus', () async {
     await store.setHighlight(1001003, 'yellow');
     expect(store.highlights.single.verseId, 1001003);

@@ -9,12 +9,14 @@ class VerseList extends StatelessWidget {
   const VerseList({
     required this.verses,
     required this.highlightColorOf,
+    required this.isSelected,
     required this.onTapVerse,
     super.key,
   });
 
   final List<db.VerseRow> verses;
   final Color? Function(int verseId) highlightColorOf;
+  final bool Function(dynamic verse) isSelected;
   final void Function(db.VerseRow verse) onTapVerse;
 
   @override
@@ -33,6 +35,7 @@ class VerseList extends StatelessWidget {
           number: v.verse,
           text: v.verseText,
           highlighted: highlightColorOf(v.id) != null,
+          selected: isSelected(v),
           onTap: () => onTapVerse(v),
         );
       },

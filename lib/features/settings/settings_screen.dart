@@ -44,6 +44,20 @@ class SettingsScreen extends StatelessWidget {
           ),
           _row(
             context,
+            icon: Icons.bookmark_border,
+            label: 'Bookmark saya',
+            value: '',
+            onTap: () => context.push('/bookmark'),
+          ),
+          _row(
+            context,
+            icon: Icons.brush_outlined,
+            label: 'Sorotan saya',
+            value: '',
+            onTap: () => context.push('/sorotan'),
+          ),
+          _row(
+            context,
             icon: Icons.info_outline,
             label: 'Tentang Alkitab',
             value: 'v1.0.0',

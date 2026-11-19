@@ -18,9 +18,8 @@ abstract class _VideoStore with Store {
   @observable
   String? error;
 
-  late final Computed<VideoPlayerController?> _controller =
-      Computed(() => service.controller);
-  VideoPlayerController? get controller => _controller.value;
+  @observable
+  VideoPlayerController? controller;
 
   @action
   Future<void> open(String blobUrl) async {
@@ -28,6 +27,7 @@ abstract class _VideoStore with Store {
     error = null;
     try {
       ready = await service.openBlob(blobUrl);
+      controller = service.controller;
       if (!ready) error = 'Video demo belum tersedia di perangkat ini.';
     } catch (e) {
       error = 'Video tidak bisa dibuka.';

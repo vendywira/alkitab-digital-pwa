@@ -235,6 +235,21 @@ class UserDb extends _$UserDb {
         }
       });
 
+  Future<void> restoreAttachments(List<AttachmentRow> rows) async {
+    for (final r in rows) {
+      await into(attachments).insertOnConflictUpdate(
+        AttachmentsCompanion.insert(
+          id: Value(r.id),
+          noteId: r.noteId,
+          kind: r.kind,
+          storageKey: r.storageKey,
+          bytesSize: Value(r.bytesSize),
+          durationMs: Value(r.durationMs),
+        ),
+      );
+    }
+  }
+
   Future<List<AttachmentRow>> attachmentsOf(int noteId) =>
       (select(attachments)..where((a) => a.noteId.equals(noteId))).get();
 

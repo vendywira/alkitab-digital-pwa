@@ -51,13 +51,19 @@ abstract class _DownloadStore with Store {
     isLoading = true;
     error = null;
     progress = 0;
-    final ok = await service.downloadContent(
-      m,
-      onProgress: (p) => progress = p,
-    );
-    if (!ok) error = 'Unduhan gagal atau checksum tidak cocok. Coba lagi.';
-    done = ok;
-    isLoading = false;
-    return ok;
+    try {
+      final ok = await service.downloadContent(
+        m,
+        onProgress: (p) => progress = p,
+      );
+      if (!ok) error = 'Unduhan gagal atau checksum tidak cocok. Coba lagi.';
+      done = ok;
+      return ok;
+    } catch (e) {
+      error = 'Paket tidak bisa diproses: ${e.runtimeType}';
+      return false;
+    } finally {
+      isLoading = false;
+    }
   }
 }

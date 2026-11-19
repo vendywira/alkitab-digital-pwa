@@ -31,7 +31,8 @@ abstract class _SyncStore with Store {
     message = switch (outcome!) {
       SyncOutcome.upToDate => 'Konten sudah terbaru.',
       SyncOutcome.serverOlder => 'Versi server lebih lama, diabaikan.',
-      SyncOutcome.updated => 'Paket baru terunduh dan terverifikasi.',
+      SyncOutcome.downloaded =>
+        'Paket baru terverifikasi. Penerapan otomatis belum aktif di build ini.',
       SyncOutcome.failed => 'Sinkron gagal. Data lama tetap dipakai.',
     };
     isSyncing = false;

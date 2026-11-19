@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
@@ -106,8 +107,9 @@ class _SearchScreenState extends State<SearchScreen> {
                               number: v.verse,
                               text: v.verseText,
                               highlighted: false,
-                              onTap: () {
-                                bible.open(v.bookId, v.chapter);
+                              onTap: () async {
+                                await bible.open(v.bookId, v.chapter);
+                                if (context.mounted) context.go('/baca');
                               },
                             ),
                           _section('Catatan', notes.length),

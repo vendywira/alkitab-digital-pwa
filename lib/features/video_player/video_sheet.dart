@@ -29,7 +29,16 @@ Future<void> showVideoSheet(BuildContext context, {String storageKey = 'demo-pos
                   foregroundColor: AppTokens.text,
                 ),
                 icon: const Icon(Icons.play_arrow),
-                onPressed: () => store.open(storageKey),
+                onPressed: () async {
+                  final url = await AppScope.of(context)
+                      .storage
+                      .getMediaUrl(storageKey, mime: 'video/mp4');
+                  if (url.isEmpty) {
+                    await store.open('');
+                    return;
+                  }
+                  await store.open(url);
+                },
               ),
             ),
           ),

@@ -124,7 +124,6 @@ abstract final class AppText {
     fontFamily: AppTokens.fontFamily,
     fontSize: AppTokens.fsVerse,
     height: 1.5,
-    color: AppTokens.text,
   );
 
   static const pericope = TextStyle(
@@ -144,7 +143,6 @@ abstract final class AppText {
   static const body = TextStyle(
     fontFamily: AppTokens.fontFamily,
     fontSize: AppTokens.fsBody,
-    color: AppTokens.text,
   );
 
   static const meta = TextStyle(
@@ -152,4 +150,10 @@ abstract final class AppText {
     fontSize: AppTokens.fsMeta,
     color: AppTokens.textMuted,
   );
+
+  /// Warna teks sekunder yang tetap terbaca di tema gelap.
+  static Color muted(BuildContext context) =>
+      Theme.of(context).brightness == Brightness.dark
+          ? const Color(0xFFBDBDBD)
+          : AppTokens.textMuted;
 }

@@ -93,6 +93,10 @@ class ReaderScreen extends StatelessWidget {
                           }
                           return null;
                         },
+                        isSelected: (v) =>
+                            bible.rangeEnd > 0 &&
+                            v.verse >= bible.rangeStart &&
+                            v.verse <= bible.rangeEnd,
                         onTapVerse: (v) => showVerseActions(
                           context,
                           verse: v,
@@ -101,11 +105,8 @@ class ReaderScreen extends StatelessWidget {
                       ),
               ),
               _ChapterBar(
-                onPrev: () => bible.open(
-                  bible.bookId,
-                  bible.chapter > 1 ? bible.chapter - 1 : 1,
-                ),
-                onNext: () => bible.open(bible.bookId, bible.chapter + 1),
+                onPrev: () => bible.openChapter(-1),
+                onNext: () => bible.openChapter(1),
                 onPick: () => showReferencePicker(context),
               ),
             ],
