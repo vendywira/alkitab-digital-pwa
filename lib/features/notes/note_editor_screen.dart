@@ -7,6 +7,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/db/user_db.dart';
+import '../../shared/note_markup.dart';
 import '../../shared/widgets/app_top_bar.dart';
 import '../video_player/video_sheet.dart';
 import 'attachment_sheet.dart';
@@ -30,7 +31,7 @@ class NoteEditorScreen extends StatefulWidget {
 }
 
 class _NoteEditorScreenState extends State<NoteEditorScreen> {
-  final body = TextEditingController();
+  final body = NoteTextController();
   final tags = <TagRow>[];
   final attachments = <AttachmentsCompanion>[];
   bool loading = true;
@@ -175,7 +176,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 _Toolbar(
                   onBold: () => _wrap('**', '**'),
                   onItalic: () => _wrap('*', '*'),
-                  onUnderline: () => _wrap('<u>', '</u>'),
+                  onUnderline: () => _wrap('__', '__'),
                   onList: () => _wrap('• ', ''),
                   onQuote: () => _wrap('"', '"'),
                   onAttach: _pickAttachment,
@@ -469,16 +470,23 @@ class _AttachmentCard extends StatelessWidget {
       'voice' => [
           _playCircle(40, 9),
           const SizedBox(width: AppTokens.space10),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('Rekaman suara', style: AppText.chip12),
-              const SizedBox(height: AppTokens.space2),
-              Text(_clock(attachment.durationMs.value), style: AppText.meta11),
-            ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Rekaman suara',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.chip12,
+                ),
+                const SizedBox(height: AppTokens.space2),
+                Text(_clock(attachment.durationMs.value), style: AppText.meta11),
+              ],
+            ),
           ),
-          const Spacer(),
+          const SizedBox(width: AppTokens.space8),
           SizedBox(
             width: 120,
             child: Stack(

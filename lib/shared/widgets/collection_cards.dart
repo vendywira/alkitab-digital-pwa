@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/db/content_db.dart';
 import '../../core/db/user_db.dart';
+import '../note_markup.dart';
 import 'kit.dart';
 
 const _swatches = {
@@ -75,7 +76,7 @@ class NoteCard extends StatelessWidget {
           ),
           const SizedBox(height: AppTokens.space6),
           Text(
-            note.body,
+            stripNoteMarkup(note.body),
             maxLines: 3,
             overflow: TextOverflow.ellipsis,
             style: AppText.body13.copyWith(

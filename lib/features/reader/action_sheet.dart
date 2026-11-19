@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/scope.dart';
@@ -18,105 +19,112 @@ Future<void> showVerseActions(
 }) {
   final scope = AppScope.of(context);
   final text = previewText.isEmpty ? verse.verseText : previewText;
-  final current = scope.highlights.highlights
-      .where((h) => h.verseId == verse.id)
-      .map((h) => h.color)
-      .firstOrNull;
 
   return showAppSheet<void>(
     context,
     title: reference,
-    child: SingleChildScrollView(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(AppTokens.space12),
-            decoration: BoxDecoration(
-              color: AppTokens.isDark(context)
-                  ? AppTokens.darkSurface
-                  : AppTokens.bg,
-              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-            ),
-            child: Text(
-              text,
-              style: AppText.body14.copyWith(
-                height: 1.45,
-                color: AppTokens.textOf(context),
-              ),
-            ),
-          ),
-          const SizedBox(height: AppTokens.space16),
-          Text('Warna highlight', style: AppText.meta11.copyWith(fontSize: AppTokens.fs12)),
-          const SizedBox(height: AppTokens.space8),
-          Row(
+    child: Observer(
+      builder: (_) {
+        final current = scope.highlights.highlights
+            .where((h) => h.verseId == verse.id)
+            .map((h) => h.color)
+            .firstOrNull;
+        return SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final entry in highlightSwatches.entries) ...[
-                _Swatch(
-                  key: Key('swatch-${entry.key}'),
-                  color: entry.value,
-                  selected: current == entry.key,
-                  onTap: () => scope.highlights.setHighlight(
-                    verse.id,
-                    current == entry.key ? null : entry.key,
+              Container(
+                padding: const EdgeInsets.all(AppTokens.space12),
+                decoration: BoxDecoration(
+                  color: AppTokens.isDark(context)
+                      ? AppTokens.darkSurface
+                      : AppTokens.bg,
+                  borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                ),
+                child: Text(
+                  text,
+                  style: AppText.body14.copyWith(
+                    height: 1.45,
+                    color: AppTokens.textOf(context),
                   ),
                 ),
-                const SizedBox(width: AppTokens.space8),
-              ],
+              ),
+              const SizedBox(height: AppTokens.space16),
+              Text(
+                'Warna highlight',
+                style: AppText.meta11.copyWith(fontSize: AppTokens.fs12),
+              ),
+              const SizedBox(height: AppTokens.space8),
+              Row(
+                children: [
+                  for (final entry in highlightSwatches.entries) ...[
+                    _Swatch(
+                      key: Key('swatch-${entry.key}'),
+                      color: entry.value,
+                      selected: current == entry.key,
+                      onTap: () => scope.highlights.setHighlight(
+                        verse.id,
+                        current == entry.key ? null : entry.key,
+                      ),
+                    ),
+                    const SizedBox(width: AppTokens.space8),
+                  ],
+                ],
+              ),
+              const SizedBox(height: AppTokens.space16),
+              Row(
+                children: [
+                  _ActionBox(
+                    icon: Icons.bookmark_border,
+                    label: 'Bookmark',
+                    onTap: () => scope.highlights.toggleBookmark(verse.id),
+                  ),
+                  const SizedBox(width: AppTokens.space4),
+                  _ActionBox(
+                    icon: Icons.edit_outlined,
+                    label: 'Catatan',
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      context.push(
+                        '/catatan/baru?verseId=${verse.id}&ref=$reference',
+                      );
+                    },
+                  ),
+                  const SizedBox(width: AppTokens.space4),
+                  _ActionBox(
+                    icon: Icons.ios_share,
+                    label: 'Bagikan',
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      showShareSheet(
+                        context,
+                        reference: reference,
+                        verseText: text,
+                      );
+                    },
+                  ),
+                  const SizedBox(width: AppTokens.space4),
+                  _ActionBox(
+                    icon: Icons.headphones_outlined,
+                    label: 'Dengar',
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      showAudioSheet(context);
+                    },
+                  ),
+                ],
+              ),
+              const SizedBox(height: AppTokens.space12),
+              Text(
+                'Ketuk ayat lain di layar untuk ubah rentang. Ketuk swatch lagi '
+                'untuk hapus highlight.',
+                style: AppText.meta11.copyWith(color: AppTokens.textFaint),
+              ),
             ],
           ),
-          const SizedBox(height: AppTokens.space16),
-          Row(
-            children: [
-              _ActionBox(
-                icon: Icons.bookmark_border,
-                label: 'Bookmark',
-                onTap: () => scope.highlights.toggleBookmark(verse.id),
-              ),
-              const SizedBox(width: AppTokens.space4),
-              _ActionBox(
-                icon: Icons.edit_outlined,
-                label: 'Catatan',
-                onTap: () {
-                  Navigator.of(context).pop();
-                  context.push(
-                    '/catatan/baru?verseId=${verse.id}&ref=$reference',
-                  );
-                },
-              ),
-              const SizedBox(width: AppTokens.space4),
-              _ActionBox(
-                icon: Icons.ios_share,
-                label: 'Bagikan',
-                onTap: () {
-                  Navigator.of(context).pop();
-                  showShareSheet(
-                    context,
-                    reference: reference,
-                    verseText: text,
-                  );
-                },
-              ),
-              const SizedBox(width: AppTokens.space4),
-              _ActionBox(
-                icon: Icons.headphones_outlined,
-                label: 'Dengar',
-                onTap: () {
-                  Navigator.of(context).pop();
-                  showAudioSheet(context);
-                },
-              ),
-            ],
-          ),
-          const SizedBox(height: AppTokens.space12),
-          Text(
-            'Ketuk ayat lain di layar untuk ubah rentang. Ketuk swatch lagi '
-            'untuk hapus highlight.',
-            style: AppText.meta11.copyWith(color: AppTokens.textFaint),
-          ),
-        ],
-      ),
+        );
+      },
     ),
   );
 }

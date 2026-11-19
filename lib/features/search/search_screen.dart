@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
+import '../../shared/note_markup.dart';
 import '../../shared/widgets/app_top_bar.dart';
 import '../../shared/widgets/collection_cards.dart';
 import '../../shared/widgets/empty_state.dart';
@@ -155,7 +156,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                       ),
                                       const SizedBox(height: AppTokens.space6),
                                       Text(
-                                        n.body,
+                                        stripNoteMarkup(n.body),
                                         maxLines: 2,
                                         overflow: TextOverflow.ellipsis,
                                         style: AppText.body13.copyWith(

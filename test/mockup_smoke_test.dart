@@ -58,6 +58,31 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.textContaining('Catatan ·'), findsOneWidget);
       expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('+ Lampiran'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Rekaman suara'));
+      await tester.pumpAndSettle();
+      expect(find.text('Rekaman suara'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('highlight dari sheet tersimpan', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/baca'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Pada mulanya'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('swatch-green')));
+      await tester.pumpAndSettle();
+      expect(
+        h.deps.highlights.highlights.any((e) => e.verseId == 1001001),
+        isTrue,
+      );
+      expect(tester.takeException(), isNull);
     });
   });
 }
