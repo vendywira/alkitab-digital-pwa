@@ -1,3 +1,4 @@
+import 'package:drift/drift.dart' show QueryExecutor;
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -24,9 +25,8 @@ class DbManager {
       await prefs.setInt(contentVersionKey, version);
     }
 
-    final content =
-        ContentDb(driftDatabase(name: 'alkitab_content_v$version'));
-    final user = UserDb(driftDatabase(name: 'user_data'));
+    final content = ContentDb(_open('alkitab_content_v$version'));
+    final user = UserDb(_open('user_data'));
 
     if (!(prefs.getBool(downloadedKey) ?? false)) {
       await SeedService.seedContent(content);
@@ -38,6 +38,15 @@ class DbManager {
     await store.seedDemo();
     return manager;
   }
+
+  /// Web wajib diberi lokasi `sqlite3.wasm` + `drift_worker.js`; native abaikan.
+  static QueryExecutor _open(String name) => driftDatabase(
+        name: name,
+        web: DriftWebOptions(
+          sqlite3Wasm: Uri.parse('sqlite3.wasm'),
+          driftWorker: Uri.parse('drift_worker.js'),
+        ),
+      );
 
   Future<void> close() async {
     await content.close();
