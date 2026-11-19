@@ -55,18 +55,21 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
       appBar: AppTopBar(
         title: _titles[tab],
         actions: [
-          if (store.hasSelection)
-            _BarChip(
-              label: 'Batal',
-              filled: false,
-              onTap: store.clearSelection,
-            )
-          else if (tab == 0)
-            _BarChip(
-              label: 'Impor',
-              filled: false,
-              onTap: () => showImportSheet(context),
-            ),
+          Observer(
+            builder: (_) => store.hasSelection
+                ? _BarChip(
+                    label: 'Batal',
+                    filled: false,
+                    onTap: store.clearSelection,
+                  )
+                : tab == 0
+                    ? _BarChip(
+                        label: 'Impor',
+                        filled: false,
+                        onTap: () => showImportSheet(context),
+                      )
+                    : const SizedBox.shrink(),
+          ),
         ],
       ),
       body: Observer(

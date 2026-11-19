@@ -58,6 +58,11 @@ class ReaderScreen extends StatelessWidget {
           final bible = scope.bible;
           final pericope =
               pericopeTitles[bible.title] ?? 'Pasal ${bible.chapter}';
+          // Dibaca di dalam Observer supaya penyorotan ikut berubah.
+          final colors = <int, Color?>{
+            for (final h in scope.highlights.highlights)
+              h.verseId: swatchColor(h.color),
+          };
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -73,12 +78,7 @@ class ReaderScreen extends StatelessWidget {
                         child: VerseList(
                           pericope: pericope,
                           verses: bible.verses,
-                          highlightColorOf: (id) {
-                            for (final h in scope.highlights.highlights) {
-                              if (h.verseId == id) return swatchColor(h.color);
-                            }
-                            return null;
-                          },
+                          highlightColorOf: (id) => colors[id],
                           isSelected: (v) =>
                               bible.rangeEnd > 0 &&
                               v.verse >= bible.rangeStart &&

@@ -48,7 +48,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     if (widget.noteId != null) {
       final note = await store.db.note(widget.noteId!);
       if (note != null) {
-        body.text = note.body;
+        body.load(note.body);
         tags.addAll(await store.db.tagsOf(note.id));
         attachments.addAll(
           (await store.db.attachmentsOf(note.id)).map(
@@ -72,40 +72,20 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     super.dispose();
   }
 
-  void _wrap(String before, String after) {
-    final selection = body.selection;
-    final text = body.text;
-    if (!selection.isValid) {
-      body.text = '$text$before$after';
-      return;
-    }
-    final selected = text.substring(selection.start, selection.end);
-    body.value = TextEditingValue(
-      text: text.replaceRange(
-        selection.start,
-        selection.end,
-        '$before$selected$after',
-      ),
-      selection: TextSelection.collapsed(
-        offset: selection.end + before.length + after.length,
-      ),
-    );
-  }
-
   Future<void> _save() async {
     final store = AppScope.of(context).highlights;
     setState(() => saving = true);
     final id = widget.noteId ??
         await store.db.saveNote(
           verseId: widget.verseId,
-          body: body.text,
+          body: body.serialize(),
           tagIds: [for (final t in tags) t.id],
         );
     if (widget.noteId != null) {
       await store.db.saveNote(
         id: widget.noteId,
         verseId: widget.verseId,
-        body: body.text,
+        body: body.serialize(),
         tagIds: [for (final t in tags) t.id],
       );
     }
@@ -174,11 +154,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 _Toolbar(
-                  onBold: () => _wrap('**', '**'),
-                  onItalic: () => _wrap('*', '*'),
-                  onUnderline: () => _wrap('__', '__'),
-                  onList: () => _wrap('• ', ''),
-                  onQuote: () => _wrap('"', '"'),
+                  onBold: body.toggleBold,
+                  onItalic: body.toggleItalic,
+                  onUnderline: body.toggleUnderline,
+                  onList: () => body.insertText('• ', atLineStart: true),
+                  onQuote: () => body.insertText('"'),
                   onAttach: _pickAttachment,
                 ),
                 _TagRow(

@@ -243,9 +243,9 @@ abstract final class AppText {
 
   static const verse = TextStyle(
     fontFamily: AppTokens.verseFontFamily,
-    fontSize: AppTokens.fs15,
-    height: 1.65,
-    letterSpacing: 0.1,
+    fontSize: AppTokens.fs16,
+    height: 1.7,
+    letterSpacing: 0,
   );
 
   static const verseNumber = TextStyle(

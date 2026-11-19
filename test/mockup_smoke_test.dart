@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:alkitab_pwa/shared/note_markup.dart';
+import 'package:alkitab_pwa/shared/widgets/verse_row.dart';
+
 import 'harness.dart';
 
 /// Tiap layar mockup dirender pada 390×844 (ukuran frame FigCraft).
@@ -83,6 +86,44 @@ void main() {
         isTrue,
       );
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('highlight langsung tampil tanpa refresh', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/baca'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.textContaining('Pada mulanya'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('swatch-green')));
+      await tester.pumpAndSettle();
+      final row = tester
+          .widgetList<VerseRow>(find.byType(VerseRow))
+          .firstWhere((r) => r.number == 1);
+      expect(row.highlighted, isTrue);
+    });
+  });
+
+  testWidgets('editor: tebal tanpa penanda terlihat', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/catatan/baru?verseId=1001003'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'terang pertama');
+      await tester.pumpAndSettle();
+      final editable = tester.widget<EditableText>(find.byType(EditableText));
+      final controller = editable.controller as NoteTextController;
+      controller.selection = const TextSelection(
+        baseOffset: 0,
+        extentOffset: 6,
+      );
+      await tester.tap(find.text('B'));
+      await tester.pumpAndSettle();
+      expect(controller.text, 'terang pertama');
+      expect(controller.serialize(), '**terang** pertama');
     });
   });
 }
