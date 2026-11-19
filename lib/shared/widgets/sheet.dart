@@ -2,30 +2,33 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/tokens.dart';
 
-/// Bottom sheet standar mockup: radius 24 atas, handle 40×4, padding 16.
+/// Bottom sheet standar mockup: radius 24 atas, handle 40×4, judul 16 bold,
+/// tombol tutup `×`, padding 16, jarak antar blok 12.
 Future<T?> showAppSheet<T>(
   BuildContext context, {
   required Widget child,
   String? title,
-  bool isScrollControlled = false,
+  String? subtitle,
+  bool isScrollControlled = true,
 }) {
-  final dark = Theme.of(context).brightness == Brightness.dark;
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
-    backgroundColor: dark ? AppTokens.darkSurface : AppTokens.surface,
+    backgroundColor: AppTokens.surfaceOf(context),
     barrierColor: Colors.black54,
     shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(AppTokens.radiusLg)),
+      borderRadius: BorderRadius.vertical(
+        top: Radius.circular(AppTokens.radiusLg),
+      ),
     ),
-    builder: (context) => SafeArea(
+    builder: (sheetContext) => SafeArea(
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(
           AppTokens.space16,
           AppTokens.space8,
           AppTokens.space16,
-          AppTokens.space16,
+          AppTokens.space24,
         ),
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -33,19 +36,42 @@ Future<T?> showAppSheet<T>(
           children: [
             Center(
               child: Container(
-                width: 40,
-                height: 4,
+                width: AppTokens.handleWidth,
+                height: AppTokens.handleHeight,
                 decoration: BoxDecoration(
-                  color: AppTokens.border,
+                  color: AppTokens.borderOf(sheetContext),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
             ),
-            const SizedBox(height: AppTokens.space12),
             if (title != null) ...[
-              Text(title, style: AppText.sheetTitle),
               const SizedBox(height: AppTokens.space12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(title, style: AppText.sheetTitle),
+                  ),
+                  GestureDetector(
+                    onTap: () => Navigator.of(sheetContext).pop(),
+                    behavior: HitTestBehavior.opaque,
+                    child: Text(
+                      '×',
+                      style: TextStyle(
+                        fontFamily: AppTokens.fontFamily,
+                        fontSize: AppTokens.fs22,
+                        height: 1.2,
+                        color: AppTokens.textSoft,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ],
+            if (subtitle != null) ...[
+              const SizedBox(height: AppTokens.space4),
+              Text(subtitle, style: AppText.sheetSub),
+            ],
+            const SizedBox(height: AppTokens.space12),
             Flexible(child: child),
           ],
         ),
@@ -54,7 +80,7 @@ Future<T?> showAppSheet<T>(
   );
 }
 
-/// Baris aksi sheet (ikon + label), dipakai di Aksi Ayat/Bagikan.
+/// Baris kanal bagikan / tujuan ekspor: ikon 20, label, chevron.
 class SheetAction extends StatelessWidget {
   const SheetAction({
     required this.icon,
@@ -71,17 +97,34 @@ class SheetAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
+    return GestureDetector(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: AppTokens.space12),
+      child: Container(
+        height: 46,
+        padding: const EdgeInsets.symmetric(horizontal: AppTokens.space16),
+        decoration: BoxDecoration(
+          color: AppTokens.surfaceOf(context),
+          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+          border: Border.all(color: AppTokens.borderOf(context)),
+        ),
         child: Row(
           children: [
             Icon(icon, size: 20, color: AppTokens.primary),
             const SizedBox(width: AppTokens.space12),
-            Expanded(child: Text(label, style: AppText.body)),
-            if (trailing != null) trailing!,
+            Expanded(
+              child: Text(
+                label,
+                style: AppText.body14.copyWith(
+                  color: AppTokens.textOf(context),
+                ),
+              ),
+            ),
+            trailing ??
+                const Icon(
+                  Icons.chevron_right,
+                  size: 16,
+                  color: AppTokens.chevron,
+                ),
           ],
         ),
       ),

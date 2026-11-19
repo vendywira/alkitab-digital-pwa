@@ -14,7 +14,7 @@ void main() {
 
     expect(find.text('Catatan Saya'), findsOneWidget);
     expect(h.deps.highlights.notes.length, 4);
-    expect(find.text('Tekan lama kartu untuk memilih'), findsNothing);
+    expect(find.text('Tekan lama kartu untuk memilih'), findsOneWidget);
 
     final firstCard = find.textContaining('Terang pertama adalah');
     await tester.longPress(firstCard);

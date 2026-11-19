@@ -3,7 +3,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
+import '../../core/db/content_db.dart';
 import '../../core/parser/reference_parser.dart';
+import '../../shared/widgets/kit.dart';
 import '../../shared/widgets/sheet.dart';
 
 /// Sheet Pilih Ayat: mode Jelajahi (kitab/pasal/ayat) atau Ketik (`yoh 3:16-18`).
@@ -11,9 +13,8 @@ Future<void> showReferencePicker(BuildContext context) {
   final scope = AppScope.of(context);
   return showAppSheet<void>(
     context,
-    isScrollControlled: true,
     child: SizedBox(
-      height: MediaQuery.of(context).size.height * 0.62,
+      height: MediaQuery.of(context).size.height * 0.90,
       child: _ReferencePicker(
         scope: scope,
         onOpen: (ref) async {
@@ -23,8 +24,10 @@ Future<void> showReferencePicker(BuildContext context) {
             context.go('/baca');
           }
         },
-        onOpenChapter: (bookId, chapter) async {
+        onOpenVerse: (bookId, chapter, verse) async {
           await scope.bible.open(bookId, chapter);
+          scope.bible.rangeStart = verse;
+          scope.bible.rangeEnd = verse;
           if (context.mounted) {
             Navigator.of(context).pop();
             context.go('/baca');
@@ -39,12 +42,12 @@ class _ReferencePicker extends StatefulWidget {
   const _ReferencePicker({
     required this.scope,
     required this.onOpen,
-    required this.onOpenChapter,
+    required this.onOpenVerse,
   });
 
   final dynamic scope;
   final Future<void> Function(VerseRef ref) onOpen;
-  final Future<void> Function(int bookId, int chapter) onOpenChapter;
+  final Future<void> Function(int bookId, int chapter, int verse) onOpenVerse;
 
   @override
   State<_ReferencePicker> createState() => _ReferencePickerState();
@@ -52,11 +55,22 @@ class _ReferencePicker extends StatefulWidget {
 
 class _ReferencePickerState extends State<_ReferencePicker> {
   int mode = 0;
-  final controller = TextEditingController();
+  int testament = 0;
   int? bookId;
   int chapter = 1;
+  int verse = 1;
   VerseRef? typed;
   bool resolving = false;
+  final controller = TextEditingController();
+  List<VerseRow> chapterVerses = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    bookId = widget.scope.bible.bookId;
+    chapter = widget.scope.bible.chapter;
+    _loadVerses();
+  }
 
   @override
   void dispose() {
@@ -64,112 +78,190 @@ class _ReferencePickerState extends State<_ReferencePicker> {
     super.dispose();
   }
 
-  void _onType(String value) {
-    setState(() => typed = parseReference(value));
+  Future<void> _loadVerses() async {
+    final id = bookId;
+    if (id == null) return;
+    final rows = await widget.scope.bible.db.chapterVerses(id, chapter);
+    if (!mounted) return;
+    setState(() {
+      chapterVerses = rows;
+      if (verse > rows.length) verse = rows.isEmpty ? 1 : rows.length;
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    final bible = widget.scope.bible;
-    final books = bible.books;
-    bookId ??= bible.bookId;
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Row(
           children: [
-            const Expanded(child: Text('Pilih Ayat', style: AppText.sheetTitle)),
-            SegmentedButton<int>(
-              segments: const [
-                ButtonSegment(value: 0, label: Text('Jelajahi')),
-                ButtonSegment(value: 1, label: Text('Ketik')),
-              ],
-              selected: {mode},
-              showSelectedIcon: false,
-              onSelectionChanged: (v) => setState(() => mode = v.first),
+            if (mode == 1)
+              GestureDetector(
+                onTap: () => setState(() => mode = 0),
+                child: const Padding(
+                  padding: EdgeInsets.only(right: AppTokens.space6),
+                  child: Text(
+                    '‹',
+                    style: TextStyle(
+                      fontFamily: AppTokens.fontFamily,
+                      fontSize: AppTokens.fs18,
+                      color: AppTokens.primary,
+                      height: 1.4,
+                    ),
+                  ),
+                ),
+              ),
+            Expanded(
+              child: Text(
+                mode == 0 ? 'Pilih Ayat' : 'Ketik Ayat',
+                style: AppText.sheetTitle,
+              ),
+            ),
+            GestureDetector(
+              onTap: () => Navigator.of(context).pop(),
+              child: const Text(
+                '×',
+                style: TextStyle(
+                  fontFamily: AppTokens.fontFamily,
+                  fontSize: AppTokens.fs22,
+                  height: 1.2,
+                  color: AppTokens.textSoft,
+                ),
+              ),
             ),
           ],
         ),
-        const SizedBox(height: AppTokens.space12),
-        Expanded(child: mode == 0 ? _browse(books) : _type()),
+        const SizedBox(height: AppTokens.space8),
+        ModeTabs(
+          labels: const ['Jelajahi', 'Ketik'],
+          index: mode,
+          onChanged: (i) => setState(() => mode = i),
+        ),
+        const SizedBox(height: AppTokens.space8),
+        Expanded(child: mode == 0 ? _browse() : _type()),
       ],
     );
   }
 
-  Widget _browse(List<dynamic> books) {
+  Widget _browse() {
+    final books = widget.scope.bible.books as List<BookRow>;
+    final filtered =
+        books.where((b) => testament == 0 ? b.id <= 39 : b.id > 39).toList();
     final book = books.where((b) => b.id == bookId).firstOrNull;
     final chapterCount = book?.chapterCount ?? 1;
-    return Column(
+    final verseCount = chapterVerses.length;
+    final range = verseCount == 0 ? '1' : '1–$verseCount';
+
+    return ListView(
+      padding: EdgeInsets.zero,
       children: [
-        SizedBox(
-          height: 120,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: books.length,
-            separatorBuilder: (_, __) => const SizedBox(width: AppTokens.space6),
-            itemBuilder: (context, i) {
-              final b = books[i];
-              final selected = b.id == bookId;
-              return InkWell(
+        Text(
+          '${book?.name ?? 'Kejadian'} · $chapterCount pasal · '
+          '$verseCount ayat di pasal $chapter',
+          style: AppText.meta11,
+        ),
+        const SizedBox(height: AppTokens.space12),
+        Row(
+          children: [
+            Expanded(
+              child: GestureDetector(
+                onTap: () => setState(() => testament = 0),
+                child: _testamentTab('Perjanjian Lama', testament == 0),
+              ),
+            ),
+            const SizedBox(width: AppTokens.space8),
+            Expanded(
+              child: GestureDetector(
+                onTap: () => setState(() => testament = 1),
+                child: _testamentTab('Perjanjian Baru', testament == 1),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: AppTokens.space12),
+        Text('Kitab', style: AppText.meta11.copyWith(fontSize: AppTokens.fs12)),
+        const SizedBox(height: AppTokens.space8),
+        GridView.count(
+          crossAxisCount: 4,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: AppTokens.space10,
+          crossAxisSpacing: AppTokens.space8,
+          childAspectRatio: 82 / 40,
+          children: [
+            for (final b in filtered)
+              GestureDetector(
                 onTap: () => setState(() {
                   bookId = b.id;
                   chapter = 1;
+                  verse = 1;
+                  _loadVerses();
                 }),
                 child: Container(
-                  width: 84,
-                  padding: const EdgeInsets.all(8),
+                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: selected ? AppTokens.primary : AppTokens.primarySoft,
+                    color: b.id == bookId
+                        ? AppTokens.primary
+                        : AppTokens.surfaceOf(context),
                     borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                    border: Border.all(
+                      color: b.id == bookId
+                          ? AppTokens.primary
+                          : AppTokens.borderOf(context),
+                    ),
                   ),
-                  child: Center(
-                    child: Text(
-                      b.name,
-                      textAlign: TextAlign.center,
-                      style: AppText.meta.copyWith(
-                        color: selected ? Colors.white : AppTokens.primary,
-                      ),
+                  child: Text(
+                    b.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppText.meta11.copyWith(
+                      fontSize: AppTokens.fs12,
+                      color: b.id == bookId
+                          ? Colors.white
+                          : AppTokens.textOf(context),
+                      fontWeight: b.id == bookId
+                          ? FontWeight.bold
+                          : FontWeight.normal,
                     ),
                   ),
                 ),
-              );
-            },
-          ),
+              ),
+          ],
         ),
         const SizedBox(height: AppTokens.space12),
-        Text('Pasal', style: AppText.meta),
-        const SizedBox(height: AppTokens.space6),
-        SizedBox(
-          height: 40,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: chapterCount,
-            separatorBuilder: (_, __) => const SizedBox(width: AppTokens.space6),
-            itemBuilder: (context, i) => _pill(
-              '${i + 1}',
-              chapter == i + 1,
-              () => setState(() => chapter = i + 1),
-            ),
-          ),
+        Text(
+          'Pasal · $chapterCount',
+          style: AppText.meta11.copyWith(fontSize: AppTokens.fs12),
         ),
+        const SizedBox(height: AppTokens.space8),
+        _grid([
+          for (var c = 1; c <= chapterCount; c++)
+            _cell('$c', c == chapter, () {
+              setState(() {
+                chapter = c;
+                verse = 1;
+              });
+              _loadVerses();
+            }, fontSize: AppTokens.fs13),
+        ]),
         const SizedBox(height: AppTokens.space12),
-        Text('Ayat', style: AppText.meta),
-        const SizedBox(height: AppTokens.space6),
-        Expanded(
-          child: GridView.count(
-            crossAxisCount: 8,
-            mainAxisSpacing: AppTokens.space6,
-            crossAxisSpacing: AppTokens.space6,
-            children: [
-              for (var v = 1; v <= 31; v++)
-                _pill('$v', false, () {
-                  if (bookId != null) {
-                    widget.onOpenChapter(bookId!, chapter);
-                  }
-                }),
-            ],
-          ),
+        Text(
+          'Ayat · $range',
+          style: AppText.meta11.copyWith(fontSize: AppTokens.fs12),
+        ),
+        const SizedBox(height: AppTokens.space8),
+        _grid([
+          for (var v = 1; v <= verseCount; v++)
+            _cell('$v', v == verse, () => setState(() => verse = v),
+                fontSize: AppTokens.fs12),
+        ]),
+        const SizedBox(height: AppTokens.space16),
+        AppButton(
+          label: 'Buka ${book?.name ?? 'Kejadian'} $chapter:$verse',
+          onPressed: bookId == null
+              ? null
+              : () => widget.onOpenVerse(bookId!, chapter, verse),
         ),
       ],
     );
@@ -184,68 +276,176 @@ class _ReferencePickerState extends State<_ReferencePicker> {
             typed!.startVerse,
             typed!.endVerse,
           );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        TextField(
-          key: const Key('pick-input'),
-          controller: controller,
-          autofocus: true,
-          onChanged: _onType,
-          decoration: InputDecoration(
-            hintText: 'yoh 3:16-18',
-            prefixIcon: const Icon(Icons.keyboard, size: 20),
-            filled: true,
-            fillColor: AppTokens.primarySoft,
-            border: OutlineInputBorder(
+    final count = typed == null
+        ? '—'
+        : typed!.wholeChapter
+            ? 'Seluruh pasal'
+            : '${typed!.endVerse - typed!.startVerse + 1} ayat';
+
+    return SingleChildScrollView(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            height: AppTokens.buttonHeight,
+            padding: const EdgeInsets.symmetric(horizontal: AppTokens.space16),
+            decoration: BoxDecoration(
+              color: AppTokens.surfaceOf(context),
               borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-              borderSide: BorderSide.none,
+              border: Border.all(color: AppTokens.primary, width: 2),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.search, size: 18, color: AppTokens.primary),
+                const SizedBox(width: AppTokens.space8),
+                Expanded(
+                  child: TextField(
+                    key: const Key('pick-input'),
+                    controller: controller,
+                    autofocus: true,
+                    cursorColor: AppTokens.primary,
+                    style: AppText.verse.copyWith(
+                      fontSize: AppTokens.fs15,
+                      color: AppTokens.textOf(context),
+                    ),
+                    onChanged: (v) =>
+                        setState(() => typed = parseReference(v)),
+                    decoration: InputDecoration(
+                      isCollapsed: true,
+                      border: InputBorder.none,
+                      hintText: 'yoh 3:16-18',
+                      hintStyle: AppText.verse.copyWith(
+                        fontSize: AppTokens.fs15,
+                        color: AppTokens.textFaint,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
-        const SizedBox(height: AppTokens.space12),
-        Text(label, style: AppText.pericope),
-        const SizedBox(height: AppTokens.space6),
-        if (typed != null)
+          const SizedBox(height: AppTokens.space12),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                label,
+                style: AppText.cardRef.copyWith(fontSize: AppTokens.fs13),
+              ),
+              Text(count, style: AppText.meta11.copyWith(fontSize: AppTokens.fs12)),
+            ],
+          ),
+          const SizedBox(height: AppTokens.space8),
           Text(
-            typed!.wholeChapter ? 'Seluruh pasal' : '${typed!.endVerse - typed!.startVerse + 1} ayat',
-            style: AppText.meta,
+            'Ketik kitab, pasal, lalu ayat atau rentang ayat.',
+            style: AppText.meta11,
           ),
-        const Spacer(),
-        FilledButton(
-          onPressed: typed == null
-              ? null
-              : () async {
-                  setState(() => resolving = true);
-                  await widget.onOpen(typed!);
-                  if (mounted) setState(() => resolving = false);
-                },
-          style: FilledButton.styleFrom(
-            backgroundColor: AppTokens.primary,
-            minimumSize: const Size.fromHeight(48),
+          const SizedBox(height: AppTokens.space12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final chip in const [
+                  'Kej 1:1',
+                  'Mzm 23:1-6',
+                  'Yoh 3:16',
+                  'Kej 1:1-5',
+                ]) ...[
+                  GestureDetector(
+                    onTap: () {
+                      controller.text = chip;
+                      setState(() => typed = parseReference(chip));
+                    },
+                    child: Container(
+                      height: AppTokens.pillHeight,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppTokens.space12,
+                      ),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: AppTokens.isDark(context)
+                            ? AppTokens.darkSurface
+                            : AppTokens.bg,
+                        borderRadius:
+                            BorderRadius.circular(AppTokens.radius16),
+                      ),
+                      child: Text(chip, style: AppText.chip12),
+                    ),
+                  ),
+                  const SizedBox(width: AppTokens.space8),
+                ],
+              ],
+            ),
           ),
-          child: Text('Buka $label'),
-        ),
-      ],
+          const SizedBox(height: AppTokens.space16),
+          AppButton(
+            label: 'Buka $label',
+            busy: resolving,
+            onPressed: typed == null
+                ? null
+                : () async {
+                    setState(() => resolving = true);
+                    await widget.onOpen(typed!);
+                    if (mounted) setState(() => resolving = false);
+                  },
+          ),
+        ],
+      ),
     );
   }
 
-  Widget _pill(String label, bool selected, VoidCallback onTap) {
-    return InkWell(
+  Widget _testamentTab(String label, bool selected) {
+    return Container(
+      height: 34,
+      padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: selected ? AppTokens.primary : AppTokens.surfaceOf(context),
+        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+        border: Border.all(
+          color: selected ? AppTokens.primary : AppTokens.borderOf(context),
+        ),
+      ),
+      child: Text(
+        label,
+        style: AppText.meta11.copyWith(
+          fontSize: AppTokens.fs13,
+          color: selected ? Colors.white : AppTokens.textSoft,
+          fontWeight: selected ? FontWeight.bold : FontWeight.normal,
+        ),
+      ),
+    );
+  }
+
+  Widget _grid(List<Widget> cells) {
+    return Wrap(
+      spacing: AppTokens.space6,
+      runSpacing: AppTokens.space10,
+      children: cells,
+    );
+  }
+
+  Widget _cell(String label, bool selected, VoidCallback onTap,
+      {required double fontSize}) {
+    return GestureDetector(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(AppTokens.radiusSm),
       child: Container(
+        width: AppTokens.gridCell,
+        height: AppTokens.gridCell,
         alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
-          color: selected ? AppTokens.primary : Colors.transparent,
-          border: Border.all(color: AppTokens.border),
+          color: selected ? AppTokens.primary : AppTokens.surfaceOf(context),
           borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+          border: Border.all(
+            color: selected ? AppTokens.primary : AppTokens.borderOf(context),
+          ),
         ),
         child: Text(
           label,
-          style: AppText.meta.copyWith(
-            color: selected ? Colors.white : AppTokens.text,
+          style: AppText.body13.copyWith(
+            fontSize: fontSize,
+            color: selected ? Colors.white : AppTokens.textOf(context),
+            fontWeight: selected ? FontWeight.bold : FontWeight.normal,
           ),
         ),
       ),

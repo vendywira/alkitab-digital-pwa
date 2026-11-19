@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/db/user_db.dart';
+import '../../shared/widgets/kit.dart';
 import '../../shared/widgets/sheet.dart';
-import '../../shared/widgets/tag_chip.dart';
 
 /// Sheet pilih/buat satu tag.
 Future<TagRow?> showTagSheet(BuildContext context) async {
@@ -20,51 +20,54 @@ Future<TagRow?> showTagSheet(BuildContext context) async {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Wrap(
-              spacing: AppTokens.space6,
-              runSpacing: AppTokens.space6,
+              spacing: AppTokens.space8,
+              runSpacing: AppTokens.space8,
               children: [
                 for (final t in scope.highlights.tags)
-                  TagChip(
-                    label: t.name,
+                  FilterPill(
+                    label: '#${t.name}',
                     onTap: () => Navigator.of(context).pop(t),
                   ),
               ],
             ),
-            const SizedBox(height: AppTokens.space12),
+            const SizedBox(height: AppTokens.space16),
             Row(
               children: [
                 Expanded(
-                  child: TextField(
-                    controller: controller,
-                    onSubmitted: (v) async {
-                      if (v.trim().isEmpty) return;
-                      final id = await scope.highlights.createTag(v.trim());
-                      final tag = scope.highlights.tags
-                          .where((t) => t.id == id)
-                          .firstOrNull;
-                      if (context.mounted && tag != null) {
-                        Navigator.of(context).pop(tag);
-                      }
-                    },
-                    decoration: const InputDecoration(
-                      hintText: 'Tag baru',
-                      isDense: true,
+                  child: Container(
+                    height: AppTokens.searchHeight,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: AppTokens.space12,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTokens.surfaceOf(context),
+                      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                      border: Border.all(color: AppTokens.borderOf(context)),
+                    ),
+                    child: TextField(
+                      controller: controller,
+                      autofocus: true,
+                      cursorColor: AppTokens.primary,
+                      style: AppText.body13.copyWith(
+                        color: AppTokens.textOf(context),
+                      ),
+                      onSubmitted: (v) => _create(context, v, controller),
+                      decoration: InputDecoration(
+                        isCollapsed: true,
+                        border: InputBorder.none,
+                        hintText: 'Tag baru',
+                        hintStyle: AppText.body13.copyWith(
+                          color: AppTokens.textFaint,
+                        ),
+                      ),
                     ),
                   ),
                 ),
-                IconButton(
-                  icon: const Icon(Icons.add),
-                  onPressed: () async {
-                    final name = controller.text.trim();
-                    if (name.isEmpty) return;
-                    final id = await scope.highlights.createTag(name);
-                    final tag = scope.highlights.tags
-                        .where((t) => t.id == id)
-                        .firstOrNull;
-                    if (context.mounted && tag != null) {
-                      Navigator.of(context).pop(tag);
-                    }
-                  },
+                const SizedBox(width: AppTokens.space8),
+                AppButton(
+                  label: 'Buat',
+                  height: AppTokens.searchHeight,
+                  onPressed: () => _create(context, controller.text, controller),
                 ),
               ],
             ),
@@ -73,4 +76,19 @@ Future<TagRow?> showTagSheet(BuildContext context) async {
       ),
     ),
   );
+}
+
+Future<void> _create(
+  BuildContext context,
+  String raw,
+  TextEditingController controller,
+) async {
+  final name = raw.trim();
+  if (name.isEmpty) return;
+  final store = AppScope.of(context).highlights;
+  final id = await store.createTag(name);
+  final tag = store.tags.where((t) => t.id == id).firstOrNull;
+  if (context.mounted && tag != null) {
+    Navigator.of(context).pop(tag);
+  }
 }

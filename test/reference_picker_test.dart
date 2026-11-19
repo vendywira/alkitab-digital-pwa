@@ -11,7 +11,7 @@ void main() {
     await tester.pumpWidget(h.app());
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Pilih Ayat'));
+    await tester.tap(find.byKey(const Key('open-picker')));
     await tester.pumpAndSettle();
 
     await tester.tap(find.text('Ketik'));

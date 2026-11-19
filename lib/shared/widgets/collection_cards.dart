@@ -1,0 +1,373 @@
+import 'package:flutter/material.dart';
+
+import '../../app/theme/tokens.dart';
+import '../../core/db/content_db.dart';
+import '../../core/db/user_db.dart';
+import 'kit.dart';
+
+const _swatches = {
+  'yellow': AppTokens.highlight,
+  'green': AppTokens.swatchGreen,
+  'blue': AppTokens.swatchBlue,
+  'pink': AppTokens.swatchPink,
+};
+
+const _months = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
+  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+];
+
+String shortDate(DateTime d) => '${d.day} ${_months[d.month - 1]}';
+
+/// "1 suara · 1 foto · 1 video" dari daftar lampiran.
+String mediaSummary(List<AttachmentRow> items) {
+  int of(String kind) => items.where((a) => a.kind == kind).length;
+  final parts = <String>[
+    if (of('voice') > 0) '${of('voice')} suara',
+    if (of('photo') > 0) '${of('photo')} foto',
+    if (of('video') > 0) '${of('video')} video',
+  ];
+  return parts.join(' · ');
+}
+
+/// Kartu catatan di tab Koleksi (mockup 7/8).
+class NoteCard extends StatelessWidget {
+  const NoteCard({
+    required this.note,
+    required this.reference,
+    this.tags = const [],
+    this.attachments = const [],
+    this.selected = false,
+    this.selectionMode = false,
+    this.onTap,
+    this.onLongPress,
+    super.key,
+  });
+
+  final NoteRow note;
+  final String reference;
+  final List<TagRow> tags;
+  final List<AttachmentRow> attachments;
+  final bool selected;
+  final bool selectionMode;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = mediaSummary(attachments);
+    return SurfaceCard(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      highlighted: selected,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              if (selectionMode) ...[
+                _Check(checked: selected),
+                const SizedBox(width: AppTokens.space8),
+              ],
+              Expanded(child: Text(reference, style: AppText.cardRef)),
+              if (tags.isNotEmpty) RefTag(label: '#${tags.first.name}'),
+            ],
+          ),
+          const SizedBox(height: AppTokens.space6),
+          Text(
+            note.body,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.body13.copyWith(
+              height: 1.45,
+              color: AppTokens.textOf(context),
+            ),
+          ),
+          const SizedBox(height: AppTokens.space6),
+          Row(
+            children: [
+              Text(
+                '${shortDate(note.updatedAt)} · TB',
+                style: AppText.meta11,
+              ),
+              if (media.isNotEmpty) ...[
+                const SizedBox(width: AppTokens.space6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTokens.space6,
+                    vertical: AppTokens.space2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTokens.isDark(context)
+                        ? AppTokens.darkSurface
+                        : AppTokens.bg,
+                    borderRadius: BorderRadius.circular(AppTokens.radius6),
+                    border: Border.all(color: AppTokens.borderOf(context)),
+                  ),
+                  child: Text(
+                    media,
+                    style: AppText.meta10.copyWith(fontSize: AppTokens.fs10),
+                  ),
+                ),
+              ],
+              if (note.importedFrom != null) ...[
+                const SizedBox(width: AppTokens.space6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTokens.space6,
+                    vertical: AppTokens.space2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTokens.highlight,
+                    borderRadius: BorderRadius.circular(AppTokens.radius6),
+                  ),
+                  child: Text(
+                    'Impor',
+                    style: AppText.meta10.copyWith(
+                      fontSize: AppTokens.fs10,
+                      fontWeight: FontWeight.bold,
+                      color: AppTokens.importInk,
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Kartu bookmark: ref + ikon bookmark, isi ayat, tag.
+class BookmarkCard extends StatelessWidget {
+  const BookmarkCard({
+    required this.verseId,
+    required this.reference,
+    required this.content,
+    this.tags = const [],
+    this.highlightQuery = '',
+    this.onTap,
+    super.key,
+  });
+
+  final int verseId;
+  final String reference;
+  final ContentDb content;
+  final List<TagRow> tags;
+  final String highlightQuery;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SurfaceCard(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(reference, style: AppText.cardRef)),
+              const Icon(Icons.bookmark, size: 16, color: AppTokens.primary),
+            ],
+          ),
+          const SizedBox(height: AppTokens.space6),
+          _VerseBody(
+            verseId: verseId,
+            content: content,
+            query: highlightQuery,
+            maxLines: 3,
+          ),
+          if (tags.isNotEmpty) ...[
+            const SizedBox(height: AppTokens.space6),
+            Wrap(
+              spacing: AppTokens.space6,
+              runSpacing: AppTokens.space4,
+              children: [
+                for (final t in tags) RefTag(label: '#${t.name}', muted: true),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Kartu sorotan: ref + tanggal, band warna, footer lokasi.
+class HighlightCard extends StatelessWidget {
+  const HighlightCard({
+    required this.verseId,
+    required this.reference,
+    required this.content,
+    required this.colorName,
+    required this.date,
+    this.onTap,
+    super.key,
+  });
+
+  final int verseId;
+  final String reference;
+  final ContentDb content;
+  final String colorName;
+  final DateTime date;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final band = AppTokens.isDark(context)
+        ? AppTokens.accent
+        : (_swatches[colorName] ?? AppTokens.highlight);
+    final chapterLabel = reference.split(':').first;
+    return SurfaceCard(
+      radius: AppTokens.radius14,
+      onTap: onTap,
+      padding: const EdgeInsets.fromLTRB(
+        AppTokens.space14,
+        AppTokens.space12,
+        AppTokens.space14,
+        AppTokens.space12,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  reference,
+                  style: AppText.cardRef.copyWith(fontSize: AppTokens.fs12),
+                ),
+              ),
+              Text(shortDate(date), style: AppText.meta10.copyWith(fontSize: AppTokens.fs10)),
+            ],
+          ),
+          const SizedBox(height: AppTokens.space6),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(
+              horizontal: AppTokens.space6,
+              vertical: AppTokens.space4,
+            ),
+            decoration: BoxDecoration(
+              color: band,
+              borderRadius: BorderRadius.circular(AppTokens.radius4),
+            ),
+            child: _VerseBody(
+              verseId: verseId,
+              content: content,
+              color: AppTokens.highlightInkOf(context),
+              fontSize: AppTokens.fs12,
+              maxLines: 2,
+            ),
+          ),
+          const SizedBox(height: AppTokens.space6),
+          Text(
+            '$chapterLabel · disorot ${shortDate(date)}',
+            style: AppText.meta10.copyWith(fontSize: AppTokens.fs10),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Check extends StatelessWidget {
+  const _Check({required this.checked});
+
+  final bool checked;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: 20,
+      height: 20,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: checked ? AppTokens.primary : AppTokens.surfaceOf(context),
+        border: Border.all(
+          color: checked ? AppTokens.primary : AppTokens.borderOf(context),
+        ),
+      ),
+      child: checked
+          ? const Icon(Icons.check, size: 12, color: Colors.white)
+          : null,
+    );
+  }
+}
+
+/// Teks ayat dari `alkitab_content.db`, dengan kata kunci disorot.
+class _VerseBody extends StatelessWidget {
+  const _VerseBody({
+    required this.verseId,
+    required this.content,
+    this.query = '',
+    this.color,
+    this.fontSize = AppTokens.fs13,
+    this.maxLines = 3,
+  });
+
+  final int verseId;
+  final ContentDb content;
+  final String query;
+  final Color? color;
+  final double fontSize;
+  final int maxLines;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<VerseRow?>(
+      future: content.verseById(verseId),
+      builder: (context, snap) {
+        final verse = snap.data;
+        if (verse == null) {
+          return Text(
+            '…',
+            style: AppText.body13.copyWith(
+              fontSize: fontSize,
+              color: color ?? AppTokens.textOf(context),
+            ),
+          );
+        }
+        return Text.rich(
+          TextSpan(children: _spans(context, verse.verseText)),
+          maxLines: maxLines,
+          overflow: TextOverflow.ellipsis,
+          style: AppText.body13.copyWith(
+            fontSize: fontSize,
+            height: 1.45,
+            color: color ?? AppTokens.textOf(context),
+          ),
+        );
+      },
+    );
+  }
+
+  List<TextSpan> _spans(BuildContext context, String text) {
+    final q = query.trim();
+    if (q.isEmpty) return [TextSpan(text: text)];
+    final lower = text.toLowerCase();
+    final key = q.toLowerCase();
+    final spans = <TextSpan>[];
+    var start = 0;
+    while (true) {
+      final i = lower.indexOf(key, start);
+      if (i < 0) {
+        spans.add(TextSpan(text: text.substring(start)));
+        break;
+      }
+      if (i > start) spans.add(TextSpan(text: text.substring(start, i)));
+      spans.add(
+        TextSpan(
+          text: text.substring(i, i + key.length),
+          style: TextStyle(
+            backgroundColor: AppTokens.highlightOf(context),
+            color: AppTokens.highlightInkOf(context),
+          ),
+        ),
+      );
+      start = i + key.length;
+    }
+    return spans;
+  }
+}

@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../app/theme/tokens.dart';
 
-/// 4 tab: Baca / Cari / Koleksi / Setelan. Tinggi 80, label 11px.
+/// 4 tab: Baca / Cari / Koleksi / Setelan. Tinggi 80, ikon 20, label 11.
 class AppBottomNav extends StatelessWidget {
   const AppBottomNav({required this.currentIndex, required this.onTap, super.key});
 
@@ -18,52 +18,45 @@ class AppBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dark = Theme.of(context).brightness == Brightness.dark;
-    final bg = dark ? AppTokens.darkSurface : AppTokens.surface;
+    final dark = AppTokens.isDark(context);
+    final fg = dark ? AppTokens.darkMuted : AppTokens.textMuted;
     return Container(
       height: AppTokens.navHeight + MediaQuery.of(context).padding.bottom,
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).padding.bottom),
-      decoration: const BoxDecoration(
-        border: Border(top: BorderSide(color: AppTokens.border)),
+      decoration: BoxDecoration(
+        color: AppTokens.surfaceOf(context),
+        border: Border(top: BorderSide(color: AppTokens.borderOf(context))),
       ),
-      child: Material(
-        color: bg,
-        child: Row(
-          children: [
-            for (var i = 0; i < items.length; i++)
-              Expanded(
-                child: InkWell(
-                  onTap: () => onTap(i),
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(
-                        i == currentIndex ? items[i].active : items[i].icon,
-                        size: 22,
-                        color: i == currentIndex
-                            ? AppTokens.primary
-                            : AppTokens.textFaint,
+      child: Row(
+        children: [
+          for (var i = 0; i < items.length; i++)
+            Expanded(
+              child: GestureDetector(
+                onTap: () => onTap(i),
+                behavior: HitTestBehavior.opaque,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      i == currentIndex ? items[i].active : items[i].icon,
+                      size: 20,
+                      color: i == currentIndex ? AppTokens.primary : fg,
+                    ),
+                    const SizedBox(height: AppTokens.space4),
+                    Text(
+                      items[i].label,
+                      style: AppText.navLabel.copyWith(
+                        color: i == currentIndex ? AppTokens.primary : fg,
+                        fontWeight: i == currentIndex
+                            ? FontWeight.bold
+                            : FontWeight.normal,
                       ),
-                      const SizedBox(height: AppTokens.space4),
-                      Text(
-                        items[i].label,
-                        style: TextStyle(
-                          fontFamily: AppTokens.fontFamily,
-                          fontSize: AppTokens.fsMeta,
-                          color: i == currentIndex
-                              ? AppTokens.primary
-                              : AppTokens.textFaint,
-                          fontWeight: i == currentIndex
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-          ],
-        ),
+            ),
+        ],
       ),
     );
   }

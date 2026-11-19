@@ -4,6 +4,7 @@ import 'package:flutter_mobx/flutter_mobx.dart';
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../shared/widgets/app_top_bar.dart';
+import '../../shared/widgets/kit.dart';
 
 /// Layar Unduhan offline: status manifest, ukuran, tombol unduh.
 class DownloadScreen extends StatefulWidget {
@@ -31,69 +32,91 @@ class _DownloadScreenState extends State<DownloadScreen> {
         builder: (_) => ListView(
           padding: const EdgeInsets.all(AppTokens.space16),
           children: [
-            Container(
+            SurfaceCard(
               padding: const EdgeInsets.all(AppTokens.space16),
-              decoration: BoxDecoration(
-                color: AppTokens.surface,
-                borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-                border: Border.all(color: AppTokens.border),
-              ),
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('Terjemahan Baru (TB)', style: AppText.pericope.copyWith(fontSize: 15)),
-                  const SizedBox(height: AppTokens.space6),
-                  Text(
-                    store.manifest == null
-                        ? 'Tersimpan offline · 12 MB · TB'
-                        : 'Versi ${store.manifest!.version} · '
-                            '${(store.manifest!.zipSize / 1024 / 1024).toStringAsFixed(1)} MB',
-                    style: AppText.meta,
+                  Row(
+                    children: [
+                      const IconBadge(icon: Icons.menu_book_outlined),
+                      const SizedBox(width: AppTokens.space12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Terjemahan Baru (TB)',
+                              style: AppText.pericope.copyWith(
+                                fontSize: AppTokens.fs15,
+                              ),
+                            ),
+                            const SizedBox(height: AppTokens.space2),
+                            Text(
+                              store.manifest == null
+                                  ? 'Tersimpan offline · 12 MB · TB'
+                                  : 'Versi ${store.manifest!.version} · '
+                                      '${(store.manifest!.zipSize / 1024 / 1024).toStringAsFixed(1)} MB',
+                              style: AppText.meta11,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                   ),
                   if (store.isLoading) ...[
                     const SizedBox(height: AppTokens.space12),
-                    LinearProgressIndicator(
-                      value: store.progress == 0 ? null : store.progress,
-                      minHeight: 6,
+                    ClipRRect(
                       borderRadius: BorderRadius.circular(3),
+                      child: LinearProgressIndicator(
+                        value: store.progress == 0 ? null : store.progress,
+                        minHeight: 6,
+                        backgroundColor: AppTokens.primarySoft,
+                      ),
                     ),
                   ],
                   if (store.error != null) ...[
                     const SizedBox(height: AppTokens.space8),
                     Text(
                       store.error!,
-                      style: AppText.meta.copyWith(color: Colors.red),
+                      style: AppText.meta11.copyWith(color: AppTokens.danger),
                     ),
                   ],
                   const SizedBox(height: AppTokens.space12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: FilledButton.icon(
-                          onPressed: store.isLoading ? null : store.download,
-                          style: FilledButton.styleFrom(
-                            backgroundColor: AppTokens.primary,
-                            minimumSize: const Size.fromHeight(44),
-                          ),
-                          icon: const Icon(Icons.download, size: 18),
-                          label: Text(store.done ? 'Terverifikasi' : 'Unduh konten'),
-                        ),
-                      ),
-                      const SizedBox(width: AppTokens.space8),
-                      OutlinedButton(
-                        onPressed: store.loadManifest,
-                        child: const Text('Cek'),
-                      ),
-                    ],
+                  AppButton(
+                    label: store.done ? 'Terverifikasi' : 'Unduh konten',
+                    icon: Icons.download_outlined,
+                    onPressed: store.isLoading ? null : store.download,
+                  ),
+                  const SizedBox(height: AppTokens.space8),
+                  AppButton(
+                    label: 'Periksa manifest',
+                    soft: true,
+                    onPressed: store.loadManifest,
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: AppTokens.space16),
+            const SizedBox(height: AppTokens.space12),
+            Container(
+              padding: const EdgeInsets.all(AppTokens.space12),
+              decoration: BoxDecoration(
+                color: AppTokens.primarySoft,
+                borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+              ),
+              child: Text(
+                'Unduhan baru dipakai setelah checksum cocok. Versi lama '
+                'tetap terbuka bila unduhan gagal.',
+                style: AppText.meta11.copyWith(
+                  height: 1.5,
+                  color: AppTokens.primary,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppTokens.space12),
             Text(
-              'Konten disimpan di perangkat. Unduhan baru dipakai setelah '
-              'checksum cocok, dan versi lama tetap terbuka bila gagal.',
-              style: AppText.meta.copyWith(height: 1.5),
+              'Sinkron otomatis memeriksa versi baru saat aplikasi dibuka.',
+              style: AppText.meta11,
             ),
           ],
         ),

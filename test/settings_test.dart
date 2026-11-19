@@ -13,7 +13,7 @@ void main() {
 
     expect(find.text('Terjemahan default'), findsOneWidget);
 
-    await tester.tap(find.byType(Switch));
+    await tester.tap(find.byKey(const Key('dark-toggle')));
     await tester.pumpAndSettle();
     expect(h.deps.settings.darkMode, isTrue);
 

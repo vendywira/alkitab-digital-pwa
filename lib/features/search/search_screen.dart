@@ -5,10 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../shared/widgets/app_top_bar.dart';
+import '../../shared/widgets/collection_cards.dart';
 import '../../shared/widgets/empty_state.dart';
-import '../../shared/widgets/verse_row.dart';
+import '../../shared/widgets/kit.dart';
 
-/// Layar Cari: satu kata kunci, hasil dibagi Ayat / Catatan / Bookmark.
+/// Layar Cari: hasil dibagi Ayat / Catatan / Bookmark (mockup 15).
 class SearchScreen extends StatefulWidget {
   const SearchScreen({super.key});
 
@@ -34,131 +35,240 @@ class _SearchScreenState extends State<SearchScreen> {
       body: Observer(
         builder: (_) {
           final bible = scope.bible;
-          final highlights = scope.highlights;
+          final store = scope.highlights;
           final q = query.toLowerCase();
           final notes = q.isEmpty
               ? const []
-              : highlights.notes
+              : store.notes
                   .where((n) => n.body.toLowerCase().contains(q))
                   .toList();
           final bookmarks = q.isEmpty
               ? const []
-              : highlights.bookmarks
-                  .where((b) => (highlights.verseLabels[b.verseId] ?? '')
+              : store.bookmarks
+                  .where((b) => (store.verseLabels[b.verseId] ?? '')
                       .toLowerCase()
                       .contains(q))
                   .toList();
           final total =
               bible.searchResults.length + notes.length + bookmarks.length;
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.all(AppTokens.space16),
-                child: TextField(
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(
+              AppTokens.space16,
+              AppTokens.space16,
+              AppTokens.space16,
+              0,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SearchField(
                   controller: controller,
+                  hint: 'Cari ayat, catatan, bookmark',
+                  height: 44,
                   onChanged: (v) {
                     setState(() => query = v);
                     bible.search(v);
                   },
-                  decoration: InputDecoration(
-                    hintText: 'Cari ayat, catatan, bookmark',
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                    suffixIcon: query.isEmpty
-                        ? null
-                        : IconButton(
-                            icon: const Icon(Icons.close, size: 18),
-                            onPressed: () {
-                              controller.clear();
-                              setState(() => query = '');
-                              bible.search('');
-                            },
+                  trailing: query.isEmpty
+                      ? null
+                      : GestureDetector(
+                          onTap: () {
+                            controller.clear();
+                            setState(() => query = '');
+                            bible.search('');
+                          },
+                          child: const Icon(
+                            Icons.close,
+                            size: 16,
+                            color: AppTokens.textFaint,
                           ),
-                    filled: true,
-                    fillColor: AppTokens.primarySoft,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
+                        ),
                 ),
-              ),
-              if (query.length >= 2)
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppTokens.space16,
+                const SizedBox(height: AppTokens.space12),
+                if (query.length >= 2)
+                  Text(
+                    '$total hasil untuk “$query”',
+                    style: AppText.meta11,
                   ),
-                  child: Text('$total hasil untuk "$query"', style: AppText.meta),
-                ),
-              Expanded(
-                child: query.length < 2
-                    ? const EmptyState(
-                        icon: Icons.search,
-                        title: 'Mulai mengetik',
-                        message: 'Cari ayat, catatan, atau bookmark.',
-                      )
-                    : ListView(
-                        padding: const EdgeInsets.all(AppTokens.space16),
-                        children: [
-                          _section('Ayat', bible.searchResults.length),
-                          for (final v in bible.searchResults)
-                            VerseRow(
-                              number: v.verse,
-                              text: v.verseText,
-                              highlighted: false,
-                              onTap: () async {
-                                await bible.open(v.bookId, v.chapter);
-                                if (context.mounted) context.go('/baca');
-                              },
-                            ),
-                          _section('Catatan', notes.length),
-                          for (final n in notes)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              title: Text(
-                                highlights.verseLabels[n.verseId] ?? 'Catatan',
-                                style: AppText.meta.copyWith(
-                                  color: AppTokens.primary,
+                const SizedBox(height: AppTokens.space12),
+                Expanded(
+                  child: query.length < 2
+                      ? const EmptyState(
+                          icon: Icons.search,
+                          title: 'Mulai mengetik',
+                          message: 'Cari ayat, catatan, atau bookmark.',
+                        )
+                      : ListView(
+                          padding: const EdgeInsets.only(
+                            bottom: AppTokens.space16,
+                          ),
+                          children: [
+                            if (bible.searchResults.isNotEmpty) ...[
+                              const SectionLabel('Ayat'),
+                              const SizedBox(height: AppTokens.space8),
+                              for (final v in bible.searchResults) ...[
+                                _VerseResult(
+                                  reference:
+                                      '${_bookName(bible.books, v.bookId)} '
+                                      '${v.chapter}:${v.verse}',
+                                  text: v.verseText,
+                                  query: query,
+                                  onTap: () async {
+                                    await bible.open(v.bookId, v.chapter);
+                                    bible.rangeStart = v.verse;
+                                    bible.rangeEnd = v.verse;
+                                    if (context.mounted) context.go('/baca');
+                                  },
                                 ),
-                              ),
-                              subtitle: Text(n.body, maxLines: 2),
-                            ),
-                          _section('Bookmark', bookmarks.length),
-                          for (final b in bookmarks)
-                            ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: const Icon(
-                                Icons.bookmark,
-                                size: 18,
-                                color: AppTokens.primary,
-                              ),
-                              title: Text(
-                                highlights.verseLabels[b.verseId] ?? 'Ayat',
-                                style: AppText.body,
-                              ),
-                            ),
-                        ],
-                      ),
-              ),
-            ],
+                                const SizedBox(height: AppTokens.space8),
+                              ],
+                              const SizedBox(height: AppTokens.space8),
+                            ],
+                            if (notes.isNotEmpty) ...[
+                              const SectionLabel('Catatan'),
+                              const SizedBox(height: AppTokens.space8),
+                              for (final n in notes) ...[
+                                SurfaceCard(
+                                  onTap: () => context.push('/catatan/${n.id}'),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              store.verseLabels[n.verseId] ??
+                                                  'Catatan',
+                                              style: AppText.cardRef,
+                                            ),
+                                          ),
+                                          if ((store.tagsByNote[n.id] ?? [])
+                                              .isNotEmpty)
+                                            RefTag(
+                                              label:
+                                                  '#${store.tagsByNote[n.id]!.first.name}',
+                                              muted: true,
+                                            ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: AppTokens.space6),
+                                      Text(
+                                        n.body,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppText.body13.copyWith(
+                                          height: 1.45,
+                                          color: AppTokens.textOf(context),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(height: AppTokens.space8),
+                              ],
+                              const SizedBox(height: AppTokens.space8),
+                            ],
+                            if (bookmarks.isNotEmpty) ...[
+                              const SectionLabel('Bookmark'),
+                              const SizedBox(height: AppTokens.space8),
+                              for (final b in bookmarks) ...[
+                                BookmarkCard(
+                                  verseId: b.verseId,
+                                  reference:
+                                      store.verseLabels[b.verseId] ?? 'Ayat',
+                                  content: bible.db,
+                                  tags: store.tagsByNote[b.verseId] ?? const [],
+                                  highlightQuery: query,
+                                  onTap: () async {
+                                    final bookId = b.verseId ~/ 1000000;
+                                    final chapter =
+                                        (b.verseId % 1000000) ~/ 1000;
+                                    await bible.open(bookId, chapter);
+                                    bible.rangeStart = b.verseId % 1000;
+                                    bible.rangeEnd = b.verseId % 1000;
+                                    if (context.mounted) context.go('/baca');
+                                  },
+                                ),
+                                const SizedBox(height: AppTokens.space8),
+                              ],
+                            ],
+                          ],
+                        ),
+                ),
+              ],
+            ),
           );
         },
       ),
     );
   }
 
-  Widget _section(String title, int count) => Padding(
-        padding: const EdgeInsets.only(
-          top: AppTokens.space16,
-          bottom: AppTokens.space6,
-        ),
-        child: Row(
-          children: [
-            Text(title, style: AppText.pericope.copyWith(fontSize: 15)),
-            const SizedBox(width: AppTokens.space6),
-            Text('$count', style: AppText.meta),
-          ],
+  static String _bookName(List<dynamic> books, int id) =>
+      books.where((b) => b.id == id).map((b) => b.name).firstOrNull ?? 'Ayat';
+}
+
+class _VerseResult extends StatelessWidget {
+  const _VerseResult({
+    required this.reference,
+    required this.text,
+    required this.query,
+    required this.onTap,
+  });
+
+  final String reference;
+  final String text;
+  final String query;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return SurfaceCard(
+      onTap: onTap,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(reference, style: AppText.cardRef),
+          const SizedBox(height: AppTokens.space6),
+          Text.rich(
+            TextSpan(children: _spans(context)),
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: AppText.body13.copyWith(
+              height: 1.45,
+              color: AppTokens.textOf(context),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<TextSpan> _spans(BuildContext context) {
+    final q = query.trim().toLowerCase();
+    if (q.isEmpty) return [TextSpan(text: text)];
+    final lower = text.toLowerCase();
+    final spans = <TextSpan>[];
+    var start = 0;
+    while (true) {
+      final i = lower.indexOf(q, start);
+      if (i < 0) {
+        spans.add(TextSpan(text: text.substring(start)));
+        break;
+      }
+      if (i > start) spans.add(TextSpan(text: text.substring(start, i)));
+      spans.add(
+        TextSpan(
+          text: text.substring(i, i + q.length),
+          style: TextStyle(
+            backgroundColor: AppTokens.highlightOf(context),
+            color: AppTokens.highlightInkOf(context),
+          ),
         ),
       );
+      start = i + q.length;
+    }
+    return spans;
+  }
 }

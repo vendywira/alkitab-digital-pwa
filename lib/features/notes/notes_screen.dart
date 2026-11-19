@@ -5,14 +5,14 @@ import 'package:go_router/go_router.dart';
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../shared/widgets/app_top_bar.dart';
+import '../../shared/widgets/collection_cards.dart';
 import '../../shared/widgets/empty_state.dart';
-import '../../shared/widgets/note_card.dart';
-import '../../shared/widgets/tag_chip.dart';
+import '../../shared/widgets/kit.dart';
 import 'export_sheet.dart';
 import 'import_sheet.dart';
 import 'manage_tags_sheet.dart';
 
-/// Tab Koleksi: Catatan / Bookmark / Sorotan.
+/// Tab Koleksi: Catatan / Bookmark / Sorotan (mockup 7, 8, 13, 14, 19, 18).
 class CollectionsScreen extends StatefulWidget {
   const CollectionsScreen({super.key});
 
@@ -24,7 +24,21 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
   final controller = TextEditingController();
   String query = '';
   int? tagFilter;
+  String? colorFilter;
   int tab = 0;
+
+  static const _titles = ['Catatan Saya', 'Bookmark', 'Sorotan'];
+  static const _hints = [
+    'Cari catatan & tag',
+    'Cari bookmark & tag',
+    'Cari sorotan atau ayat',
+  ];
+  static const _colors = [
+    (name: 'yellow', label: 'Kuning'),
+    (name: 'green', label: 'Hijau'),
+    (name: 'blue', label: 'Biru'),
+    (name: 'pink', label: 'Merah muda'),
+  ];
 
   @override
   void dispose() {
@@ -39,146 +53,119 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
 
     return Scaffold(
       appBar: AppTopBar(
-        title: 'Catatan Saya',
+        title: _titles[tab],
         actions: [
-          TextButton(
-            onPressed: () => showImportSheet(context),
-            child: Text(
-              'Impor',
-              style: AppText.meta.copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
+          if (store.hasSelection)
+            _BarChip(
+              label: 'Batal',
+              filled: false,
+              onTap: store.clearSelection,
+            )
+          else if (tab == 0)
+            _BarChip(
+              label: 'Impor',
+              filled: false,
+              onTap: () => showImportSheet(context),
             ),
-          ),
         ],
       ),
       body: Observer(
         builder: (_) {
-          final notes = store.notes.where((n) {
-            final q = query.toLowerCase();
-            final matchesQuery = q.isEmpty || n.body.toLowerCase().contains(q);
-            final matchesTag = tagFilter == null ||
-                (store.tagsByNote[n.id] ?? const [])
-                    .any((t) => t.id == tagFilter);
-            return matchesQuery && matchesTag;
-          }).toList();
-
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppTokens.space16,
-                  AppTokens.space12,
-                  AppTokens.space16,
-                  0,
-                ),
-                child: TextField(
-                  controller: controller,
-                  onChanged: (v) => setState(() => query = v),
-                  decoration: InputDecoration(
-                    hintText: 'Cari catatan',
-                    prefixIcon: const Icon(Icons.search, size: 20),
-                    isDense: true,
-                    filled: true,
-                    fillColor: AppTokens.primarySoft,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-                      borderSide: BorderSide.none,
-                    ),
-                  ),
-                ),
-              ),
-              if (store.usedTags.isNotEmpty)
-                SizedBox(
-                  height: 48,
-                  child: ListView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: AppTokens.space16,
-                      vertical: AppTokens.space8,
-                    ),
-                    children: [
-                      for (final t in store.usedTags) ...[
-                        TagChip(
-                          label: t.name,
-                          selected: tagFilter == t.id,
-                          onTap: () => setState(
-                            () => tagFilter = tagFilter == t.id ? null : t.id,
-                          ),
-                        ),
-                        const SizedBox(width: AppTokens.space6),
-                      ],
-                    ],
-                  ),
-                ),
-              Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppTokens.space16,
-                ),
-                child: SegmentedButton<int>(
-                  segments: const [
-                    ButtonSegment(value: 0, label: Text('Catatan')),
-                    ButtonSegment(value: 1, label: Text('Bookmark')),
-                    ButtonSegment(value: 2, label: Text('Sorotan')),
-                  ],
-                  selected: {tab},
-                  showSelectedIcon: false,
-                  onSelectionChanged: (v) => setState(() => tab = v.first),
-                ),
-              ),
               Expanded(
-                child: switch (tab) {
-                  0 => _notes(notes),
-                  1 => _bookmarks(),
-                  _ => _highlights(),
-                },
-              ),
-              if (store.hasSelection)
-                Container(
-                  color: AppTokens.primary,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppTokens.space16,
-                    vertical: AppTokens.space8,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppTokens.space16,
+                    AppTokens.space16,
+                    AppTokens.space16,
+                    0,
                   ),
-                  child: Row(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(
-                        '${store.selectedNoteIds.length} dipilih',
-                        style: AppText.body.copyWith(color: Colors.white),
+                      ModeTabs(
+                        labels: const ['Catatan', 'Bookmark', 'Sorotan'],
+                        index: tab,
+                        onChanged: (i) => setState(() {
+                          tab = i;
+                          query = '';
+                          controller.clear();
+                          tagFilter = null;
+                          colorFilter = null;
+                        }),
                       ),
-                      const Spacer(),
-                      TextButton(
-                        onPressed: () => showExportSheet(
-                          context,
-                          store.selectedNoteIds.toList(),
+                      const SizedBox(height: AppTokens.space12),
+                      SearchField(
+                        controller: controller,
+                        hint: _hints[tab],
+                        onChanged: (v) => setState(() => query = v),
+                      ),
+                      if (tab == 0 && !store.hasSelection) ...[
+                        const SizedBox(height: AppTokens.space10),
+                        Text(
+                          'Tekan lama kartu untuk memilih',
+                          style: AppText.meta10.copyWith(fontSize: AppTokens.fs10),
                         ),
-                        child: const Text(
-                          'Ekspor',
-                          style: TextStyle(color: Colors.white),
+                      ],
+                      const SizedBox(height: AppTokens.space12),
+                      SizedBox(
+                        height: AppTokens.pillHeight,
+                        child: ListView(
+                          scrollDirection: Axis.horizontal,
+                          children: [
+                            FilterPill(
+                              label: 'Semua',
+                              selected: tab == 2
+                                  ? colorFilter == null
+                                  : tagFilter == null,
+                              onTap: () => setState(() {
+                                tagFilter = null;
+                                colorFilter = null;
+                              }),
+                            ),
+                            const SizedBox(width: AppTokens.space8),
+                            if (tab == 2)
+                              for (final c in _colors) ...[
+                                FilterPill(
+                                  label: c.label,
+                                  selected: colorFilter == c.name,
+                                  onTap: () => setState(
+                                    () => colorFilter =
+                                        colorFilter == c.name ? null : c.name,
+                                  ),
+                                ),
+                                const SizedBox(width: AppTokens.space8),
+                              ]
+                            else
+                              for (final t in store.usedTags) ...[
+                                FilterPill(
+                                  label: t.name,
+                                  selected: tagFilter == t.id,
+                                  onTap: () => setState(
+                                    () => tagFilter =
+                                        tagFilter == t.id ? null : t.id,
+                                  ),
+                                ),
+                                const SizedBox(width: AppTokens.space8),
+                              ],
+                          ],
                         ),
                       ),
-                      TextButton(
-                        onPressed: () => showManageTagsSheet(
-                          context,
-                          noteIds: store.selectedNoteIds.toList(),
-                        ),
-                        child: const Text(
-                          'Tag',
-                          style: TextStyle(color: Colors.white),
-                        ),
-                      ),
-                      TextButton(
-                        onPressed: () => _delete(context, store),
-                        child: const Text(
-                          'Hapus',
-                          style: TextStyle(color: Colors.white),
-                        ),
+                      const SizedBox(height: AppTokens.space12),
+                      Expanded(
+                        child: switch (tab) {
+                          0 => _notes(),
+                          1 => _bookmarks(),
+                          _ => _highlights(),
+                        },
                       ),
                     ],
                   ),
                 ),
+              ),
+              if (store.hasSelection) _SelectionBar(store: store),
             ],
           );
         },
@@ -186,22 +173,18 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
     );
   }
 
-  Future<void> _delete(BuildContext context, dynamic store) async {
-    final count = store.selectedNoteIds.length;
-    await store.deleteSelected();
-    if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('$count catatan dihapus'),
-        action: SnackBarAction(
-          label: 'Urungkan',
-          onPressed: store.undoDelete,
-        ),
-      ),
-    );
-  }
+  Widget _notes() {
+    final scope = AppScope.of(context);
+    final store = scope.highlights;
+    final q = query.toLowerCase();
+    final notes = store.notes.where((n) {
+      final matchesQuery = q.isEmpty || n.body.toLowerCase().contains(q);
+      final matchesTag = tagFilter == null ||
+          (store.tagsByNote[n.id] ?? const [])
+              .any((t) => t.id == tagFilter);
+      return matchesQuery && matchesTag;
+    }).toList();
 
-  Widget _notes(List<dynamic> notes) {
     if (notes.isEmpty) {
       return const EmptyState(
         icon: Icons.edit_note,
@@ -209,16 +192,17 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
         message: 'Tekan lama kartu untuk memilih.',
       );
     }
-    final store = AppScope.of(context).highlights;
-    return ListView.builder(
-      padding: const EdgeInsets.all(AppTokens.space16),
+    return ListView.separated(
+      padding: const EdgeInsets.only(bottom: AppTokens.space16),
       itemCount: notes.length,
+      separatorBuilder: (_, __) => const SizedBox(height: AppTokens.space12),
       itemBuilder: (context, i) {
         final note = notes[i];
         return NoteCard(
           note: note,
           reference: store.verseLabels[note.verseId] ?? 'Catatan',
           tags: store.tagsByNote[note.id] ?? const [],
+          attachments: store.attachmentsByNote[note.id] ?? const [],
           selected: store.selectedNoteIds.contains(note.id),
           selectionMode: store.hasSelection,
           onTap: () {
@@ -235,72 +219,238 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
   }
 
   Widget _bookmarks() {
-    final store = AppScope.of(context).highlights;
-    if (store.bookmarks.isEmpty) {
+    final scope = AppScope.of(context);
+    final store = scope.highlights;
+    final q = query.toLowerCase();
+    final items = store.bookmarks.where((b) {
+      final label = (store.verseLabels[b.verseId] ?? '').toLowerCase();
+      final tags = store.tagsByNote[b.verseId] ?? const [];
+      final matchesQuery = q.isEmpty || label.contains(q);
+      final matchesTag =
+          tagFilter == null || tags.any((t) => t.id == tagFilter);
+      return matchesQuery && matchesTag;
+    }).toList();
+
+    if (items.isEmpty) {
       return const EmptyState(
         icon: Icons.bookmark_border,
         title: 'Belum ada bookmark',
         message: 'Tandai ayat dari layar Baca.',
       );
     }
-    return ListView.builder(
-      padding: const EdgeInsets.all(AppTokens.space16),
-      itemCount: store.bookmarks.length,
+    return ListView.separated(
+      padding: const EdgeInsets.only(bottom: AppTokens.space16),
+      itemCount: items.length,
+      separatorBuilder: (_, __) => const SizedBox(height: AppTokens.space12),
       itemBuilder: (context, i) {
-        final b = store.bookmarks[i];
-        return ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: const Icon(Icons.bookmark, color: AppTokens.primary),
-          title: Text(
-            store.verseLabels[b.verseId] ?? 'Ayat',
-            style: AppText.body,
-          ),
-          subtitle: Text(
-            'Disimpan ${b.createdAt.day}/${b.createdAt.month}',
-            style: AppText.meta,
-          ),
-          onTap: () => context.go('/baca'),
+        final b = items[i];
+        return BookmarkCard(
+          verseId: b.verseId,
+          reference: store.verseLabels[b.verseId] ?? 'Ayat',
+          content: scope.bible.db,
+          tags: store.tagsByNote[b.verseId] ?? const [],
+          highlightQuery: query.startsWith('"') ? '' : query,
+          onTap: () async {
+            final bookId = b.verseId ~/ 1000000;
+            final chapter = (b.verseId % 1000000) ~/ 1000;
+            await scope.bible.open(bookId, chapter);
+            scope.bible.rangeStart = b.verseId % 1000;
+            scope.bible.rangeEnd = b.verseId % 1000;
+            if (context.mounted) context.go('/baca');
+          },
         );
       },
     );
   }
 
   Widget _highlights() {
-    final store = AppScope.of(context).highlights;
-    if (store.highlights.isEmpty) {
+    final scope = AppScope.of(context);
+    final store = scope.highlights;
+    final items = store.highlights
+        .where((h) => colorFilter == null || h.color == colorFilter)
+        .toList();
+
+    if (items.isEmpty) {
       return const EmptyState(
         icon: Icons.brush_outlined,
         title: 'Belum ada sorotan',
         message: 'Pilih warna dari Aksi Ayat.',
       );
     }
-    return ListView.builder(
-      padding: const EdgeInsets.all(AppTokens.space16),
-      itemCount: store.highlights.length,
+    return ListView.separated(
+      padding: const EdgeInsets.only(bottom: AppTokens.space16),
+      itemCount: items.length,
+      separatorBuilder: (_, __) => const SizedBox(height: AppTokens.space12),
       itemBuilder: (context, i) {
-        final h = store.highlights[i];
-        return ListTile(
-          contentPadding: EdgeInsets.zero,
-          leading: Container(
-            width: 16,
-            height: 16,
-            decoration: BoxDecoration(
-              color: switch (h.color) {
-                'green' => const Color(0xFFC8E6C9),
-                'blue' => const Color(0xFFBBDEFB),
-                'pink' => const Color(0xFFF8BBD0),
-                _ => AppTokens.highlight,
-              },
-              shape: BoxShape.circle,
-            ),
-          ),
-          title: Text(
-            store.verseLabels[h.verseId] ?? 'Ayat',
-            style: AppText.body,
-          ),
-          onTap: () => context.go('/baca'),
+        final h = items[i];
+        return HighlightCard(
+          verseId: h.verseId,
+          reference: store.verseLabels[h.verseId] ?? 'Ayat',
+          content: scope.bible.db,
+          colorName: h.color,
+          date: h.updatedAt,
+          onTap: () async {
+            final bookId = h.verseId ~/ 1000000;
+            final chapter = (h.verseId % 1000000) ~/ 1000;
+            await scope.bible.open(bookId, chapter);
+            scope.bible.rangeStart = h.verseId % 1000;
+            scope.bible.rangeEnd = h.verseId % 1000;
+            if (context.mounted) context.go('/baca');
+          },
         );
       },
+    );
+  }
+}
+
+/// Bar bawah mode pilih: "2 dipilih" + Ekspor / Tag / Hapus.
+class _SelectionBar extends StatelessWidget {
+  const _SelectionBar({required this.store});
+
+  final dynamic store;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: AppTokens.navHeight,
+      padding: const EdgeInsets.symmetric(horizontal: AppTokens.space16),
+      decoration: BoxDecoration(
+        color: AppTokens.surfaceOf(context),
+        border: Border(top: BorderSide(color: AppTokens.borderOf(context))),
+      ),
+      child: Row(
+        children: [
+          Text(
+            '${store.selectedNoteIds.length} dipilih',
+            style: AppText.cardRef.copyWith(fontSize: AppTokens.fs12),
+          ),
+          const Spacer(),
+          _SmallButton(
+            label: 'Ekspor',
+            filled: true,
+            onTap: () =>
+                showExportSheet(context, store.selectedNoteIds.toList()),
+          ),
+          const SizedBox(width: AppTokens.space6),
+          _SmallButton(
+            label: 'Tag',
+            filled: false,
+            onTap: () => showManageTagsSheet(
+              context,
+              noteIds: store.selectedNoteIds.toList(),
+            ),
+          ),
+          const SizedBox(width: AppTokens.space6),
+          _SmallButton(
+            label: 'Hapus',
+            danger: true,
+            onTap: () async {
+              final count = store.selectedNoteIds.length;
+              await store.deleteSelected();
+              if (!context.mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    '$count catatan dihapus',
+                    style: AppText.navLabel.copyWith(color: Colors.white),
+                  ),
+                  action: SnackBarAction(
+                    label: 'Urungkan',
+                    textColor: AppTokens.accent,
+                    onPressed: store.undoDelete,
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SmallButton extends StatelessWidget {
+  const _SmallButton({
+    required this.label,
+    required this.onTap,
+    this.filled = false,
+    this.danger = false,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool filled;
+  final bool danger;
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = danger
+        ? AppTokens.dangerSoft
+        : filled
+            ? AppTokens.primary
+            : AppTokens.surfaceOf(context);
+    final fg = danger
+        ? AppTokens.danger
+        : filled
+            ? Colors.white
+            : AppTokens.primary;
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 40,
+        padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: BorderRadius.circular(AppTokens.radius10),
+          border: filled || danger
+              ? null
+              : Border.all(color: AppTokens.primary),
+        ),
+        child: Text(
+          label,
+          style: AppText.buttonSm.copyWith(color: fg),
+        ),
+      ),
+    );
+  }
+}
+
+/// Chip kecil di app bar (Impor / Batal).
+class _BarChip extends StatelessWidget {
+  const _BarChip({
+    required this.label,
+    required this.onTap,
+    this.filled = false,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: AppTokens.pillHeight,
+        padding: const EdgeInsets.symmetric(horizontal: AppTokens.space10),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: filled ? AppTokens.surface : Colors.transparent,
+          borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+          border: filled
+              ? null
+              : Border.all(color: Colors.white.withValues(alpha: 0.35)),
+        ),
+        child: Text(
+          label,
+          style: AppText.buttonSm.copyWith(
+            color: filled ? AppTokens.primary : Colors.white,
+            fontSize: AppTokens.fs12,
+          ),
+        ),
+      ),
     );
   }
 }

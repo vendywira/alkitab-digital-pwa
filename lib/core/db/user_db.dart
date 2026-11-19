@@ -250,6 +250,9 @@ class UserDb extends _$UserDb {
     }
   }
 
+  Future<List<AttachmentRow>> allAttachments() =>
+      select(attachments).get();
+
   Future<List<AttachmentRow>> attachmentsOf(int noteId) =>
       (select(attachments)..where((a) => a.noteId.equals(noteId))).get();
 

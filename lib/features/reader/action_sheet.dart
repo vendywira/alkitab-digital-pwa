@@ -9,13 +9,15 @@ import '../audio_player/audio_sheet.dart';
 import 'reader_screen.dart';
 import 'share_sheet.dart';
 
-/// Sheet Aksi Ayat: 4 swatch sorotan + Bookmark / Catatan / Bagikan / Dengar.
+/// Sheet Aksi Ayat: pratinjau, 4 swatch 40 px, lalu 4 tombol aksi.
 Future<void> showVerseActions(
   BuildContext context, {
   required VerseRow verse,
   required String reference,
+  String previewText = '',
 }) {
   final scope = AppScope.of(context);
+  final text = previewText.isEmpty ? verse.verseText : previewText;
   final current = scope.highlights.highlights
       .where((h) => h.verseId == verse.id)
       .map((h) => h.color)
@@ -23,94 +25,175 @@ Future<void> showVerseActions(
 
   return showAppSheet<void>(
     context,
+    title: reference,
     child: SingleChildScrollView(
       child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Text(reference, style: AppText.sheetTitle),
-        const SizedBox(height: AppTokens.space6),
-        Text(
-          verse.verseText,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: AppText.meta.copyWith(height: 1.4),
-        ),
-        const SizedBox(height: AppTokens.space16),
-        Row(
-          children: [
-            for (final entry in highlightSwatches.entries) ...[
-              InkWell(
-                key: Key('swatch-${entry.key}'),
-                onTap: () async {
-                  await scope.highlights.setHighlight(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(AppTokens.space12),
+            decoration: BoxDecoration(
+              color: AppTokens.isDark(context)
+                  ? AppTokens.darkSurface
+                  : AppTokens.bg,
+              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+            ),
+            child: Text(
+              text,
+              style: AppText.body14.copyWith(
+                height: 1.45,
+                color: AppTokens.textOf(context),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppTokens.space16),
+          Text('Warna highlight', style: AppText.meta11.copyWith(fontSize: AppTokens.fs12)),
+          const SizedBox(height: AppTokens.space8),
+          Row(
+            children: [
+              for (final entry in highlightSwatches.entries) ...[
+                _Swatch(
+                  key: Key('swatch-${entry.key}'),
+                  color: entry.value,
+                  selected: current == entry.key,
+                  onTap: () => scope.highlights.setHighlight(
                     verse.id,
                     current == entry.key ? null : entry.key,
-                  );
-                  if (context.mounted) Navigator.of(context).pop();
-                },
-                borderRadius: BorderRadius.circular(AppTokens.radiusLg),
-                child: Container(
-                  width: 34,
-                  height: 34,
-                  decoration: BoxDecoration(
-                    color: entry.value,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: current == entry.key
-                          ? AppTokens.primary
-                          : AppTokens.border,
-                      width: current == entry.key ? 2 : 1,
-                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: AppTokens.space12),
+                const SizedBox(width: AppTokens.space8),
+              ],
             ],
-            const Spacer(),
-          ],
-        ),
-        const SizedBox(height: AppTokens.space8),
-        const Divider(height: 1),
-        SheetAction(
-          icon: Icons.bookmark_border,
-          label: 'Bookmark',
-          onTap: () async {
-            await scope.highlights.toggleBookmark(verse.id);
-            if (context.mounted) {
-              Navigator.of(context).pop();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Bookmark diperbarui')),
-              );
-            }
-          },
-        ),
-        SheetAction(
-          icon: Icons.edit_outlined,
-          label: 'Catatan',
-          onTap: () {
-            Navigator.of(context).pop();
-            context.push('/catatan/baru?verseId=${verse.id}&ref=$reference');
-          },
-        ),
-        SheetAction(
-          icon: Icons.ios_share,
-          label: 'Bagikan',
-          onTap: () {
-            Navigator.of(context).pop();
-            showShareSheet(context, reference: reference, verseText: verse.verseText);
-          },
-        ),
-        SheetAction(
-          icon: Icons.headphones_outlined,
-          label: 'Dengar',
-          onTap: () {
-            Navigator.of(context).pop();
-            showAudioSheet(context);
-          },
-        ),
-      ],
+          ),
+          const SizedBox(height: AppTokens.space16),
+          Row(
+            children: [
+              _ActionBox(
+                icon: Icons.bookmark_border,
+                label: 'Bookmark',
+                onTap: () => scope.highlights.toggleBookmark(verse.id),
+              ),
+              const SizedBox(width: AppTokens.space4),
+              _ActionBox(
+                icon: Icons.edit_outlined,
+                label: 'Catatan',
+                onTap: () {
+                  Navigator.of(context).pop();
+                  context.push(
+                    '/catatan/baru?verseId=${verse.id}&ref=$reference',
+                  );
+                },
+              ),
+              const SizedBox(width: AppTokens.space4),
+              _ActionBox(
+                icon: Icons.ios_share,
+                label: 'Bagikan',
+                onTap: () {
+                  Navigator.of(context).pop();
+                  showShareSheet(
+                    context,
+                    reference: reference,
+                    verseText: text,
+                  );
+                },
+              ),
+              const SizedBox(width: AppTokens.space4),
+              _ActionBox(
+                icon: Icons.headphones_outlined,
+                label: 'Dengar',
+                onTap: () {
+                  Navigator.of(context).pop();
+                  showAudioSheet(context);
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: AppTokens.space12),
+          Text(
+            'Ketuk ayat lain di layar untuk ubah rentang. Ketuk swatch lagi '
+            'untuk hapus highlight.',
+            style: AppText.meta11.copyWith(color: AppTokens.textFaint),
+          ),
+        ],
       ),
     ),
   );
+}
+
+class _Swatch extends StatelessWidget {
+  const _Swatch({
+    required this.color,
+    required this.selected,
+    required this.onTap,
+    super.key,
+  });
+
+  final Color color;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        width: 40,
+        height: 40,
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+          border: Border.all(
+            color: selected ? AppTokens.accent : AppTokens.borderOf(context),
+            width: selected ? 2 : 1,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionBox extends StatelessWidget {
+  const _ActionBox({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 65,
+          decoration: BoxDecoration(
+            color: AppTokens.surfaceOf(context),
+            borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+            border: Border.all(color: AppTokens.borderOf(context)),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, size: 20, color: AppTokens.primary),
+              const SizedBox(height: AppTokens.space6),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.meta11.copyWith(
+                  fontSize: AppTokens.fs11,
+                  color: AppTokens.textOf(context),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

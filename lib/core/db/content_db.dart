@@ -64,6 +64,9 @@ class ContentDb extends _$ContentDb {
   Future<BookRow?> book(int id) =>
       (select(books)..where((b) => b.id.equals(id))).getSingleOrNull();
 
+  Future<VerseRow?> verseById(int id) =>
+      (select(verses)..where((v) => v.id.equals(id))).getSingleOrNull();
+
   /// Wajib lewat `idx_verses_lookup` (book_id, chapter, verse).
   Future<List<VerseRow>> chapterVerses(int bookId, int chapter) => (select(verses)
         ..where((v) => v.bookId.equals(bookId) & v.chapter.equals(chapter))

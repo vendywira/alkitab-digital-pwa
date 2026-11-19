@@ -5,7 +5,7 @@ import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../shared/widgets/sheet.dart';
 
-/// Sheet Audio Pasal: `Kejadian 1 · TB · 8:45`, -15/+15, kecepatan 1×.
+/// Sheet Audio Pasal: progress, -15/+15, kecepatan 1×, unduh audio.
 Future<void> showAudioSheet(BuildContext context) {
   final scope = AppScope.of(context);
   final store = scope.audio;
@@ -19,7 +19,7 @@ Future<void> showAudioSheet(BuildContext context) {
         children: [
           Text(
             '${scope.bible.title} · ${scope.bible.translation} · 8:45',
-            style: AppText.meta,
+            style: AppText.meta11,
           ),
           const SizedBox(height: AppTokens.space16),
           StreamBuilder<Duration>(
@@ -31,59 +31,85 @@ Future<void> showAudioSheet(BuildContext context) {
                   : store.duration.inMilliseconds;
               return Column(
                 children: [
-                  LinearProgressIndicator(
-                    value: (position.inMilliseconds / total).clamp(0.0, 1.0),
-                    minHeight: 6,
+                  ClipRRect(
                     borderRadius: BorderRadius.circular(3),
-                    backgroundColor: AppTokens.primarySoft,
-                    color: AppTokens.primary,
+                    child: LinearProgressIndicator(
+                      value:
+                          (position.inMilliseconds / total).clamp(0.0, 1.0),
+                      minHeight: 6,
+                      backgroundColor: AppTokens.primarySoft,
+                      color: AppTokens.primary,
+                    ),
                   ),
                   const SizedBox(height: AppTokens.space6),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(_clock(position), style: AppText.meta),
-                      Text(_clock(store.duration), style: AppText.meta),
+                      Text(_clock(position), style: AppText.meta11),
+                      Text(_clock(store.duration), style: AppText.meta11),
                     ],
                   ),
                 ],
               );
             },
           ),
-          const SizedBox(height: AppTokens.space12),
+          const SizedBox(height: AppTokens.space16),
           Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               IconButton(
-                icon: const Icon(Icons.replay_10),
+                icon: const Icon(Icons.replay_10, size: 22),
+                color: AppTokens.primary,
                 tooltip: '-15',
                 onPressed: () => store.seekBy(-15),
               ),
-              IconButton.filled(
-                iconSize: 32,
-                style: IconButton.styleFrom(
-                  backgroundColor: AppTokens.primary,
-                  foregroundColor: Colors.white,
-                  padding: const EdgeInsets.all(12),
-                ),
-                icon: Icon(store.playing ? Icons.pause : Icons.play_arrow),
-                onPressed: () async {
+              const SizedBox(width: AppTokens.space8),
+              GestureDetector(
+                onTap: () async {
                   if (store.position == Duration.zero && !store.playing) {
                     await store.playChapter();
                   } else {
                     await store.toggle();
                   }
                 },
+                child: Container(
+                  width: 56,
+                  height: 56,
+                  decoration: const BoxDecoration(
+                    color: AppTokens.primary,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    store.playing ? Icons.pause : Icons.play_arrow,
+                    size: 30,
+                    color: Colors.white,
+                  ),
+                ),
               ),
+              const SizedBox(width: AppTokens.space8),
               IconButton(
-                icon: const Icon(Icons.forward_10),
+                icon: const Icon(Icons.forward_10, size: 22),
+                color: AppTokens.primary,
                 tooltip: '+15',
                 onPressed: () => store.seekBy(15),
               ),
               const SizedBox(width: AppTokens.space12),
-              OutlinedButton(
-                onPressed: store.cycleSpeed,
-                child: Text(store.speed == 1 ? '1×' : '${store.speed}×'),
+              GestureDetector(
+                onTap: store.cycleSpeed,
+                child: Container(
+                  height: 30,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: AppTokens.space12),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: AppTokens.primarySoft,
+                    borderRadius: BorderRadius.circular(AppTokens.radius16),
+                  ),
+                  child: Text(
+                    store.speed == 1 ? '1×' : '${store.speed}×',
+                    style: AppText.buttonSm.copyWith(color: AppTokens.primary),
+                  ),
+                ),
               ),
             ],
           ),
@@ -92,16 +118,18 @@ Future<void> showAudioSheet(BuildContext context) {
               padding: const EdgeInsets.only(top: AppTokens.space8),
               child: Text(
                 store.error!,
-                style: AppText.meta.copyWith(color: Colors.red),
+                style: AppText.meta11.copyWith(color: AppTokens.danger),
               ),
             ),
-          const Divider(height: AppTokens.space24),
+          const SizedBox(height: AppTokens.space16),
           SheetAction(
             icon: Icons.download_outlined,
             label: 'Unduh audio · 4,2 MB',
             onTap: () {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Audio belum tersedia untuk diunduh.')),
+                const SnackBar(
+                  content: Text('Audio belum tersedia untuk diunduh.'),
+                ),
               );
             },
           ),

@@ -5,8 +5,39 @@ import 'package:flutter/services.dart';
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/db/user_db.dart';
+import '../../shared/widgets/kit.dart';
 import '../../shared/widgets/sheet.dart';
 import 'media_source_sheets.dart';
+
+/// Pilih jenis lampiran dulu (mockup: suara · foto · video).
+Future<String?> showAttachmentKind(BuildContext context) {
+  return showAppSheet<String>(
+    context,
+    title: 'Tambah Lampiran',
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SheetAction(
+          icon: Icons.mic_none,
+          label: 'Rekaman suara',
+          onTap: () => Navigator.of(context).pop('voice'),
+        ),
+        const SizedBox(height: AppTokens.space8),
+        SheetAction(
+          icon: Icons.image_outlined,
+          label: 'Foto',
+          onTap: () => Navigator.of(context).pop('photo'),
+        ),
+        const SizedBox(height: AppTokens.space8),
+        SheetAction(
+          icon: Icons.videocam_outlined,
+          label: 'Video',
+          onTap: () => Navigator.of(context).pop('video'),
+        ),
+      ],
+    ),
+  );
+}
 
 /// Tambah lampiran demo: voice menyimpan `demo.wav` ke storage lokal.
 Future<AttachmentsCompanion?> showAttachmentSheet(
@@ -40,7 +71,7 @@ Future<AttachmentsCompanion?> showAttachmentSheet(
       return AttachmentsCompanion.insert(
         noteId: 0,
         kind: 'photo',
-        storageKey: 'demo-poster',
+        storageKey: 'Gambar: langit pagi hari pertama',
       );
 
     default:
@@ -49,12 +80,13 @@ Future<AttachmentsCompanion?> showAttachmentSheet(
       return AttachmentsCompanion.insert(
         noteId: 0,
         kind: 'video',
-        storageKey: 'demo-poster',
+        storageKey: 'Video: perenungan 1 menit',
+        durationMs: const Value(72000),
       );
   }
 }
 
-/// Sheet Lampiran (mockup): daftar media catatan.
+/// Sheet Lampiran (mockup 10): daftar media catatan.
 Future<void> showAttachmentsSheet(
   BuildContext context, {
   required List<AttachmentsCompanion> items,
@@ -66,24 +98,27 @@ Future<void> showAttachmentsSheet(
       mainAxisSize: MainAxisSize.min,
       children: [
         for (final a in items)
-          attachmentTile(
-            context,
-            icon: a.kind.value == 'voice'
-                ? Icons.mic_none
-                : a.kind.value == 'video'
-                    ? Icons.videocam_outlined
-                    : Icons.image_outlined,
-            title: switch (a.kind.value) {
-              'voice' => 'Rekaman suara',
-              'video' => 'Video',
-              _ => 'Foto',
-            },
-            subtitle: a.storageKey.value,
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppTokens.space8),
+            child: SheetRow(
+              icon: switch (a.kind.value) {
+                'voice' => Icons.mic_none,
+                'video' => Icons.videocam_outlined,
+                _ => Icons.image_outlined,
+              },
+              label: switch (a.kind.value) {
+                'voice' => 'Rekaman suara',
+                'video' => 'Video',
+                _ => 'Foto',
+              },
+              sub: a.storageKey.value,
+              trailing: false,
+            ),
           ),
         if (items.isEmpty)
           Padding(
             padding: const EdgeInsets.all(AppTokens.space16),
-            child: Text('Belum ada lampiran.', style: AppText.meta),
+            child: Text('Belum ada lampiran.', style: AppText.meta11),
           ),
       ],
     ),

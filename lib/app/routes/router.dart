@@ -1,8 +1,6 @@
 import 'package:go_router/go_router.dart';
 
-import '../../features/bookmarks/bookmarks_screen.dart';
 import '../../features/download_manager/download_screen.dart';
-import '../../features/highlights/highlights_screen.dart';
 import '../../features/notes/note_editor_screen.dart';
 import '../../features/notes/notes_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
@@ -52,14 +50,6 @@ GoRouter createRouter(String initialLocation) => GoRouter(
                 1001001,
             reference: state.uri.queryParameters['ref'],
           ),
-        ),
-        GoRoute(
-          path: '/bookmark',
-          builder: (context, state) => const BookmarksScreen(),
-        ),
-        GoRoute(
-          path: '/sorotan',
-          builder: (context, state) => const HighlightsScreen(),
         ),
         GoRoute(
           path: '/unduhan',

@@ -4,88 +4,115 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/theme/tokens.dart';
 
-/// Layar sambutan pertama. Teks persis mockup.
+/// Layar sambutan pertama (mockup 1). Teks persis mockup.
 class OnboardingScreen extends StatelessWidget {
   const OnboardingScreen({super.key});
 
   static const points = [
-    (icon: Icons.offline_bolt_outlined, text: 'Baca tanpa koneksi, kapan saja'),
-    (icon: Icons.edit_note, text: 'Catat renungan dan sorot ayat'),
-    (icon: Icons.lock_outline, text: 'Tanpa akun, data di perangkat Anda'),
+    (
+      icon: Icons.menu_book_outlined,
+      text: 'Baca per pasal dan ayat, tanpa bingung',
+    ),
+    (
+      icon: Icons.text_fields,
+      text: 'Cubit layar untuk mengubah ukuran huruf',
+    ),
+    (
+      icon: Icons.touch_app_outlined,
+      text: 'Ketuk ayat untuk highlight, catatan, dan bagikan',
+    ),
   ];
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTokens.primary,
       body: SafeArea(
-        child: Padding(
+        child: ListView(
           padding: const EdgeInsets.all(AppTokens.space24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Spacer(),
+          children: [
+            Container(
+              height: 200,
+              decoration: BoxDecoration(
+                color: AppTokens.primarySoft,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Center(
+                child: Icon(
+                  Icons.auto_stories_outlined,
+                  size: 72,
+                  color: AppTokens.primary,
+                ),
+              ),
+            ),
+            const SizedBox(height: AppTokens.space16),
+            Text('Selamat datang di Alkitab', style: AppText.title28),
+            const SizedBox(height: AppTokens.space16),
+            Text(
+              'Baca firman dengan tenang. Huruf bisa dibesarkan, '
+              'ayat bisa ditandai.',
+              style: AppText.onboardingSub,
+            ),
+            const SizedBox(height: AppTokens.space16),
+            for (final p in points) ...[
               Container(
-                padding: const EdgeInsets.all(AppTokens.space16),
+                constraints: const BoxConstraints(minHeight: 44),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.space16,
+                  vertical: AppTokens.space12,
+                ),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(AppTokens.radiusLg),
+                  color: AppTokens.surface,
+                  borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                  border: Border.all(color: AppTokens.border),
                 ),
-                child: const Icon(
-                  Icons.menu_book,
-                  color: Colors.white,
-                  size: 32,
-                ),
-              ),
-              const SizedBox(height: AppTokens.space24),
-              Text(
-                'Selamat datang di Alkitab',
-                style: AppText.verse.copyWith(
-                  fontSize: 28,
-                  fontWeight: FontWeight.bold,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(height: AppTokens.space8),
-              Text(
-                'Baca, renungkan, dan simpan dalam satu aplikasi.',
-                style: AppText.body.copyWith(
-                  color: Colors.white.withValues(alpha: 0.75),
-                  height: 1.5,
-                ),
-              ),
-              const SizedBox(height: AppTokens.space24),
-              for (final p in points) ...[
-                Row(
+                child: Row(
                   children: [
-                    Icon(p.icon, size: 18, color: AppTokens.accent),
+                    Icon(p.icon, size: 18, color: AppTokens.primary),
                     const SizedBox(width: AppTokens.space12),
                     Expanded(
                       child: Text(
                         p.text,
-                        style: AppText.body.copyWith(color: Colors.white),
+                        style: AppText.body14.copyWith(
+                          height: 1.25,
+                          color: AppTokens.text,
+                        ),
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(height: AppTokens.space12),
-              ],
-              const Spacer(),
-              FilledButton(
+              ),
+              const SizedBox(height: AppTokens.space8),
+            ],
+            const SizedBox(height: AppTokens.space8),
+            SizedBox(
+              height: 52,
+              child: TextButton(
                 onPressed: () async {
                   final prefs = await SharedPreferences.getInstance();
                   await prefs.setBool('onboarding_done', true);
                   if (context.mounted) context.go('/baca');
                 },
-                style: FilledButton.styleFrom(
-                  backgroundColor: AppTokens.accent,
-                  foregroundColor: AppTokens.text,
-                  minimumSize: const Size.fromHeight(48),
+                style: TextButton.styleFrom(
+                  backgroundColor: AppTokens.primary,
+                  foregroundColor: Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                  ),
+                  textStyle: AppText.button.copyWith(fontSize: AppTokens.fs16),
                 ),
                 child: const Text('Mulai Membaca'),
               ),
-            ],
-          ),
+            ),
+            const SizedBox(height: AppTokens.space12),
+            Text(
+              'Tanpa daftar akun. Langsung baca.',
+              textAlign: TextAlign.center,
+              style: AppText.meta11.copyWith(
+                fontSize: AppTokens.fs12,
+                color: AppTokens.textFaint,
+              ),
+            ),
+          ],
         ),
       ),
     );

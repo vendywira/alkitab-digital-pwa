@@ -4,6 +4,7 @@ import 'package:flutter_mobx/flutter_mobx.dart';
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../shared/widgets/app_top_bar.dart';
+import '../../shared/widgets/kit.dart';
 
 /// Layar Sinkron: cek manifest, unduh paket, verifikasi, log hasil.
 class SyncScreen extends StatefulWidget {
@@ -33,27 +34,67 @@ class _SyncScreenState extends State<SyncScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (store.isSyncing)
-                LinearProgressIndicator(
-                  value: store.progress == 0 ? null : store.progress,
-                  minHeight: 6,
-                  borderRadius: BorderRadius.circular(3),
+              SurfaceCard(
+                padding: const EdgeInsets.all(AppTokens.space16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        const IconBadge(icon: Icons.sync),
+                        const SizedBox(width: AppTokens.space12),
+                        Expanded(
+                          child: Text(
+                            store.isSyncing ? 'Memeriksa…' : 'Status konten',
+                            style: AppText.pericope.copyWith(
+                              fontSize: AppTokens.fs15,
+                            ),
+                          ),
+                        ),
+                        if (store.isSyncing)
+                          Text(
+                            '${(store.progress * 100).round()}%',
+                            style: AppText.meta11.copyWith(
+                              color: AppTokens.primary,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (store.isSyncing) ...[
+                      const SizedBox(height: AppTokens.space12),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(3),
+                        child: LinearProgressIndicator(
+                          value: store.progress == 0 ? null : store.progress,
+                          minHeight: 6,
+                          backgroundColor: AppTokens.primarySoft,
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: AppTokens.space12),
+                    Text(
+                      store.message ?? 'Memeriksa versi konten…',
+                      style: AppText.body13.copyWith(
+                        height: 1.5,
+                        color: AppTokens.textOf(context),
+                      ),
+                    ),
+                    const SizedBox(height: AppTokens.space16),
+                    AppButton(
+                      label: 'Periksa lagi',
+                      icon: Icons.refresh,
+                      soft: true,
+                      onPressed: store.isSyncing ? null : store.check,
+                    ),
+                  ],
                 ),
-              const SizedBox(height: AppTokens.space16),
-              Text(
-                store.message ?? 'Memeriksa versi konten…',
-                style: AppText.body.copyWith(height: 1.5),
-              ),
-              const SizedBox(height: AppTokens.space24),
-              OutlinedButton.icon(
-                onPressed: store.isSyncing ? null : store.check,
-                icon: const Icon(Icons.sync, size: 18),
-                label: const Text('Periksa lagi'),
               ),
               const Spacer(),
               Text(
-                'Sinkron tidak pernah menyentuh catatan, bookmark, atau sorotan.',
-                style: AppText.meta.copyWith(color: AppTokens.textFaint),
+                'Sinkron tidak pernah menyentuh catatan, bookmark, atau '
+                'sorotan.',
+                style: AppText.meta11.copyWith(color: AppTokens.textFaint),
               ),
             ],
           ),

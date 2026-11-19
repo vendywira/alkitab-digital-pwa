@@ -32,6 +32,8 @@ abstract class _HighlightStore with Store {
   final ObservableList<TagRow> tags = ObservableList<TagRow>();
   final ObservableMap<int, List<TagRow>> tagsByNote =
       ObservableMap<int, List<TagRow>>();
+  final ObservableMap<int, List<AttachmentRow>> attachmentsByNote =
+      ObservableMap<int, List<AttachmentRow>>();
   final ObservableList<BookmarkRow> bookmarks = ObservableList<BookmarkRow>();
   final ObservableList<HighlightRow> highlights =
       ObservableList<HighlightRow>();
@@ -71,6 +73,10 @@ abstract class _HighlightStore with Store {
       tagsByNote
         ..clear()
         ..addAll(await db.tagsByNote());
+      attachmentsByNote.clear();
+      for (final a in await db.allAttachments()) {
+        attachmentsByNote.putIfAbsent(a.noteId, () => <AttachmentRow>[]).add(a);
+      }
       bookmarks
         ..clear()
         ..addAll(await db.allBookmarks());
