@@ -1,11 +1,11 @@
 {
-    "name": "alkitab_pwa",
-    "short_name": "alkitab_pwa",
+    "name": "Alkitab",
+    "short_name": "Alkitab",
     "start_url": ".",
     "display": "standalone",
-    "background_color": "#0175C2",
-    "theme_color": "#0175C2",
-    "description": "A new Flutter project.",
+    "background_color": "#F5F5F5",
+    "theme_color": "#1A237E",
+    "description": "Baca Alkitab offline, catat renungan, sorot ayat. Tanpa akun.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,
     "icons": [

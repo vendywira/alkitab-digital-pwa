@@ -1,16 +1,39 @@
-# alkitab_pwa
+# Alkitab PWA
 
-A new Flutter project.
+Baca Alkitab offline, catat renungan, sorot ayat. Flutter 3.35, web-first PWA.
 
-## Getting Started
+## Menjalankan
 
-This project is a starting point for a Flutter application.
+```bash
+flutter pub get
+dart run build_runner build --delete-conflicting-outputs
+flutter run -d chrome
+```
 
-A few resources to get you started if this is your first Flutter project:
+Build produksi:
 
-- [Lab: Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Cookbook: Useful Flutter samples](https://docs.flutter.dev/cookbook)
+```bash
+flutter build web --release --pwa-strategy=offline-first
+```
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Arsitektur
+
+- `lib/app/` — tema/token FigCraft, scope 7 store MobX, router `go_router`.
+- `lib/core/db/` — dua Drift DB: `alkitab_content.db` (read-only) dan
+  `user_data.db` (writeable). Seed konten contoh saat first-run.
+- `lib/core/services/` — storage (IndexedDB/blob URL di web), unduh +
+  verifikasi SHA-256, sync pointer versi, audio/video, paket ZIP.
+- `lib/features/` — layar per domain: reader, search, notes, bookmarks,
+  highlights, settings, onboarding, download, sync, audio, video.
+
+Kontrak lengkap: `docs/frontend.md`. Design: `docs/superpowers/specs/`.
+
+## Verifikasi
+
+```bash
+flutter analyze          # 0 error/warning
+flutter test             # 29 tes
+```
+
+Larangan web (tidak boleh ada di `lib/`): `dart:io`, `File`, `Image.file`,
+`VideoPlayerController.file`, `open_file`. Media memakai `Uint8List`/Blob URL.
