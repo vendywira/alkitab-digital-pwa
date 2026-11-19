@@ -1,0 +1,174 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+
+part of 'highlight_store.dart';
+
+// **************************************************************************
+// StoreGenerator
+// **************************************************************************
+
+// ignore_for_file: non_constant_identifier_names, unnecessary_brace_in_string_interps, unnecessary_lambdas, prefer_expression_function_bodies, lines_longer_than_80_chars, avoid_as, avoid_annotating_with_dynamic, no_leading_underscores_for_local_identifiers
+
+mixin _$HighlightStore on _HighlightStore, Store {
+  late final _$isLoadingAtom = Atom(
+    name: '_HighlightStore.isLoading',
+    context: context,
+  );
+
+  @override
+  bool get isLoading {
+    _$isLoadingAtom.reportRead();
+    return super.isLoading;
+  }
+
+  @override
+  set isLoading(bool value) {
+    _$isLoadingAtom.reportWrite(value, super.isLoading, () {
+      super.isLoading = value;
+    });
+  }
+
+  late final _$errorAtom = Atom(
+    name: '_HighlightStore.error',
+    context: context,
+  );
+
+  @override
+  String? get error {
+    _$errorAtom.reportRead();
+    return super.error;
+  }
+
+  @override
+  set error(String? value) {
+    _$errorAtom.reportWrite(value, super.error, () {
+      super.error = value;
+    });
+  }
+
+  late final _$loadAsyncAction = AsyncAction(
+    '_HighlightStore.load',
+    context: context,
+  );
+
+  @override
+  Future<void> load() {
+    return _$loadAsyncAction.run(() => super.load());
+  }
+
+  late final _$saveNoteAsyncAction = AsyncAction(
+    '_HighlightStore.saveNote',
+    context: context,
+  );
+
+  @override
+  Future<void> saveNote({
+    int? id,
+    required int verseId,
+    required String body,
+    List<int> tagIds = const [],
+  }) {
+    return _$saveNoteAsyncAction.run(
+      () =>
+          super.saveNote(id: id, verseId: verseId, body: body, tagIds: tagIds),
+    );
+  }
+
+  late final _$toggleBookmarkAsyncAction = AsyncAction(
+    '_HighlightStore.toggleBookmark',
+    context: context,
+  );
+
+  @override
+  Future<void> toggleBookmark(int verseId) {
+    return _$toggleBookmarkAsyncAction.run(() => super.toggleBookmark(verseId));
+  }
+
+  late final _$setHighlightAsyncAction = AsyncAction(
+    '_HighlightStore.setHighlight',
+    context: context,
+  );
+
+  @override
+  Future<void> setHighlight(int verseId, String? color) {
+    return _$setHighlightAsyncAction.run(
+      () => super.setHighlight(verseId, color),
+    );
+  }
+
+  late final _$setTagAsyncAction = AsyncAction(
+    '_HighlightStore.setTag',
+    context: context,
+  );
+
+  @override
+  Future<void> setTag(int noteId, List<int> tagIds) {
+    return _$setTagAsyncAction.run(() => super.setTag(noteId, tagIds));
+  }
+
+  late final _$createTagAsyncAction = AsyncAction(
+    '_HighlightStore.createTag',
+    context: context,
+  );
+
+  @override
+  Future<int> createTag(String name) {
+    return _$createTagAsyncAction.run(() => super.createTag(name));
+  }
+
+  late final _$deleteSelectedAsyncAction = AsyncAction(
+    '_HighlightStore.deleteSelected',
+    context: context,
+  );
+
+  @override
+  Future<void> deleteSelected() {
+    return _$deleteSelectedAsyncAction.run(() => super.deleteSelected());
+  }
+
+  late final _$undoDeleteAsyncAction = AsyncAction(
+    '_HighlightStore.undoDelete',
+    context: context,
+  );
+
+  @override
+  Future<void> undoDelete() {
+    return _$undoDeleteAsyncAction.run(() => super.undoDelete());
+  }
+
+  late final _$_HighlightStoreActionController = ActionController(
+    name: '_HighlightStore',
+    context: context,
+  );
+
+  @override
+  void toggleSelect(int noteId) {
+    final _$actionInfo = _$_HighlightStoreActionController.startAction(
+      name: '_HighlightStore.toggleSelect',
+    );
+    try {
+      return super.toggleSelect(noteId);
+    } finally {
+      _$_HighlightStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
+  void clearSelection() {
+    final _$actionInfo = _$_HighlightStoreActionController.startAction(
+      name: '_HighlightStore.clearSelection',
+    );
+    try {
+      return super.clearSelection();
+    } finally {
+      _$_HighlightStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
+  String toString() {
+    return '''
+isLoading: ${isLoading},
+error: ${error}
+    ''';
+  }
+}

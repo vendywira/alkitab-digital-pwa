@@ -1,0 +1,322 @@
+# backend.md
+# MASTER SPEC — FLASK BACKEND (Alkitab API)
+
+> INSTRUKSI UNTUK AI:
+> File ini adalah aturan wajib untuk semua kode backend di folder `alkitab-backend/`.
+> Baca menyeluruh sebelum menulis kode. Jika ada konflik dengan permintaan user, tanyakan dulu.
+> File ini adalah kontrak. Jangan menyimpang tanpa persetujuan.
+
+---
+
+## 1. Identitas Proyek
+
+- Nama: `alkitab-backend`
+- Framework: Flask 3.x (Python 3.11+)
+- Deployment: cPanel Shared Hosting (Phusion Passenger)
+- Domain: `https://api.alkitab-anda.com`
+- Tugas: Sajikan `manifest.json` + file ZIP (`alkitab_content.db`) untuk Flutter PWA.
+
+---
+
+## 2. Aturan Keras (Non-Negotiable)
+
+### 2.1 Resource & Lingkungan
+- Hanya Flask. Tanpa ORM berat, tanpa Celery, tanpa Redis.
+- `sqlite3` & `zipfile` dari Python stdlib — tidak perlu library tambahan.
+- Deployment via cPanel `Setup Python App` (Passenger).
+- Folder `data/output/` writable oleh user cPanel.
+
+### 2.2 Keamanan
+- DILARANG expose `build_content.py` atau `schema_content.sql` via HTTP.
+- Blokir via `.htaccess`: `FilesMatch "\.(py|sql)$"` → `Require all denied`.
+- Endpoint download hanya izinkan file `.zip` di `data/output/` (whitelist).
+- Gunakan `send_from_directory` Flask (anti path traversal).
+- DILARANG hardcode path absolut — pakai `os.path.dirname(__file__)`.
+- `.env` tidak boleh di-commit / diakses web.
+
+### 2.3 Build & Update
+- `build_content.py` dijalankan manual via SSH atau cron job, bukan via HTTP.
+- Setiap update data → increment `version` di manifest.
+- Checksum SHA-256 WAJIB dihitung ulang setiap rebuild.
+- DILARANG auto-rebuild dari trigger HTTP.
+
+### 2.4 Kontrak dengan Frontend
+- Response `/api/manifest` WAJIB sesuai skema di §4 (jangan ubah field).
+- `content.version` integer, monotonic naik.
+- `verses.id` WAJIB STABIL antar versi (formula deterministik §6).
+- DILARANG mengubah `id` ayat tanpa `migration.json`.
+
+---
+
+## 3. Struktur Folder
+
+Struktur folder backend:
+
+- `alkitab-backend/app.py`
+- `alkitab-backend/build_content.py`
+- `alkitab-backend/passenger_wsgi.py`
+- `alkitab-backend/requirements.txt`
+- `alkitab-backend/schema_content.sql`
+- `alkitab-backend/.htaccess`
+- `alkitab-backend/data/json/pl/`
+- `alkitab-backend/data/json/pb/`
+- `alkitab-backend/data/output/alkitab_content.db`
+- `alkitab-backend/data/output/alkitab_tb_v{N}.zip`
+- `alkitab-backend/data/output/manifest.json`
+- `alkitab-backend/.env` (opsional, jangan commit)
+
+Aturan folder:
+- Jangan taruh file publik di luar `data/output/`.
+- `build_content.py` & `schema_content.sql` di root (di luar web root publik).
+- `data/output/` satu-satunya folder yang di-serve via HTTP.
+
+---
+
+## 4. Kontrak Endpoint
+
+### `GET /api/manifest`
+
+Response 200:
+
+    {
+      "translation": {
+        "id": "tb",
+        "name": "Terjemahan Baru",
+        "abbreviation": "TB",
+        "language": "id"
+      },
+      "content": {
+        "version": 3,
+        "last_updated": "2025-11-20T10:00:00+00:00",
+        "zip_url": "/api/download/alkitab_tb_v3.zip",
+        "zip_size": 4500000,
+        "zip_checksum": "sha256:abc123...",
+        "db_filename": "alkitab_content.db",
+        "db_schema_version": 1
+      },
+      "audio_packages": []
+    }
+
+- Jika manifest belum ada → 503 dengan pesan jelas.
+- Jika manifest rusak → 500.
+
+### `GET /api/download/<filename>`
+
+- Hanya file `.zip` di `data/output/`.
+- `filename` tidak boleh mengandung `..` atau `/`.
+- Response: file ZIP (`application/zip`, `as_attachment=True`).
+- Jika tidak ada → 404.
+
+### `GET /api/health`
+
+Response 200:
+
+    { "status": "ok", "manifest_exists": true }
+
+Implementasi `app.py`:
+
+    import json, os
+    from flask import Flask, jsonify, send_from_directory, abort
+
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+    OUTPUT_DIR = os.path.join(BASE_DIR, "data", "output")
+    MANIFEST_PATH = os.path.join(OUTPUT_DIR, "manifest.json")
+
+    app = Flask(__name__)
+
+    @app.route("/api/manifest", methods=["GET"])
+    def get_manifest():
+        if not os.path.exists(MANIFEST_PATH):
+            abort(503, description="Manifest belum tersedia.")
+        with open(MANIFEST_PATH, "r", encoding="utf-8") as f:
+            return jsonify(json.load(f))
+
+    @app.route("/api/download/<filename>", methods=["GET"])
+    def download_zip(filename):
+        if not filename.endswith(".zip"):
+            abort(400, description="Hanya file ZIP yang diizinkan.")
+        safe_path = os.path.join(OUTPUT_DIR, filename)
+        if not os.path.isfile(safe_path):
+            abort(404, description="File tidak ditemukan.")
+        return send_from_directory(OUTPUT_DIR, filename, as_attachment=True)
+
+    @app.route("/api/health", methods=["GET"])
+    def health():
+        return jsonify({"status": "ok", "manifest_exists": os.path.exists(MANIFEST_PATH)})
+
+    if __name__ == "__main__":
+        app.run(host="127.0.0.1", port=5000, debug=True)
+
+---
+
+## 5. Skema SQLite (`alkitab_content.db`)
+
+    CREATE TABLE translations (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      abbreviation TEXT NOT NULL,
+      language TEXT NOT NULL,
+      version INTEGER NOT NULL,
+      last_updated TEXT
+    );
+
+    CREATE TABLE books (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      testament TEXT NOT NULL,
+      order_no INTEGER NOT NULL,
+      chapter_count INTEGER NOT NULL
+    );
+
+    CREATE TABLE verses (
+      id INTEGER PRIMARY KEY,
+      book_id INTEGER NOT NULL,
+      chapter INTEGER NOT NULL,
+      verse INTEGER NOT NULL,
+      text TEXT NOT NULL
+    );
+
+    CREATE INDEX idx_verses_lookup ON verses(book_id, chapter, verse);
+
+- `alkitab_content.db` hanya berisi tabel di atas.
+- Data user (`highlights`, `bookmarks`) TIDAK BOLEH ada di sini — itu tanggung jawab `user_data.db` di Flutter.
+
+---
+
+## 6. Verse ID Stability (KRITIS)
+
+- Formula deterministik: `id = book_order * 1_000_000 + chapter * 1_000 + verse`.
+- Contoh: Kejadian 1:1 → `1 * 1_000_000 + 1 * 1_000 + 1 = 1001001`.
+- DILARANG mengubah `id` ayat tanpa menyertakan `migration.json` di ZIP:
+
+    { "old_id_map": { "1001001": "2001001" } }
+
+- Flutter akan apply mapping ke `user_data.db` dalam transaksi.
+
+Implementasi:
+
+    def compute_verse_id(book_order: int, chapter: int, verse: int) -> int:
+        return book_order * 1_000_000 + chapter * 1_000 + verse
+
+---
+
+## 7. Alur Build
+
+    # 1. Update JSON sumber (dari repo alkitab-api)
+    cp -r alkitab-api/lib/pl data/json/
+    cp -r alkitab-api/lib/pb data/json/
+
+    # 2. Generate konten (increment version!)
+    python build_content.py --version 4
+
+    # 3. Restart app
+    touch tmp/restart.txt
+
+Yang dilakukan `build_content.py`:
+
+1. Hapus DB lama (jika ada).
+2. Buat skema dari `schema_content.sql`.
+3. Insert translation.
+4. Loop 66 kitab → baca JSON → insert books & verses (batch).
+5. Commit DB.
+6. Zip DB → `alkitab_tb_v{N}.zip`.
+7. Hitung SHA-256 ZIP.
+8. Tulis `manifest.json`.
+
+Aturan script:
+- Jangan jalankan via HTTP.
+- Idempotent: rebuild dengan version sama = hasil sama (kecuali timestamp).
+- Print progress (kitab, jumlah ayat) untuk audit.
+- Exit non-zero jika ada error (agar cron tahu).
+
+---
+
+## 8. Deployment cPanel
+
+1. Upload folder ke `~/alkitab-backend/`.
+2. cPanel → Setup Python App:
+   - Python: 3.11+
+   - App root: `alkitab-backend`
+   - Startup file: `passenger_wsgi.py`
+   - App URL: subdomain `api.alkitab-anda.com`
+3. Install deps: `pip install -r requirements.txt` via cPanel atau SSH.
+4. Jalankan build pertama via SSH:
+
+    python build_content.py --version 1
+
+5. Restart app via cPanel.
+6. Test:
+
+    curl https://api.alkitab-anda.com/api/health
+    curl https://api.alkitab-anda.com/api/manifest
+
+Contoh `passenger_wsgi.py`:
+
+    import sys, os
+
+    INTERP = os.path.join(os.path.expanduser("~"), "virtualenv", "alkitab-backend", "3.11", "bin", "python3")
+    if sys.executable != INTERP and os.path.exists(INTERP):
+        os.execl(INTERP, INTERP, *sys.argv)
+
+    sys.path.insert(0, os.path.dirname(__file__))
+    from app import app as application
+
+---
+
+## 9. Checklist Sebelum Selesai
+
+- [ ] `manifest.json` sesuai skema §4.
+- [ ] `zip_checksum` valid & diperbarui setiap rebuild.
+- [ ] `content.version` increment saat update.
+- [ ] `verses.id` stabil (formula deterministik).
+- [ ] `.py` & `.sql` diblokir dari akses web.
+- [ ] `data/output/` writable.
+- [ ] `passenger_wsgi.py` path `INTERP` benar.
+- [ ] `build_content.py` idempotent & exit non-zero saat error.
+- [ ] Tidak ada dependency di luar Flask (+ opsional `python-dotenv`).
+- [ ] Health check OK.
+- [ ] `build_content.py` tidak bisa diakses via HTTP.
+
+---
+
+## 10. Commands Reference
+
+    # Setup (sekali)
+    python -m venv venv
+    source venv/bin/activate
+    pip install -r requirements.txt
+
+    # Build konten (setiap update)
+    python build_content.py --version N
+
+    # Dev server (lokal)
+    python app.py
+
+    # Cek health
+    curl http://127.0.0.1:5000/api/health
+
+---
+
+## 11. Cron Job (Opsional)
+
+    # Setiap hari jam 3 pagi
+    0 3 * * * cd ~/alkitab-backend && \
+      git pull origin main && \
+      python build_content.py --version $(date +%Y%m%d) && \
+      touch tmp/restart.txt
+
+Catatan: Gunakan version berbasis timestamp agar selalu increment.
+
+---
+
+## 12. Prinsip Penutup
+
+> Backend sederhana. Hanya manifest + ZIP. Tidak ada API per-ayat — Flutter baca dari DB lokal.
+>
+> Stability dulu. `verses.id` harus stabil antar versi. Tanpa ini, sync akan merusak data user.
+>
+> Keamanan wajib. Blokir `.py`/`.sql`, whitelist `.zip`, jangan auto-rebuild dari HTTP.
+>
+> Checksum adalah kontrak. Tanpa verifikasi SHA-256, Flutter tidak boleh pakai DB.
+>
+> File ini adalah kontrak. Jika AI butuh menyimpang, AI harus bertanya dulu.

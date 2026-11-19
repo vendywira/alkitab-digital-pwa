@@ -1,0 +1,260 @@
+import 'package:drift/drift.dart';
+
+
+part 'user_db.g.dart';
+
+@DataClassName('HighlightRow')
+class Highlights extends Table {
+  IntColumn get verseId => integer()();
+  TextColumn get color => text()();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {verseId};
+}
+
+@DataClassName('NoteRow')
+class Notes extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get verseId => integer()();
+  TextColumn get body => text()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+  TextColumn get importedFrom => text().nullable()();
+}
+
+@DataClassName('BookmarkRow')
+class Bookmarks extends Table {
+  IntColumn get verseId => integer()();
+  DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {verseId};
+}
+
+@DataClassName('TagRow')
+class Tags extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get name => text().unique()();
+}
+
+class NoteTags extends Table {
+  IntColumn get noteId => integer()();
+  IntColumn get tagId => integer()();
+
+  @override
+  Set<Column> get primaryKey => {noteId, tagId};
+}
+
+@DataClassName('AttachmentRow')
+class Attachments extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get noteId => integer()();
+  TextColumn get kind => text()();
+  TextColumn get storageKey => text()();
+  IntColumn get bytesSize => integer().withDefault(const Constant(0))();
+  IntColumn get durationMs => integer().withDefault(const Constant(0))();
+}
+
+@DataClassName('SettingRow')
+class Settings extends Table {
+  TextColumn get settingKey => text().named('key')();
+  TextColumn get value => text()();
+
+  @override
+  Set<Column> get primaryKey => {settingKey};
+}
+
+@DataClassName('SyncLogRow')
+class SyncLogs extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  DateTimeColumn get at => dateTime().withDefault(currentDateAndTime)();
+  IntColumn get fromVersion => integer()();
+  IntColumn get toVersion => integer()();
+  TextColumn get status => text()();
+  TextColumn get message => text().nullable()();
+}
+
+/// `user_data.db` — satu-satunya DB yang ditulis saat runtime.
+@DriftDatabase(
+  tables: [
+    Highlights,
+    Notes,
+    Bookmarks,
+    Tags,
+    NoteTags,
+    Attachments,
+    Settings,
+    SyncLogs,
+  ],
+)
+class UserDb extends _$UserDb {
+  UserDb(super.e);
+
+  @override
+  int get schemaVersion => 1;
+
+  Future<void> setHighlight(int verseId, String color) =>
+      into(highlights).insertOnConflictUpdate(
+        HighlightsCompanion.insert(verseId: Value(verseId), color: color),
+      );
+
+  Future<void> clearHighlight(int verseId) =>
+      (delete(highlights)..where((h) => h.verseId.equals(verseId))).go();
+
+  Future<List<HighlightRow>> allHighlights() => select(highlights).get();
+
+  Future<bool> toggleBookmark(int verseId) async {
+    final existing = await (select(bookmarks)
+          ..where((b) => b.verseId.equals(verseId)))
+        .getSingleOrNull();
+    if (existing != null) {
+      await (delete(bookmarks)..where((b) => b.verseId.equals(verseId))).go();
+      return false;
+    }
+    await into(bookmarks)
+        .insertOnConflictUpdate(BookmarksCompanion.insert(verseId: Value(verseId)));
+    return true;
+  }
+
+  Future<List<BookmarkRow>> allBookmarks() =>
+      (select(bookmarks)..orderBy([(b) => OrderingTerm.desc(b.createdAt)]))
+          .get();
+
+  Future<int> saveNote({
+    int? id,
+    required int verseId,
+    required String body,
+    List<int> tagIds = const [],
+  }) async {
+    return transaction(() async {
+      final noteId = id == null
+          ? await into(notes).insert(
+              NotesCompanion.insert(
+                verseId: verseId,
+                body: body,
+                updatedAt: Value(DateTime.now()),
+              ),
+            )
+          : (await (update(notes)..where((n) => n.id.equals(id))).write(
+                  NotesCompanion(
+                body: Value(body),
+                updatedAt: Value(DateTime.now()),
+              ),
+            )) ==
+              0
+              ? id
+              : id;
+      await (delete(noteTags)..where((n) => n.noteId.equals(noteId))).go();
+      for (final tagId in tagIds) {
+        await into(noteTags)
+            .insert(NoteTagsCompanion.insert(noteId: noteId, tagId: tagId));
+      }
+      return noteId;
+    });
+  }
+
+  Future<List<NoteRow>> allNotes() =>
+      (select(notes)..orderBy([(n) => OrderingTerm.desc(n.updatedAt)])).get();
+
+  Future<NoteRow?> note(int id) =>
+      (select(notes)..where((n) => n.id.equals(id))).getSingleOrNull();
+
+  Future<List<TagRow>> tagsOf(int noteId) async {
+    final q = select(tags).join([
+      innerJoin(noteTags, noteTags.tagId.equalsExp(tags.id)),
+    ])..where(noteTags.noteId.equals(noteId));
+    return (await q.get()).map((r) => r.readTable(tags)).toList();
+  }
+
+  Future<Map<int, List<TagRow>>> tagsByNote() async {
+    final rows = await select(noteTags).get();
+    final all = await allTags();
+    final byId = {for (final t in all) t.id: t};
+    final out = <int, List<TagRow>>{};
+    for (final r in rows) {
+      final t = byId[r.tagId];
+      if (t != null) out.putIfAbsent(r.noteId, () => []).add(t);
+    }
+    return out;
+  }
+
+  Future<void> deleteNotes(List<int> ids) => transaction(() async {
+        await (delete(noteTags)..where((n) => n.noteId.isIn(ids))).go();
+        await (delete(attachments)..where((a) => a.noteId.isIn(ids))).go();
+        await (delete(notes)..where((n) => n.id.isIn(ids))).go();
+      });
+
+  Future<void> restoreNotes(List<NoteRow> rows) => transaction(() async {
+        for (final n in rows) {
+          await into(notes).insertOnConflictUpdate(n);
+        }
+      });
+
+  Future<void> restoreTags(List<NoteTagsCompanion> links) async {
+    for (final l in links) {
+      await into(noteTags).insertOnConflictUpdate(l);
+    }
+  }
+
+  Future<List<NoteTagsCompanion>> linksOf(List<int> noteIds) async {
+    final rows =
+        await (select(noteTags)..where((n) => n.noteId.isIn(noteIds))).get();
+    return rows
+        .map((r) => NoteTagsCompanion.insert(
+              noteId: r.noteId,
+              tagId: r.tagId,
+            ))
+        .toList();
+  }
+
+  Future<List<TagRow>> allTags() =>
+      (select(tags)..orderBy([(t) => OrderingTerm.asc(t.name)])).get();
+
+  Future<int> createTag(String name) async {
+    final existing = await (select(tags)
+          ..where((t) => t.name.equals(name)))
+        .getSingleOrNull();
+    if (existing != null) return existing.id;
+    return into(tags).insert(TagsCompanion.insert(name: name));
+  }
+
+  Future<void> setTagLinks(int noteId, List<int> tagIds) => transaction(() async {
+        await (delete(noteTags)..where((n) => n.noteId.equals(noteId))).go();
+        for (final tagId in tagIds) {
+          await into(noteTags)
+              .insert(NoteTagsCompanion.insert(noteId: noteId, tagId: tagId));
+        }
+      });
+
+  Future<void> saveAttachments(int noteId, List<AttachmentsCompanion> items) =>
+      transaction(() async {
+        await (delete(attachments)..where((a) => a.noteId.equals(noteId))).go();
+        for (final a in items) {
+          await into(attachments).insert(a);
+        }
+      });
+
+  Future<List<AttachmentRow>> attachmentsOf(int noteId) =>
+      (select(attachments)..where((a) => a.noteId.equals(noteId))).get();
+
+  Future<String?> setting(String key) async {
+    final row = await (select(settings)
+          ..where((s) => s.settingKey.equals(key)))
+        .getSingleOrNull();
+    return row?.value;
+  }
+
+  Future<void> setSetting(String key, String value) =>
+      into(settings).insertOnConflictUpdate(
+        SettingsCompanion.insert(settingKey: key, value: value),
+      );
+
+  Future<void> logSync(int from, int to, String status, [String? message]) =>
+      into(syncLogs).insert(SyncLogsCompanion.insert(
+        fromVersion: from,
+        toVersion: to,
+        status: status,
+        message: Value(message),
+      ));
+}

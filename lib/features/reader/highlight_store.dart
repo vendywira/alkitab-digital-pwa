@@ -1,0 +1,232 @@
+import 'package:drift/drift.dart';
+import 'package:mobx/mobx.dart';
+
+import '../../core/db/content_db.dart';
+import '../../core/db/user_db.dart';
+
+part 'highlight_store.g.dart';
+
+class _NoteUndo {
+  _NoteUndo(this.note, this.links);
+  final NoteRow note;
+  final List<NoteTagsCompanion> links;
+}
+
+// store koleksi
+class HighlightStore = _HighlightStore with _$HighlightStore;
+
+abstract class _HighlightStore with Store {
+  _HighlightStore(this.db, this.content);
+
+  final UserDb db;
+  final ContentDb content;
+
+  @observable
+  bool isLoading = false;
+
+  @observable
+  String? error;
+
+  final ObservableList<NoteRow> notes = ObservableList<NoteRow>();
+  final ObservableList<TagRow> tags = ObservableList<TagRow>();
+  final ObservableMap<int, List<TagRow>> tagsByNote =
+      ObservableMap<int, List<TagRow>>();
+  final ObservableList<BookmarkRow> bookmarks = ObservableList<BookmarkRow>();
+  final ObservableList<HighlightRow> highlights =
+      ObservableList<HighlightRow>();
+  final ObservableSet<int> selectedNoteIds = ObservableSet<int>();
+  final ObservableMap<int, String> verseLabels = ObservableMap<int, String>();
+
+  final List<_NoteUndo> _undo = [];
+
+  late final Computed<bool> _hasSelection =
+      Computed(() => selectedNoteIds.isNotEmpty);
+  bool get hasSelection => _hasSelection.value;
+
+  late final Computed<List<TagRow>> _usedTags = Computed(() {
+    final seen = <int>{};
+    final out = <TagRow>[];
+    for (final list in tagsByNote.values) {
+      for (final t in list) {
+        if (seen.add(t.id)) out.add(t);
+      }
+    }
+    out.sort((a, b) => a.name.compareTo(b.name));
+    return out;
+  });
+  List<TagRow> get usedTags => _usedTags.value;
+
+  @action
+  Future<void> load() async {
+    isLoading = true;
+    error = null;
+    try {
+      notes
+        ..clear()
+        ..addAll(await db.allNotes());
+      tags
+        ..clear()
+        ..addAll(await db.allTags());
+      tagsByNote
+        ..clear()
+        ..addAll(await db.tagsByNote());
+      bookmarks
+        ..clear()
+        ..addAll(await db.allBookmarks());
+      highlights
+        ..clear()
+        ..addAll(await db.allHighlights());
+      final books = await content.allBooks();
+      final names = {for (final b in books) b.id: b.name};
+      verseLabels.clear();
+      for (final n in notes) {
+        verseLabels[n.verseId] = verseLabelFor(names, n.verseId);
+      }
+      for (final b in bookmarks) {
+        verseLabels[b.verseId] = verseLabelFor(names, b.verseId);
+      }
+      isLoading = false;
+    } catch (e) {
+      error = e.toString();
+      isLoading = false;
+    }
+  }
+
+  @action
+  Future<void> saveNote({
+    int? id,
+    required int verseId,
+    required String body,
+    List<int> tagIds = const [],
+  }) async {
+    await db.saveNote(id: id, verseId: verseId, body: body, tagIds: tagIds);
+    await load();
+  }
+
+  @action
+  Future<void> toggleBookmark(int verseId) async {
+    await db.toggleBookmark(verseId);
+    await load();
+  }
+
+  @action
+  Future<void> setHighlight(int verseId, String? color) async {
+    if (color == null) {
+      await db.clearHighlight(verseId);
+    } else {
+      await db.setHighlight(verseId, color);
+    }
+    await load();
+  }
+
+  @action
+  Future<void> setTag(int noteId, List<int> tagIds) async {
+    await db.setTagLinks(noteId, tagIds);
+    await load();
+  }
+
+  @action
+  Future<int> createTag(String name) async {
+    final id = await db.createTag(name);
+    await load();
+    return id;
+  }
+
+  @action
+  void toggleSelect(int noteId) {
+    selectedNoteIds.contains(noteId)
+        ? selectedNoteIds.remove(noteId)
+        : selectedNoteIds.add(noteId);
+  }
+
+  @action
+  void clearSelection() => selectedNoteIds.clear();
+
+  @action
+  Future<void> deleteSelected() async {
+    final ids = selectedNoteIds.toList();
+    if (ids.isEmpty) return;
+    _undo.clear();
+    for (final id in ids) {
+      final note = notes.firstWhere((n) => n.id == id);
+      _undo.add(_NoteUndo(note, await db.linksOf([id])));
+    }
+    await db.deleteNotes(ids);
+    clearSelection();
+    await load();
+  }
+
+  @action
+  Future<void> undoDelete() async {
+    if (_undo.isEmpty) return;
+    final items = List<_NoteUndo>.from(_undo);
+    _undo.clear();
+    await db.restoreNotes(items.map((e) => e.note).toList());
+    await db.restoreTags(items.expand((e) => e.links).toList());
+    await load();
+  }
+
+  bool get canUndo => _undo.isNotEmpty;
+
+  /// Contoh isi koleksi seperti mockup, hanya saat DB user masih kosong.
+  Future<void> seedDemo() async {
+    if ((await db.allNotes()).isNotEmpty) return;
+    final t1 = await db.createTag('penciptaan');
+    final t2 = await db.createTag('janji');
+    final t4 = await db.createTag('kasih');
+
+    final kej13 = await db.saveNote(
+      verseId: 1001003,
+      body: 'Terang pertama adalah awal karya penciptaan. Cocok direnungkan pagi ini.',
+      tagIds: [t1],
+    );
+    await db.saveNote(
+      verseId: 19023001,
+      body: 'Tuhan adalah gembalaku, takkan kekurangan aku.',
+      tagIds: [t2],
+    );
+    await db.saveNote(
+      verseId: 43003016,
+      body: 'Karena begitu besar kasih Allah akan dunia ini, Ia telah '
+          'mengaruniakan Anak-Nya yang tunggal.',
+      tagIds: [t4],
+    );
+    await db.saveNote(
+      verseId: 1001005,
+      body: 'Allah menamai terang itu siang, dan gelap itu malam. '
+          'Jadilah petang dan pagi.',
+      tagIds: [t1],
+    );
+
+    await db.saveAttachments(kej13, [
+      AttachmentsCompanion.insert(
+        noteId: kej13,
+        kind: 'voice',
+        storageKey: 'demo.wav',
+        durationMs: const Value(42000),
+      ),
+      AttachmentsCompanion.insert(
+        noteId: kej13,
+        kind: 'photo',
+        storageKey: 'demo-poster',
+      ),
+    ]);
+
+    await db.setHighlight(1001003, 'yellow');
+    await db.setHighlight(19023001, 'green');
+    await db.setHighlight(43003016, 'blue');
+    await db.toggleBookmark(1001003);
+    await db.toggleBookmark(19023001);
+    await db.toggleBookmark(43003016);
+    await db.createTag('doa');
+    await load();
+  }
+}
+
+String verseLabelFor(Map<int, String> books, int id) {
+  final order = id ~/ 1000000;
+  final chapter = (id % 1000000) ~/ 1000;
+  final verse = id % 1000;
+  final book = books[order] ?? 'Ayat';
+  return '$book $chapter:$verse';
+}

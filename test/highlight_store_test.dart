@@ -1,0 +1,78 @@
+import 'package:alkitab_pwa/core/db/content_db.dart';
+import 'package:alkitab_pwa/core/db/seed.dart';
+import 'package:alkitab_pwa/core/db/user_db.dart';
+import 'package:alkitab_pwa/features/reader/highlight_store.dart';
+import 'package:drift/drift.dart';
+import 'package:drift/native.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  late ContentDb content;
+  late UserDb user;
+  late HighlightStore store;
+
+  setUp(() async {
+    content = ContentDb(DatabaseConnection(NativeDatabase.memory()));
+    user = UserDb(DatabaseConnection(NativeDatabase.memory()));
+    await SeedService.seedContent(content);
+    store = HighlightStore(user, content);
+  });
+
+  tearDown(() async {
+    await content.close();
+    await user.close();
+  });
+
+  test('seedDemo mengisi catatan, tag, bookmark, sorotan', () async {
+    await store.seedDemo();
+    expect(store.notes.length, 4);
+    expect(store.tags.length, greaterThanOrEqualTo(3));
+    expect(store.bookmarks.length, 3);
+    expect(store.highlights.length, 3);
+    expect(store.tagsByNote[store.notes.first.id], isNotEmpty);
+  });
+
+  test('hapus lalu undo mengembalikan catatan dan tag', () async {
+    await store.seedDemo();
+    final ids = store.notes.take(2).map((n) => n.id).toList();
+    final tagCountBefore = store.tagsByNote.length;
+
+    for (final id in ids) {
+      store.toggleSelect(id);
+    }
+    expect(store.hasSelection, isTrue);
+
+    await store.deleteSelected();
+    expect(store.notes.length, 2);
+    expect(store.selectedNoteIds, isEmpty);
+
+    await store.undoDelete();
+    expect(store.notes.length, 4);
+    expect(store.tagsByNote.length, tagCountBefore);
+  });
+
+  test('highlight bisa dipasang dan dihapus', () async {
+    await store.setHighlight(1001003, 'yellow');
+    expect(store.highlights.single.verseId, 1001003);
+    await store.setHighlight(1001003, null);
+    expect(store.highlights, isEmpty);
+  });
+
+  test('bookmark toggle', () async {
+    await store.toggleBookmark(1001003);
+    expect(store.bookmarks.length, 1);
+    await store.toggleBookmark(1001003);
+    expect(store.bookmarks, isEmpty);
+  });
+
+  test('label ayat dari verse id', () {
+    expect(
+      verseLabelFor({1: 'Kejadian', 43: 'Yohanes'}, 1001003),
+      'Kejadian 1:3',
+    );
+    expect(
+      verseLabelFor({1: 'Kejadian', 43: 'Yohanes'}, 43003016),
+      'Yohanes 3:16',
+    );
+  });
+}

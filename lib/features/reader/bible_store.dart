@@ -1,0 +1,107 @@
+import 'package:mobx/mobx.dart';
+
+import '../../core/db/content_db.dart';
+import '../../core/parser/reference_parser.dart';
+
+part 'bible_store.g.dart';
+
+class BibleStore = _BibleStore with _$BibleStore;
+
+abstract class _BibleStore with Store {
+  _BibleStore(this.db);
+
+  final ContentDb db;
+
+  @observable
+  bool isLoading = false;
+
+  @observable
+  String? error;
+
+  final ObservableList<BookRow> books = ObservableList<BookRow>();
+  final ObservableList<VerseRow> verses = ObservableList<VerseRow>();
+  final ObservableList<VerseRow> searchResults = ObservableList<VerseRow>();
+
+  @observable
+  int bookId = 1;
+
+  @observable
+  int chapter = 1;
+
+  @observable
+  String translation = 'TB';
+
+  late final Computed<BookRow?> _currentBook = Computed(() {
+    for (final b in books) {
+      if (b.id == bookId) return b;
+    }
+    return null;
+  });
+
+  BookRow? get currentBook => _currentBook.value;
+
+  String get title => '${currentBook?.name ?? 'Kejadian'} $chapter';
+
+  @action
+  Future<void> load() async {
+    isLoading = true;
+    error = null;
+    try {
+      books
+        ..clear()
+        ..addAll(await db.allBooks());
+      translation = (await db.translation())?.abbreviation ?? 'TB';
+      await _loadVerses();
+      isLoading = false;
+    } catch (e) {
+      error = e.toString();
+      isLoading = false;
+    }
+  }
+
+  @action
+  Future<void> open(int newBookId, int newChapter) async {
+    bookId = newBookId;
+    chapter = newChapter;
+    await _loadVerses();
+  }
+
+  @action
+  Future<void> _loadVerses() async {
+    verses
+      ..clear()
+      ..addAll(await db.chapterVerses(bookId, chapter));
+  }
+
+  @action
+  Future<void> search(String query) async {
+    final q = query.trim();
+    if (q.length < 2) {
+      searchResults.clear();
+      return;
+    }
+    searchResults
+      ..clear()
+      ..addAll(await db.searchVerses(q));
+  }
+
+  Future<List<VerseRow>> resolve(VerseRef ref, {int limit = 31}) async {
+    final name = resolveBookName(ref.bookQuery);
+    final book = books.where((b) => b.name == name).firstOrNull;
+    if (book == null) return const [];
+    final all = await db.chapterVerses(book.id, ref.chapter);
+    if (ref.wholeChapter) return all;
+    return all
+        .where((v) => v.verse >= ref.startVerse && v.verse <= ref.endVerse)
+        .take(limit)
+        .toList();
+  }
+
+  @action
+  Future<void> openReference(VerseRef ref) async {
+    final name = resolveBookName(ref.bookQuery);
+    final book = books.where((b) => b.name == name).firstOrNull;
+    if (book == null) return;
+    await open(book.id, ref.chapter);
+  }
+}
