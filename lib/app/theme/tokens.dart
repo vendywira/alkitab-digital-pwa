@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 /// Design token dari FigCraft `alkitab-pwa-mockup`. Jangan hardcode di layar.
 abstract final class AppTokens {
   // ── Warna ────────────────────────────────────────────────────────────────
-  static const primary = Color(0xFF1A237E);
-  static const primarySoft = Color(0xFFE7E9F7);
+  static const primary = Color(0xFF0D47A1);
+  static const primarySoft = Color(0xFFE3F2FD);
   static const accent = Color(0xFFFFB300);
   static const bg = Color(0xFFF5F5F5);
   static const surface = Color(0xFFFFFFFF);
@@ -28,7 +28,7 @@ abstract final class AppTokens {
 
   static const darkBg = Color(0xFF121212);
   static const darkSurface = Color(0xFF1E1E1E);
-  static const darkBar = Color(0xFF0D1030);
+  static const darkBar = Color(0xFF0B1E45);
   static const darkBorder = Color(0xFF2C2C2C);
   static const darkText = Color(0xFFEDEDED);
   static const darkMuted = Color(0xFFBDBDBD);
@@ -244,7 +244,8 @@ abstract final class AppText {
   static const verse = TextStyle(
     fontFamily: AppTokens.verseFontFamily,
     fontSize: AppTokens.fs15,
-    height: 1.5,
+    height: 1.65,
+    letterSpacing: 0.1,
   );
 
   static const verseNumber = TextStyle(

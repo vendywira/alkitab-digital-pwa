@@ -22,7 +22,7 @@ class ShareBackground {
 const shareBackgrounds = [
   ShareBackground(
     'Latar Navy',
-    [Color(0xFF283593), Color(0xFF1A237E)],
+    [Color(0xFF1976D2), Color(0xFF0D47A1)],
     Colors.white,
   ),
   ShareBackground(

@@ -4,7 +4,7 @@
     "start_url": ".",
     "display": "standalone",
     "background_color": "#F5F5F5",
-    "theme_color": "#1A237E",
+    "theme_color": "#0D47A1",
     "description": "Baca Alkitab offline, catat renungan, sorot ayat. Tanpa akun.",
     "orientation": "portrait-primary",
     "prefer_related_applications": false,

@@ -6,15 +6,15 @@ void main() {
   test('light theme memakai token mockup', () {
     final t = AppTheme.light();
     expect(t.scaffoldBackgroundColor, const Color(0xFFF5F5F5));
-    expect(t.colorScheme.primary, const Color(0xFF1A237E));
+    expect(t.colorScheme.primary, const Color(0xFF0D47A1));
     expect(t.textTheme.bodyMedium?.fontFamily, 'Inter');
-    expect(t.appBarTheme.backgroundColor, const Color(0xFF1A237E));
+    expect(t.appBarTheme.backgroundColor, const Color(0xFF0D47A1));
     expect(AppTokens.verseFontFamily, 'Inter');
   });
 
   test('dark theme memakai token gelap', () {
     final t = AppTheme.dark();
     expect(t.scaffoldBackgroundColor, const Color(0xFF121212));
-    expect(t.appBarTheme.backgroundColor, const Color(0xFF0D1030));
+    expect(t.appBarTheme.backgroundColor, const Color(0xFF0B1E45));
   });
 }
