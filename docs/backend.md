@@ -74,7 +74,24 @@ Aturan folder:
 
 ## 4. Kontrak Endpoint
 
+### `GET /api/translations`
+
+Katalog semua terjemahan yang bisa diunduh client. Response 200:
+
+    { "translations": [ <entri berskema `/api/manifest`>, ... ] }
+
+- Sumber: `data/output/translations.json` (opsional, list atau `{"translations": [...]}`)
+  ditambah `data/output/manifest.json` yang selalu ikut dan didahulukan.
+- Entri didedupe berdasarkan `translation.id`.
+- Jika tidak ada entri sama sekali → 503.
+- Client mengunduh tiap entri lewat `zip_url` di `content` dan mengaktifkannya satu per satu
+  (satu terjemahan aktif pada satu waktu).
+
 ### `GET /api/manifest`
+
+Tanpa query: entri `data/output/manifest.json` (terjemahan default).
+Dengan `?id=<translation.id>`: entri yang cocok dari katalog `/api/translations`
+(404 bila tidak ada).
 
 Response 200:
 
@@ -111,7 +128,7 @@ Response 200:
 
 Response 200:
 
-    { "status": "ok", "manifest_exists": true }
+    { "status": "ok", "manifest_exists": true, "translations": 1 }
 
 Implementasi `app.py`:
 

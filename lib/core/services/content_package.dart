@@ -7,6 +7,11 @@ import 'storage_service.dart';
 /// Versi paket konten yang sedang AKTIF, bukan versi terbaru di server.
 const String contentVersionKey = 'content_version';
 
+/// Terjemahan yang sedang aktif; `tb` memakai nama file lama supaya instalasi
+/// yang sudah ada tidak perlu mengunduh ulang.
+const String translationIdKey = 'content_translation';
+const String defaultTranslationId = 'tb';
+
 /// Syarat paket dianggap utuh: TB penuh 66 kitab, 31.102 ayat.
 const int minContentBooks = 66;
 const int minContentVerses = 30000;
@@ -15,7 +20,24 @@ const int minContentVerses = 30000;
 /// berikutnya supaya paket lama tidak menumpuk.
 const String previousVersionKey = 'content_previous_version';
 
-String packageKey(int version) => 'content_v$version.db';
+String activeTranslationId(SharedPreferences prefs) =>
+    prefs.getString(translationIdKey) ?? defaultTranslationId;
+
+String packageKey(int version, {String translation = defaultTranslationId}) =>
+    translation == defaultTranslationId
+    ? 'content_v$version.db'
+    : 'content_${translation}_v$version.db';
+
+/// Tetapkan terjemahan + versinya sebagai konten aktif.
+Future<void> setActiveTranslation(
+  SharedPreferences prefs,
+  String translation,
+  int version,
+) async {
+  await prefs.setString(translationIdKey, translation);
+  await prefs.setInt(contentVersionKey, version);
+  await prefs.remove(previousVersionKey);
+}
 
 Future<int> activeContentVersion(SharedPreferences prefs) async =>
     prefs.getInt(contentVersionKey) ?? 0;
@@ -26,7 +48,9 @@ Future<Uint8List?> activePackage(
 ) async {
   final version = await activeContentVersion(prefs);
   if (version <= 0) return null;
-  return storage.readFile(packageKey(version));
+  return storage.readFile(
+    packageKey(version, translation: activeTranslationId(prefs)),
+  );
 }
 
 /// Hanya menaikkan pointer; versi lama tidak pernah menimpa yang aktif.
@@ -51,16 +75,21 @@ Future<void> savePackage(
   SharedPreferences prefs,
   StorageService storage,
   int version,
-  Uint8List bytes,
-) async {
-  await storage.saveFile(packageKey(version), bytes);
+  Uint8List bytes, {
+  String translation = defaultTranslationId,
+}) async {
+  await storage.saveFile(packageKey(version, translation: translation), bytes);
   await activateVersion(prefs, version);
 }
 
 /// Menghapus blob satu versi. Sisa versi lain tidak pernah dibaca, jadi
 /// pembersihannya cukup dilakukan saat versi itu digantikan.
-Future<void> deletePackage(StorageService storage, int version) async {
-  await storage.deleteFile(packageKey(version));
+Future<void> deletePackage(
+  StorageService storage,
+  int version, {
+  String translation = defaultTranslationId,
+}) async {
+  await storage.deleteFile(packageKey(version, translation: translation));
 }
 
 Future<void> clearActivePackage(
@@ -68,6 +97,12 @@ Future<void> clearActivePackage(
   StorageService storage,
 ) async {
   final version = await activeContentVersion(prefs);
-  if (version > 0) await deletePackage(storage, version);
+  if (version > 0) {
+    await deletePackage(
+      storage,
+      version,
+      translation: activeTranslationId(prefs),
+    );
+  }
   await prefs.setInt(contentVersionKey, 0);
 }

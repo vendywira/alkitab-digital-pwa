@@ -3,10 +3,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/bootstrap.dart';
 import '../core/services/storage_service.dart';
+import '../features/onboarding/onboarding_screen.dart';
 import 'scope.dart';
 
 /// Menahan aplikasi sampai paket konten terbuka. Tanpa tombol lewati: tanpa
 /// paket, aplikasi tidak punya ayat untuk ditampilkan.
+///
+/// Instalasi pertama menampilkan halaman onboarding sekaligus progres unduhan
+/// Alkitab dari server; pengguna baru masuk setelah paket siap.
 class BootGate extends StatefulWidget {
   const BootGate({
     super.key,
@@ -25,8 +29,10 @@ class BootGate extends StatefulWidget {
 
 class _BootGateState extends State<BootGate> {
   double _progress = 0;
-  String _message = 'Menyiapkan Alkitab…';
+  String _message = 'Sedang memuat Alkitab…';
   String? _error;
+  late final bool _firstRun =
+      !(widget.prefs.getBool('onboarding_done') ?? false);
 
   @override
   void initState() {
@@ -38,7 +44,7 @@ class _BootGateState extends State<BootGate> {
     setState(() {
       _error = null;
       _progress = 0;
-      _message = 'Menyiapkan Alkitab…';
+      _message = 'Sedang memuat Alkitab…';
     });
     try {
       final deps = await bootstrap(
@@ -54,10 +60,12 @@ class _BootGateState extends State<BootGate> {
       );
       if (!mounted) return;
       widget.onDeps(deps);
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = 'Gagal menyiapkan Alkitab. Periksa koneksi lalu coba lagi.';
+        _error = e is ContentInstallException
+            ? e.message
+            : 'Gagal menyiapkan Alkitab. Periksa koneksi lalu coba lagi.';
       });
     }
   }
@@ -66,34 +74,50 @@ class _BootGateState extends State<BootGate> {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      home: Scaffold(
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Menyiapkan Alkitab',
-                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 20),
-                if (_error == null) ...[
-                  LinearProgressIndicator(
-                    value: _progress > 0 && _progress < 1 ? _progress : null,
+      home: _firstRun
+          ? OnboardingScreen(
+              loading: true,
+              progress: _progress,
+              message: _message,
+              error: _error,
+              onRetry: _run,
+            )
+          : Scaffold(
+              body: Center(
+                child: Padding(
+                  padding: const EdgeInsets.all(32),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Text(
+                        'Menyiapkan Alkitab',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 20),
+                      if (_error == null) ...[
+                        LinearProgressIndicator(
+                          value: _progress > 0 && _progress < 1
+                              ? _progress
+                              : null,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(_message, textAlign: TextAlign.center),
+                      ] else ...[
+                        Text(_error!, textAlign: TextAlign.center),
+                        const SizedBox(height: 16),
+                        FilledButton(
+                          onPressed: _run,
+                          child: const Text('Coba lagi'),
+                        ),
+                      ],
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  Text(_message, textAlign: TextAlign.center),
-                ] else ...[
-                  Text(_error!, textAlign: TextAlign.center),
-                  const SizedBox(height: 16),
-                  FilledButton(onPressed: _run, child: const Text('Coba lagi')),
-                ],
-              ],
+                ),
+              ),
             ),
-          ),
-        ),
-      ),
     );
   }
 }

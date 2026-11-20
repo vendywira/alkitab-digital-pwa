@@ -43,13 +43,16 @@ void main() {
     expect(await activeContentVersion(prefs), 5);
   });
 
-  test('setActiveVersion menetapkan tepat dan mencatat versi sebelumnya', () async {
-    SharedPreferences.setMockInitialValues({'content_version': 5});
-    final prefs = await SharedPreferences.getInstance();
-    await setActiveVersion(prefs, 1);
-    expect(await activeContentVersion(prefs), 1);
-    expect(prefs.getInt(previousVersionKey), 5);
-  });
+  test(
+    'setActiveVersion menetapkan tepat dan mencatat versi sebelumnya',
+    () async {
+      SharedPreferences.setMockInitialValues({'content_version': 5});
+      final prefs = await SharedPreferences.getInstance();
+      await setActiveVersion(prefs, 1);
+      expect(await activeContentVersion(prefs), 1);
+      expect(prefs.getInt(previousVersionKey), 5);
+    },
+  );
 
   test('deletePackage hanya menghapus blob versi itu', () async {
     SharedPreferences.setMockInitialValues({});
@@ -65,15 +68,18 @@ void main() {
     expect(await activeContentVersion(prefs), 3);
   });
 
-  test('clearActivePackage menghapus paket dan mengembalikan pointer ke 0', () async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    final storage = MemoryStorage();
-    await savePackage(prefs, storage, 3, Uint8List.fromList([7]));
+  test(
+    'clearActivePackage menghapus paket dan mengembalikan pointer ke 0',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final storage = MemoryStorage();
+      await savePackage(prefs, storage, 3, Uint8List.fromList([7]));
 
-    await clearActivePackage(prefs, storage);
+      await clearActivePackage(prefs, storage);
 
-    expect(await activeContentVersion(prefs), 0);
-    expect(storage.files.containsKey('content_v3.db'), isFalse);
-  });
+      expect(await activeContentVersion(prefs), 0);
+      expect(storage.files.containsKey('content_v3.db'), isFalse);
+    },
+  );
 }

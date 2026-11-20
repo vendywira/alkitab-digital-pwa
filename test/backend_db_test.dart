@@ -9,29 +9,39 @@ import 'package:path/path.dart' as p;
 /// dibuka drift apa adanya (nama tabel, kolom `text`, `id` ayat).
 /// Dilewati kalau artefak backend belum di-build.
 void main() {
-  final source = File(p.join('..', 'alkitab-api', 'data', 'output',
-      'alkitab_content.db'));
+  final source = File(
+    p.join('..', 'alkitab-api', 'data', 'output', 'alkitab_content.db'),
+  );
 
-  test('DB hasil backend terbaca drift', () async {
-    final dir = await Directory.systemTemp.createTemp('alkitab_backend_db');
-    final copy = await source.copy(p.join(dir.path, 'alkitab.db'));
-    final db = ContentDb(NativeDatabase(copy));
-    addTearDown(() async {
-      await db.close();
-      await dir.delete(recursive: true);
-    });
+  test(
+    'DB hasil backend terbaca drift',
+    () async {
+      final dir = await Directory.systemTemp.createTemp('alkitab_backend_db');
+      final copy = await source.copy(p.join(dir.path, 'alkitab.db'));
+      final db = ContentDb(NativeDatabase(copy));
+      addTearDown(() async {
+        await db.close();
+        await dir.delete(recursive: true);
+      });
 
-    expect((await db.allBooks()).length, 66);
-    expect(await db.verseCount(), 31102);
+      expect((await db.allBooks()).length, 66);
+      expect(await db.verseCount(), 31102);
 
-    final kejadian = await db.chapterVerses(1, 1);
-    expect(kejadian.first.verseText,
-        'Pada mulanya Allah menciptakan langit dan bumi.');
-    expect((await db.verseById(43003016))!.verseText, contains('kasih Allah'));
-    expect((await db.chapterVerses(19, 119)).length, 176);
+      final kejadian = await db.chapterVerses(1, 1);
+      expect(
+        kejadian.first.verseText,
+        'Pada mulanya Allah menciptakan langit dan bumi.',
+      );
+      expect(
+        (await db.verseById(43003016))!.verseText,
+        contains('kasih Allah'),
+      );
+      expect((await db.chapterVerses(19, 119)).length, 176);
 
-    // drift memakai `user_version` sebagai schemaVersion; backend menulisnya 1.
-    final pragma = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(pragma.data.values.first, 1);
-  }, skip: source.existsSync() ? false : 'artefak alkitab-api belum di-build');
+      // drift memakai `user_version` sebagai schemaVersion; backend menulisnya 1.
+      final pragma = await db.customSelect('PRAGMA user_version').getSingle();
+      expect(pragma.data.values.first, 1);
+    },
+    skip: source.existsSync() ? false : 'artefak alkitab-api belum di-build',
+  );
 }

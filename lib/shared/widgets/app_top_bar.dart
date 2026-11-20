@@ -34,7 +34,9 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
       child: Row(
         children: [
           if (leading != null)
-            Expanded(child: leading!)
+            Expanded(
+              child: Align(alignment: Alignment.centerLeft, child: leading!),
+            )
           else if (showBack)
             GestureDetector(
               onTap: onBack ?? () => Navigator.of(context).maybePop(),

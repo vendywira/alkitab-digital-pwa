@@ -29,7 +29,8 @@ class MemoryStorage implements StorageService {
   final files = <String, Uint8List>{};
 
   @override
-  Future<void> saveFile(String key, Uint8List bytes) async => files[key] = bytes;
+  Future<void> saveFile(String key, Uint8List bytes) async =>
+      files[key] = bytes;
 
   @override
   Future<Uint8List?> readFile(String key) async => files[key];
@@ -64,7 +65,7 @@ class Harness {
   }
 }
 
-Future<Harness> makeHarness({bool demo = true}) async {
+Future<Harness> makeHarness({bool demo = true, ApiClient? client}) async {
   SharedPreferences.setMockInitialValues({'onboarding_done': true});
   final prefs = await SharedPreferences.getInstance();
 
@@ -81,14 +82,14 @@ Future<Harness> makeHarness({bool demo = true}) async {
   final settings = SettingsStore(prefs)..load();
   final storage = MemoryStorage();
   final audioService = AudioService(storage);
-  final api = ApiClient();
+  final api = client ?? ApiClient();
   final downloadService = DownloadService(api, storage);
 
   final deps = AppDeps(
     bible: bible,
     highlights: highlights,
     settings: settings,
-    downloads: DownloadStore(api, downloadService),
+    downloads: DownloadStore(api, downloadService, prefs: prefs),
     sync: SyncStore(SyncService(api, downloadService, user, prefs, storage)),
     audio: AudioStore(audioService),
     video: VideoStore(VideoService()),

@@ -5,6 +5,7 @@ class Manifest {
     required this.translationId,
     required this.translationName,
     required this.abbreviation,
+    this.language = 'id',
     required this.version,
     required this.zipUrl,
     required this.zipChecksum,
@@ -15,6 +16,7 @@ class Manifest {
   final String translationId;
   final String translationName;
   final String abbreviation;
+  final String language;
   final int version;
   final String zipUrl;
   final String zipChecksum;
@@ -28,6 +30,7 @@ class Manifest {
       translationId: '${t['id'] ?? 'tb'}',
       translationName: '${t['name'] ?? 'Terjemahan Baru'}',
       abbreviation: '${t['abbreviation'] ?? 'TB'}',
+      language: '${t['language'] ?? 'id'}',
       version: (c['version'] as num?)?.toInt() ?? 1,
       zipUrl: '${c['zip_url'] ?? ''}',
       zipChecksum: '${c['zip_checksum'] ?? ''}',
@@ -59,9 +62,25 @@ class ApiClient {
 
   Dio get dio => _dio;
 
-  Future<Manifest> manifest() async {
-    final res = await _dio.get<Map<String, dynamic>>('/api/manifest');
+  /// Manifest satu terjemahan; [translationId] kosong = terjemahan default.
+  Future<Manifest> manifest({String? translationId}) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '/api/manifest',
+      queryParameters: translationId == null || translationId.isEmpty
+          ? null
+          : {'id': translationId},
+    );
     return Manifest.fromJson(res.data ?? const {});
+  }
+
+  /// Katalog terjemahan yang tersedia di server.
+  Future<List<Manifest>> translations() async {
+    final res = await _dio.get<Map<String, dynamic>>('/api/translations');
+    final items = (res.data?['translations'] as List?) ?? const [];
+    return [
+      for (final item in items)
+        if (item is Map<String, dynamic>) Manifest.fromJson(item),
+    ];
   }
 
   Future<List<int>> download(String path) async {

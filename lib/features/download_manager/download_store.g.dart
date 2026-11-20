@@ -93,6 +93,78 @@ mixin _$DownloadStore on _DownloadStore, Store {
     });
   }
 
+  late final _$translationsAtom = Atom(
+    name: '_DownloadStore.translations',
+    context: context,
+  );
+
+  @override
+  List<Manifest> get translations {
+    _$translationsAtom.reportRead();
+    return super.translations;
+  }
+
+  @override
+  set translations(List<Manifest> value) {
+    _$translationsAtom.reportWrite(value, super.translations, () {
+      super.translations = value;
+    });
+  }
+
+  late final _$activeTranslationAtom = Atom(
+    name: '_DownloadStore.activeTranslation',
+    context: context,
+  );
+
+  @override
+  String get activeTranslation {
+    _$activeTranslationAtom.reportRead();
+    return super.activeTranslation;
+  }
+
+  @override
+  set activeTranslation(String value) {
+    _$activeTranslationAtom.reportWrite(value, super.activeTranslation, () {
+      super.activeTranslation = value;
+    });
+  }
+
+  late final _$activeVersionAtom = Atom(
+    name: '_DownloadStore.activeVersion',
+    context: context,
+  );
+
+  @override
+  int get activeVersion {
+    _$activeVersionAtom.reportRead();
+    return super.activeVersion;
+  }
+
+  @override
+  set activeVersion(int value) {
+    _$activeVersionAtom.reportWrite(value, super.activeVersion, () {
+      super.activeVersion = value;
+    });
+  }
+
+  late final _$downloadingIdAtom = Atom(
+    name: '_DownloadStore.downloadingId',
+    context: context,
+  );
+
+  @override
+  String? get downloadingId {
+    _$downloadingIdAtom.reportRead();
+    return super.downloadingId;
+  }
+
+  @override
+  set downloadingId(String? value) {
+    _$downloadingIdAtom.reportWrite(value, super.downloadingId, () {
+      super.downloadingId = value;
+    });
+  }
+
   late final _$loadManifestAsyncAction = AsyncAction(
     '_DownloadStore.loadManifest',
     context: context,
@@ -101,6 +173,16 @@ mixin _$DownloadStore on _DownloadStore, Store {
   @override
   Future<void> loadManifest() {
     return _$loadManifestAsyncAction.run(() => super.loadManifest());
+  }
+
+  late final _$loadTranslationsAsyncAction = AsyncAction(
+    '_DownloadStore.loadTranslations',
+    context: context,
+  );
+
+  @override
+  Future<void> loadTranslations() {
+    return _$loadTranslationsAsyncAction.run(() => super.loadTranslations());
   }
 
   late final _$downloadAsyncAction = AsyncAction(
@@ -113,6 +195,18 @@ mixin _$DownloadStore on _DownloadStore, Store {
     return _$downloadAsyncAction.run(() => super.download());
   }
 
+  late final _$downloadTranslationAsyncAction = AsyncAction(
+    '_DownloadStore.downloadTranslation',
+    context: context,
+  );
+
+  @override
+  Future<bool> downloadTranslation(Manifest m) {
+    return _$downloadTranslationAsyncAction.run(
+      () => super.downloadTranslation(m),
+    );
+  }
+
   @override
   String toString() {
     return '''
@@ -120,7 +214,11 @@ isLoading: ${isLoading},
 progress: ${progress},
 error: ${error},
 manifest: ${manifest},
-done: ${done}
+done: ${done},
+translations: ${translations},
+activeTranslation: ${activeTranslation},
+activeVersion: ${activeVersion},
+downloadingId: ${downloadingId}
     ''';
   }
 }

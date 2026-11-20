@@ -239,4 +239,66 @@ void main() {
     expect(tester.getTopLeft(target).dy, closeTo(listTop, 1));
     expect(tester.widget<ui.VerseRow>(target).selected, isTrue);
   });
+
+  testWidgets('chip nama kitab selebar teksnya, bukan seluruh app bar', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    final chip = tester.getRect(find.byKey(const Key('open-picker')));
+    // Dulu chip selebar sisa app bar (~700 px) karena dibungkus Expanded.
+    expect(chip.width, lessThan(350));
+    expect(chip.left, closeTo(16, 2));
+  });
+
+  testWidgets('gulir sampai habis memuat pasal berikutnya', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await h.content
+        .into(h.content.verses)
+        .insert(
+          VersesCompanion.insert(
+            id: Value(verseId(1, 2, 1)),
+            bookId: 1,
+            chapter: 2,
+            verse: 1,
+            verseText: 'Demikianlah diselesaikan langit dan bumi.',
+          ),
+        );
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Demikianlah diselesaikan'), findsNothing);
+
+    await tester.scrollUntilVisible(
+      find.textContaining('Demikianlah diselesaikan'),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Demikianlah diselesaikan'), findsOneWidget);
+    expect(find.text('Kejadian 2'), findsOneWidget);
+  });
+
+  testWidgets('pindah pasal menyeberang ke kitab berikutnya', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await h.deps.bible.open(1, 50);
+    await h.deps.bible.openChapter(1);
+
+    expect(h.deps.bible.bookId, 2);
+    expect(h.deps.bible.chapter, 1);
+    expect(h.deps.bible.title, 'Keluaran 1');
+
+    await h.deps.bible.openChapter(-1);
+    expect(h.deps.bible.bookId, 1);
+    expect(h.deps.bible.chapter, 50);
+  });
 }

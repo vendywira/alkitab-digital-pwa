@@ -42,8 +42,9 @@ void main() {
     expect(await activeContentVersion(prefs), 0);
     expect(storage.files, isEmpty);
     expect(
-      sqliteFiles(docs)
-          .where((f) => p.basename(f.path).startsWith('alkitab_content_pkg')),
+      sqliteFiles(
+        docs,
+      ).where((f) => p.basename(f.path).startsWith('alkitab_content_pkg')),
       isEmpty,
     );
 
@@ -71,12 +72,7 @@ void main() {
     final zip = buildZip(good);
     final server = FakeServer(zip: zip, checksum: checksumOf(zip));
 
-    await bootstrap(
-      prefs,
-      storage,
-      api: client(server),
-      refresh: false,
-    );
+    await bootstrap(prefs, storage, api: client(server), refresh: false);
 
     expect(server.manifestCalls, 0);
   });
@@ -104,8 +100,7 @@ void main() {
     final prefs = await SharedPreferences.getInstance();
     final storage = MemoryStorage();
     final zip = buildZip(await fullContentBytes());
-    final server =
-        FakeServer(zip: zip, checksum: checksumOf(zip), version: 1);
+    final server = FakeServer(zip: zip, checksum: checksumOf(zip), version: 1);
 
     await bootstrap(prefs, storage, api: client(server), refresh: false);
 

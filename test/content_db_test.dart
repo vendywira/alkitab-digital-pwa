@@ -23,7 +23,10 @@ void main() {
   test('seed mengisi Kejadian 1', () async {
     final rows = await db.chapterVerses(1, 1);
     expect(rows.length, 5);
-    expect(rows.first.verseText, 'Pada mulanya Allah menciptakan langit dan bumi.');
+    expect(
+      rows.first.verseText,
+      'Pada mulanya Allah menciptakan langit dan bumi.',
+    );
   });
 
   test('seed mengisi 66 kitab', () async {

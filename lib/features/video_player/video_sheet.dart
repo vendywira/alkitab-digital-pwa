@@ -216,17 +216,14 @@ class _VideoControlsState extends State<_VideoControls> {
       builder: (context, value, _) {
         final total = value.duration.inMilliseconds.toDouble();
         final max = total <= 0 ? 1.0 : total;
-        final position = (_dragging ??
-                value.position.inMilliseconds.toDouble())
+        final position = (_dragging ?? value.position.inMilliseconds.toDouble())
             .clamp(0.0, max);
         return Column(
           children: [
             SliderTheme(
               data: SliderTheme.of(context).copyWith(
                 trackHeight: 3,
-                thumbShape: const RoundSliderThumbShape(
-                  enabledThumbRadius: 7,
-                ),
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 7),
                 overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
                 activeTrackColor: AppTokens.primary,
                 inactiveTrackColor: AppTokens.primarySoft,
@@ -297,9 +294,7 @@ class _VideoControlsState extends State<_VideoControls> {
 
 String _speedLabel(double speed) {
   final text = speed.toStringAsFixed(2);
-  return text
-      .replaceAll(RegExp(r'0+$'), '')
-      .replaceAll(RegExp(r'\.$'), '');
+  return text.replaceAll(RegExp(r'0+$'), '').replaceAll(RegExp(r'\.$'), '');
 }
 
 String _clock(Duration d) {

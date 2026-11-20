@@ -5,6 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 
 import '../network/api_client.dart';
+import 'content_package.dart';
 import 'storage_factory.dart';
 
 /// Verifikasi kontrak: SHA-256 wajib cocok sebelum paket dipakai.
@@ -35,6 +36,7 @@ class DownloadService {
     Manifest manifest, {
     void Function(double progress)? onProgress,
     int attempts = 3,
+    String translation = defaultTranslationId,
   }) async {
     for (var attempt = 1; attempt <= attempts; attempt++) {
       try {
@@ -49,7 +51,10 @@ class DownloadService {
         if (!verifyChecksum(bytes, manifest.zipChecksum)) continue;
         final db = extractDbFromZip(bytes);
         if (db == null) return false;
-        await storage.saveFile('content_v${manifest.version}.db', db);
+        await storage.saveFile(
+          packageKey(manifest.version, translation: translation),
+          db,
+        );
         return true;
       } on DioException {
         if (attempt == attempts) return false;

@@ -39,8 +39,7 @@ abstract class _VideoStore with Store {
     } catch (_) {
       ready = false;
       controller = null;
-      error =
-          'Video tidak bisa dibuka. Format mungkin tidak didukung browser.';
+      error = 'Video tidak bisa dibuka. Format mungkin tidak didukung browser.';
     }
   }
 

@@ -48,8 +48,9 @@ class SyncService {
     void Function(double progress)? onProgress,
   }) async {
     final local = await activeContentVersion(prefs);
+    final translation = activeTranslationId(prefs);
     try {
-      final manifest = await api.manifest();
+      final manifest = await api.manifest(translationId: translation);
       if (manifest.dbSchemaVersion != ContentDb.contentSchemaVersion) {
         await userDb.logSync(
           local,
@@ -65,16 +66,28 @@ class SyncService {
       final ok = await download.downloadContent(
         manifest,
         onProgress: onProgress,
+        translation: translation,
       );
       final bytes = ok
-          ? await storage.readFile(packageKey(manifest.version))
+          ? await storage.readFile(
+              packageKey(manifest.version, translation: translation),
+            )
           : null;
 
       // Checksum hanya membuktikan byte utuh, bukan isi DB. Paket yang tidak
       // bisa dipakai dibuang sebelum pointer bergerak.
-      if (bytes == null || !await _usable(manifest.version, bytes)) {
-        if (bytes != null) await deletePackage(storage, manifest.version);
-        await deletePackageDb(DbManager.contentDbName(manifest.version));
+      if (bytes == null ||
+          !await _usable(manifest.version, bytes, translation)) {
+        if (bytes != null) {
+          await deletePackage(
+            storage,
+            manifest.version,
+            translation: translation,
+          );
+        }
+        await deletePackageDb(
+          DbManager.contentDbName(manifest.version, translation: translation),
+        );
         await userDb.logSync(
           local,
           manifest.version,
@@ -87,7 +100,9 @@ class SyncService {
       final swapped = await swapContentVersion(
         prefs,
         candidate: manifest.version,
-        validate: (v) async => await storage.readFile(packageKey(v)) != null,
+        validate: (v) async =>
+            await storage.readFile(packageKey(v, translation: translation)) !=
+            null,
       );
 
       await userDb.logSync(
@@ -103,10 +118,14 @@ class SyncService {
     }
   }
 
-  Future<bool> _usable(int version, Uint8List bytes) async {
+  Future<bool> _usable(int version, Uint8List bytes, String translation) async {
     ContentDb? db;
     try {
-      db = await DbManager.openContent(version: version, package: bytes);
+      db = await DbManager.openContent(
+        version: version,
+        package: bytes,
+        translation: translation,
+      );
       final books = (await db.allBooks()).length;
       final verses = await db.verseCount();
       return books >= minContentBooks && verses >= minContentVerses;

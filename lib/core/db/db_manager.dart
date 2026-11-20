@@ -16,16 +16,21 @@ class DbManager {
   final int contentVersion;
 
   /// Prefix `_pkg` menjaga DB seed lama (`alkitab_content_v1`) di mesin dev
-  /// tidak terpakai lagi.
-  static String contentDbName(int version) => 'alkitab_content_pkg$version';
+  /// tidak terpakai lagi. Terjemahan selain `tb` mendapat nama sendiri supaya
+  /// dua terjemahan dengan nomor versi sama tidak bertukar isi.
+  static String contentDbName(int version, {String translation = 'tb'}) =>
+      translation == 'tb'
+      ? 'alkitab_content_pkg$version'
+      : 'alkitab_content_pkg_${translation}_$version';
 
   /// DB konten saja — dipakai untuk memvalidasi paket kandidat tanpa menyentuh
   /// DB pengguna yang sedang terbuka.
   static Future<ContentDb> openContent({
     required int version,
     Uint8List? package,
+    String translation = 'tb',
   }) async {
-    final name = contentDbName(version);
+    final name = contentDbName(version, translation: translation);
     if (package != null) await writePackageIfAbsent(name, package);
     return ContentDb(_open(name, package: package));
   }
@@ -33,8 +38,13 @@ class DbManager {
   static Future<DbManager> open({
     required int version,
     Uint8List? package,
+    String translation = 'tb',
   }) async {
-    final content = await openContent(version: version, package: package);
+    final content = await openContent(
+      version: version,
+      package: package,
+      translation: translation,
+    );
     final user = UserDb(_open('user_data', package: null));
 
     return DbManager._(content, user, version);

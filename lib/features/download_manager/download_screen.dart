@@ -46,7 +46,10 @@ class _DownloadScreenState extends State<DownloadScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Text(
-                              'Terjemahan Baru (TB)',
+                              '${store.manifest?.translationName ?? 'Terjemahan Baru'} '
+                              '(${store.manifest?.abbreviation ?? 'TB'})',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                               style: AppText.pericope.copyWith(
                                 fontSize: AppTokens.fs15,
                               ),

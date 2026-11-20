@@ -5,8 +5,24 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/theme/tokens.dart';
 
 /// Layar sambutan pertama (mockup 1). Teks persis mockup.
+///
+/// Saat [loading] (instalasi pertama mengunduh paket Alkitab) layar ini juga
+/// menampilkan progres unduhan; tombol mulai baru aktif setelah selesai.
 class OnboardingScreen extends StatelessWidget {
-  const OnboardingScreen({super.key});
+  const OnboardingScreen({
+    super.key,
+    this.loading = false,
+    this.progress,
+    this.message,
+    this.error,
+    this.onRetry,
+  });
+
+  final bool loading;
+  final double? progress;
+  final String? message;
+  final String? error;
+  final VoidCallback? onRetry;
 
   static const points = [
     (
@@ -22,6 +38,7 @@ class OnboardingScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final blocked = loading || error != null;
     return Scaffold(
       body: SafeArea(
         child: ListView(
@@ -49,6 +66,10 @@ class OnboardingScreen extends StatelessWidget {
               'ayat bisa ditandai.',
               style: AppText.onboardingSub,
             ),
+            if (loading) ...[
+              const SizedBox(height: AppTokens.space16),
+              _setupCard(context),
+            ],
             const SizedBox(height: AppTokens.space16),
             for (final p in points) ...[
               Container(
@@ -81,25 +102,28 @@ class OnboardingScreen extends StatelessWidget {
               const SizedBox(height: AppTokens.space8),
             ],
             const SizedBox(height: AppTokens.space8),
-            SizedBox(
-              height: 52,
-              child: TextButton(
-                onPressed: () async {
-                  final prefs = await SharedPreferences.getInstance();
-                  await prefs.setBool('onboarding_done', true);
-                  if (context.mounted) context.go('/baca');
-                },
-                style: TextButton.styleFrom(
-                  backgroundColor: AppTokens.primary,
-                  foregroundColor: Colors.white,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+            if (!blocked)
+              SizedBox(
+                height: 52,
+                child: TextButton(
+                  onPressed: () async {
+                    final prefs = await SharedPreferences.getInstance();
+                    await prefs.setBool('onboarding_done', true);
+                    if (context.mounted) context.go('/baca');
+                  },
+                  style: TextButton.styleFrom(
+                    backgroundColor: AppTokens.primary,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                    ),
+                    textStyle: AppText.button.copyWith(
+                      fontSize: AppTokens.fs16,
+                    ),
                   ),
-                  textStyle: AppText.button.copyWith(fontSize: AppTokens.fs16),
+                  child: const Text('Mulai Membaca'),
                 ),
-                child: const Text('Mulai Membaca'),
               ),
-            ),
             const SizedBox(height: AppTokens.space12),
             Text(
               'Tanpa daftar akun. Langsung baca.',
@@ -111,6 +135,71 @@ class OnboardingScreen extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Kartu progres: unduhan paket Alkitab + status/kesalahan.
+  Widget _setupCard(BuildContext context) {
+    final value = progress;
+    final percent = value != null && value > 0 && value < 1
+        ? '${(value * 100).round()}%'
+        : null;
+    return Container(
+      padding: const EdgeInsets.all(AppTokens.space16),
+      decoration: BoxDecoration(
+        color: AppTokens.surface,
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        border: Border.all(color: AppTokens.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                error == null
+                    ? Icons.cloud_download_outlined
+                    : Icons.error_outline,
+                size: 18,
+                color: error == null ? AppTokens.primary : AppTokens.danger,
+              ),
+              const SizedBox(width: AppTokens.space8),
+              Expanded(
+                child: Text(
+                  error ?? message ?? 'Sedang memuat Alkitab…',
+                  style: AppText.body13.copyWith(
+                    fontSize: AppTokens.fs13,
+                    color: error == null
+                        ? AppTokens.textOf(context)
+                        : AppTokens.danger,
+                  ),
+                ),
+              ),
+              if (error == null && percent != null)
+                Text(percent, style: AppText.meta11),
+            ],
+          ),
+          const SizedBox(height: AppTokens.space12),
+          if (error == null)
+            ClipRRect(
+              borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+              child: LinearProgressIndicator(
+                value: value != null && value > 0 && value < 1 ? value : null,
+                minHeight: 8,
+                backgroundColor: AppTokens.primarySoft,
+                color: AppTokens.primary,
+              ),
+            )
+          else
+            SizedBox(
+              height: 44,
+              child: FilledButton.tonal(
+                onPressed: onRetry,
+                child: const Text('Coba lagi'),
+              ),
+            ),
+        ],
       ),
     );
   }

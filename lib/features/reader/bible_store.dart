@@ -54,6 +54,18 @@ abstract class _BibleStore with Store {
   @observable
   int selectionAnchor = 0;
 
+  /// Pasal tempat rentang dipilih, supaya ayat bernomor sama di pasal
+  /// berikutnya (yang ikut termuat) tidak ikut tersorot.
+  @observable
+  int selectionBookId = 1;
+
+  @observable
+  int selectionChapter = 1;
+
+  /// Sedang memuat pasal berikutnya di bagian bawah daftar.
+  @observable
+  bool appending = false;
+
   late final Computed<BookRow?> _currentBook = Computed(() {
     for (final b in books) {
       if (b.id == bookId) return b;
@@ -97,6 +109,9 @@ abstract class _BibleStore with Store {
     focusVerse = 0;
     multiSelect = false;
     selectionAnchor = 0;
+    selectionBookId = bookId;
+    selectionChapter = chapter;
+    appending = false;
     isLoading = true;
     try {
       await _loadVerses();
@@ -105,8 +120,70 @@ abstract class _BibleStore with Store {
     }
   }
 
+  /// Pindah `delta` pasal, menyeberang ke kitab berikutnya/sebelumnya.
   @action
-  Future<void> openChapter(int delta) => open(bookId, chapter + delta);
+  Future<void> openChapter(int delta) async {
+    final target = _shift(bookId, chapter, delta);
+    if (target == null) return;
+    await open(target.$1, target.$2);
+  }
+
+  /// Muat pasal setelah ayat terakhir yang sedang tampil (lanjutan gulir).
+  @action
+  Future<bool> appendNextChapter() async {
+    if (isLoading || appending || verses.isEmpty) return false;
+    final last = verses.last;
+    final target = _shift(last.bookId, last.chapter, 1);
+    if (target == null) return false;
+    appending = true;
+    try {
+      final more = await db.chapterVerses(target.$1, target.$2);
+      if (more.isEmpty) return false;
+      verses.addAll(more);
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      appending = false;
+    }
+  }
+
+  /// Apakah masih ada pasal setelah yang terakhir dimuat.
+  bool get hasNextChapter {
+    if (verses.isEmpty) return false;
+    final last = verses.last;
+    return _shift(last.bookId, last.chapter, 1) != null;
+  }
+
+  /// Perbarui judul/breadcrumb saat guliran masuk ke pasal berikutnya.
+  @action
+  void showChapter(int newBookId, int newChapter) {
+    if (newBookId == bookId && newChapter == chapter) return;
+    bookId = newBookId;
+    chapter = newChapter;
+    rangeStart = 0;
+    rangeEnd = 0;
+    focusVerse = 0;
+    multiSelect = false;
+    selectionAnchor = 0;
+    selectionBookId = newBookId;
+    selectionChapter = newChapter;
+  }
+
+  /// Pasal `delta` langkah dari posisi tertentu, lintas kitab.
+  (int, int)? _shift(int fromBookId, int fromChapter, int delta) {
+    var index = books.indexWhere((b) => b.id == fromBookId);
+    if (index < 0) return null;
+    var book = books[index];
+    var chapter = fromChapter + delta;
+    while (chapter < 1 || chapter > book.chapterCount) {
+      index += chapter < 1 ? -1 : 1;
+      if (index < 0 || index >= books.length) return null;
+      book = books[index];
+      chapter = chapter < 1 ? book.chapterCount : 1;
+    }
+    return (book.id, chapter);
+  }
 
   /// Buka satu ayat dari sheet Pilih Ayat, sorot, lalu gulir ke paling atas.
   @action
@@ -117,22 +194,35 @@ abstract class _BibleStore with Store {
     _focusOn(verse);
   }
 
-  /// Mulai pilih rentang dari satu ayat (tekan lama).
-  @action
-  void startSelection(int verse) {
+  /// Mulai pilih rentang dari satu ayat (tekan lama).  @action
+  void startSelection(int verse, {int? bookId, int? chapter}) {
     multiSelect = true;
     selectionAnchor = verse;
+    selectionBookId = bookId ?? this.bookId;
+    selectionChapter = chapter ?? this.chapter;
     rangeStart = verse;
     rangeEnd = verse;
   }
 
   /// Perluas rentang sampai ayat yang diketuk.
   @action
-  void extendSelection(int verse) {
+  void extendSelection(int verse, {int? bookId, int? chapter}) {
     if (!multiSelect || selectionAnchor == 0) return;
+    if ((bookId ?? this.bookId) != selectionBookId ||
+        (chapter ?? this.chapter) != selectionChapter) {
+      return;
+    }
     rangeStart = verse < selectionAnchor ? verse : selectionAnchor;
     rangeEnd = verse > selectionAnchor ? verse : selectionAnchor;
   }
+
+  /// Apakah ayat termasuk rentang/sorotan yang sedang aktif.
+  bool inRange(VerseRow verse) =>
+      rangeEnd > 0 &&
+      verse.bookId == selectionBookId &&
+      verse.chapter == selectionChapter &&
+      verse.verse >= rangeStart &&
+      verse.verse <= rangeEnd;
 
   @action
   void clearSelection() {

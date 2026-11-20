@@ -1,3 +1,4 @@
+import '../db/book_data.dart';
 import 'book_aliases.dart';
 
 class VerseRef {
@@ -20,7 +21,7 @@ class VerseRef {
 }
 
 final _pattern = RegExp(
-  r'^(\d?\s?[a-zA-Z]+)\.?\s+(\d+)(?::(\d+)(?:-(\d+))?)?$',
+  r'^(\d?\s?[a-zA-Z-]+)\.?\s+(\d+)(?::(\d+)(?:-(\d+))?)?$',
 );
 
 VerseRef? parseReference(String input) {
@@ -50,7 +51,13 @@ VerseRef? parseReference(String input) {
 
 String? resolveBookName(String query) {
   final k = query.toLowerCase().replaceAll(RegExp(r'[\s.]'), '');
-  return bookAliases[k];
+  final alias = bookAliases[k];
+  if (alias != null) return alias;
+  for (final book in canonBooks) {
+    final name = book.name.toLowerCase().replaceAll(RegExp(r'[\s.]'), '');
+    if (name == k) return book.name;
+  }
+  return null;
 }
 
 String formatReference(String bookName, int chapter, int start, int end) {

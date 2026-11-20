@@ -31,16 +31,18 @@ Future<Uint8List> _buildFullContent() async {
   final file = File(p.join(dir.path, 'alkitab_content.db'));
   final db = ContentDb(NativeDatabase(file));
   await SeedService.seedContent(db);
-  await db.batch((b) => b.insertAll(db.verses, [
-        for (var i = 0; i < 31102; i++)
-          VersesCompanion.insert(
-            id: Value(500000000 + i),
-            bookId: 1,
-            chapter: 1,
-            verse: i + 1,
-            verseText: 'ayat $i',
-          ),
-      ]));
+  await db.batch(
+    (b) => b.insertAll(db.verses, [
+      for (var i = 0; i < 31102; i++)
+        VersesCompanion.insert(
+          id: Value(500000000 + i),
+          bookId: 1,
+          chapter: 1,
+          verse: i + 1,
+          verseText: 'ayat $i',
+        ),
+    ]),
+  );
   await db.close();
   final bytes = await file.readAsBytes();
   await dir.delete(recursive: true);

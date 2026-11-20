@@ -34,6 +34,104 @@
   <link rel="manifest" href="manifest.json">
 </head>
 <body>
-  <script src="flutter_bootstrap.js" async></script>
+  <!--
+    Auto-perbarui cache PWA saat ada versi fitur baru di server.
+
+    Hash `flutter_service_worker.js` berubah setiap isi build berubah (aset,
+    main.dart.js, dsb). Bila berbeda dari hash yang tersimpan, cache lama
+    dihapus dan service worker lama dilepas supaya aset baru diunduh ulang.
+    Data Alkitab, catatan, dan media tidak terpengaruh: semuanya di IndexedDB,
+    bukan Cache Storage. Paket Alkitab tetap diperbarui lewat alur sync sendiri.
+  -->
+  <script>
+    (function () {
+      var KEY = 'alkitab_sw_hash';
+      var started = false;
+
+      function digest(text) {
+        var h = 2166136261;
+        for (var i = 0; i < text.length; i++) {
+          h ^= text.charCodeAt(i);
+          h = (h * 16777619) >>> 0;
+        }
+        return h.toString(16) + ':' + text.length;
+      }
+
+      function readHash() {
+        try { return window.localStorage.getItem(KEY); } catch (e) { return null; }
+      }
+
+      function writeHash(value) {
+        try { window.localStorage.setItem(KEY, value); } catch (e) {}
+      }
+
+      function remoteHash() {
+        var url = 'flutter_service_worker.js?ts=' + Date.now();
+        return fetch(url, { cache: 'no-store' })
+          .then(function (res) { return res.ok ? res.text() : null; })
+          .then(function (text) { return text ? digest(text) : null; })
+          .catch(function () { return null; });
+      }
+
+      function wipeCache() {
+        var jobs = [];
+        if ('caches' in window) {
+          jobs.push(caches.keys().then(function (keys) {
+            return Promise.all(keys.map(function (key) {
+              return caches.delete(key);
+            }));
+          }));
+        }
+        if (navigator.serviceWorker) {
+          jobs.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+            return Promise.all(regs.map(function (reg) { return reg.unregister(); }));
+          }));
+        }
+        return Promise.all(jobs).catch(function () {});
+      }
+
+      // true = build di server berbeda dan cache lama sudah dibersihkan.
+      function checkVersion() {
+        return remoteHash().then(function (next) {
+          if (!next) return false;
+          var previous = readHash();
+          if (!previous) { writeHash(next); return false; }
+          if (previous === next) return false;
+          writeHash(next);
+          return wipeCache().then(function () { return true; });
+        });
+      }
+
+      function startApp() {
+        if (started) return;
+        started = true;
+        var script = document.createElement('script');
+        script.src = 'flutter_bootstrap.js';
+        script.async = true;
+        document.body.appendChild(script);
+      }
+
+      // Cek versi sebelum memuat Flutter supaya build baru langsung dipakai.
+      // Jangan menahan start lebih dari 2 detik bila jaringan lambat.
+      var timeout = new Promise(function (resolve) {
+        setTimeout(resolve, 2000);
+      });
+      Promise.race([checkVersion(), timeout]).then(startApp, startApp);
+
+      // Saat aplikasi dibuka lagi / kembali ke depan, pakai versi terbaru.
+      function refreshIfStale() {
+        if (!started) return;
+        checkVersion().then(function (changed) {
+          if (changed) window.location.reload();
+        });
+      }
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible') refreshIfStale();
+      });
+      setInterval(function () {
+        if (document.visibilityState === 'visible') refreshIfStale();
+      }, 10 * 60 * 1000);
+    })();
+  </script>
 </body>
 </html>

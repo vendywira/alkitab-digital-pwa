@@ -7,8 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
-  final source = File(p.join(
-      '..', 'alkitab-api', 'data', 'output', 'alkitab_content.db'));
+  final source = File(
+    p.join('..', 'alkitab-api', 'data', 'output', 'alkitab_content.db'),
+  );
 
   test('store memuat pasal dari DB backend', () async {
     final dir = await Directory.systemTemp.createTemp('reader_store');

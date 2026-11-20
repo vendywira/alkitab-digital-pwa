@@ -100,10 +100,7 @@ class _RecorderSession implements CaptureSession {
     try {
       recorder.stop();
     } catch (_) {}
-    await stopped.future.timeout(
-      const Duration(seconds: 3),
-      onTimeout: () {},
-    );
+    await stopped.future.timeout(const Duration(seconds: 3), onTimeout: () {});
     _stopStream(stream);
 
     if (_failure != null) throw CaptureException(_failure!);

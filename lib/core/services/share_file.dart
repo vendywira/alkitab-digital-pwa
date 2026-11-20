@@ -15,9 +15,7 @@ Future<bool> shareBytesFile(
     final result = await SharePlus.instance.share(
       ShareParams(
         text: text,
-        files: [
-          XFile.fromData(bytes, name: name, mimeType: mime),
-        ],
+        files: [XFile.fromData(bytes, name: name, mimeType: mime)],
       ),
     );
     return result.status != ShareResultStatus.unavailable;

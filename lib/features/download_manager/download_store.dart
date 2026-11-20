@@ -1,6 +1,13 @@
-import 'package:mobx/mobx.dart';
+import 'dart:typed_data';
 
+import 'package:mobx/mobx.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../core/db/content_db.dart';
+import '../../core/db/db_manager.dart';
+import '../../core/db/package_file.dart';
 import '../../core/network/api_client.dart';
+import '../../core/services/content_package.dart';
 import '../../core/services/download_service.dart';
 
 part 'download_store.g.dart';
@@ -8,10 +15,13 @@ part 'download_store.g.dart';
 class DownloadStore = _DownloadStore with _$DownloadStore;
 
 abstract class _DownloadStore with Store {
-  _DownloadStore(this.api, this.service);
+  _DownloadStore(this.api, this.service, {required this.prefs});
 
   final ApiClient api;
   final DownloadService service;
+
+  /// Menyimpan terjemahan aktif dan abreviasinya.
+  final SharedPreferences prefs;
 
   @observable
   bool isLoading = false;
@@ -28,14 +38,55 @@ abstract class _DownloadStore with Store {
   @observable
   bool done = false;
 
+  /// Katalog dari server (`/api/translations`).
+  @observable
+  List<Manifest> translations = const [];
+
+  @observable
+  String activeTranslation = defaultTranslationId;
+
+  @observable
+  int activeVersion = 0;
+
+  /// Id terjemahan yang sedang diunduh, null bila tidak ada.
+  @observable
+  String? downloadingId;
+
   @action
   Future<void> loadManifest() async {
     isLoading = true;
     error = null;
+    activeTranslation = activeTranslationId(prefs);
+    activeVersion = prefs.getInt(contentVersionKey) ?? 0;
     try {
-      manifest = await api.manifest();
+      manifest = await api.manifest(translationId: activeTranslation);
     } catch (e) {
       error = 'Manifest tidak bisa dimuat. Periksa koneksi.';
+    } finally {
+      isLoading = false;
+    }
+  }
+
+  /// Ambil daftar terjemahan yang tersedia dari server.
+  @action
+  Future<void> loadTranslations() async {
+    isLoading = true;
+    error = null;
+    activeTranslation = activeTranslationId(prefs);
+    activeVersion = prefs.getInt(contentVersionKey) ?? 0;
+    try {
+      var list = await api.translations();
+      if (list.isEmpty) {
+        list = [await api.manifest(translationId: activeTranslation)];
+      }
+      translations = list;
+    } catch (_) {
+      // Server lama belum punya /api/translations: pakai manifest aktif saja.
+      try {
+        translations = [await api.manifest(translationId: activeTranslation)];
+      } catch (_) {
+        error = 'Daftar terjemahan tidak bisa dimuat. Periksa koneksi.';
+      }
     } finally {
       isLoading = false;
     }
@@ -48,22 +99,96 @@ abstract class _DownloadStore with Store {
       error = 'Manifest belum tersedia.';
       return false;
     }
+    return downloadTranslation(m);
+  }
+
+  /// Unduh satu terjemahan, validasi isinya, lalu jadikan terjemahan aktif.
+  /// Pemanggil bertanggung jawab memuat ulang aplikasi setelah berhasil.
+  @action
+  Future<bool> downloadTranslation(Manifest m) async {
+    if (downloadingId != null) return false;
+    if (m.zipUrl.isEmpty) {
+      error = 'Server belum menyediakan file untuk ${m.abbreviation}.';
+      return false;
+    }
+    downloadingId = m.translationId;
     isLoading = true;
-    error = null;
     progress = 0;
+    error = null;
+    done = false;
+    final storage = service.storage;
     try {
       final ok = await service.downloadContent(
         m,
+        translation: m.translationId,
         onProgress: (p) => progress = p,
       );
-      if (!ok) error = 'Unduhan gagal atau checksum tidak cocok. Coba lagi.';
-      done = ok;
-      return ok;
+      if (!ok) {
+        error = 'Unduhan gagal atau checksum tidak cocok. Coba lagi.';
+        return false;
+      }
+      final bytes = await storage.readFile(
+        packageKey(m.version, translation: m.translationId),
+      );
+      if (bytes == null) {
+        error = 'Paket tidak tersimpan di perangkat.';
+        return false;
+      }
+      if (!await _usable(m, bytes)) {
+        await _cleanup(m.translationId, m.version);
+        error = 'Paket dari server tidak bisa dibuka. Coba lagi nanti.';
+        return false;
+      }
+
+      // Ganti pointer setelah paket baru terbukti bisa dibuka.
+      final oldTranslation = activeTranslation;
+      final oldVersion = activeVersion;
+      await setActiveTranslation(prefs, m.translationId, m.version);
+      await prefs.setString('translation', m.abbreviation);
+      activeTranslation = m.translationId;
+      activeVersion = m.version;
+      if (oldVersion > 0 && oldVersion != m.version) {
+        await _cleanup(oldTranslation, oldVersion);
+      }
+      done = true;
+      return true;
     } catch (e) {
       error = 'Paket tidak bisa diproses: ${e.runtimeType}';
       return false;
     } finally {
       isLoading = false;
+      downloadingId = null;
+    }
+  }
+
+  Future<bool> _usable(Manifest m, Uint8List bytes) async {
+    if (m.dbSchemaVersion != ContentDb.contentSchemaVersion) return false;
+    try {
+      final db = await DbManager.openContent(
+        version: m.version,
+        package: bytes,
+        translation: m.translationId,
+      );
+      try {
+        final books = (await db.allBooks()).length;
+        final verses = await db.verseCount();
+        return books >= minContentBooks && verses >= minContentVerses;
+      } finally {
+        await db.close();
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _cleanup(String translation, int version) async {
+    try {
+      await deletePackage(service.storage, version, translation: translation);
+      await deletePackageDb(
+        DbManager.contentDbName(version, translation: translation),
+      );
+    } catch (_) {
+      // File lama boleh tertinggal; tidak pernah dibaca lagi.
     }
   }
 }

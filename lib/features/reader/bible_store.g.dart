@@ -201,6 +201,60 @@ mixin _$BibleStore on _BibleStore, Store {
     });
   }
 
+  late final _$selectionBookIdAtom = Atom(
+    name: '_BibleStore.selectionBookId',
+    context: context,
+  );
+
+  @override
+  int get selectionBookId {
+    _$selectionBookIdAtom.reportRead();
+    return super.selectionBookId;
+  }
+
+  @override
+  set selectionBookId(int value) {
+    _$selectionBookIdAtom.reportWrite(value, super.selectionBookId, () {
+      super.selectionBookId = value;
+    });
+  }
+
+  late final _$selectionChapterAtom = Atom(
+    name: '_BibleStore.selectionChapter',
+    context: context,
+  );
+
+  @override
+  int get selectionChapter {
+    _$selectionChapterAtom.reportRead();
+    return super.selectionChapter;
+  }
+
+  @override
+  set selectionChapter(int value) {
+    _$selectionChapterAtom.reportWrite(value, super.selectionChapter, () {
+      super.selectionChapter = value;
+    });
+  }
+
+  late final _$appendingAtom = Atom(
+    name: '_BibleStore.appending',
+    context: context,
+  );
+
+  @override
+  bool get appending {
+    _$appendingAtom.reportRead();
+    return super.appending;
+  }
+
+  @override
+  set appending(bool value) {
+    _$appendingAtom.reportWrite(value, super.appending, () {
+      super.appending = value;
+    });
+  }
+
   late final _$loadAsyncAction = AsyncAction(
     '_BibleStore.load',
     context: context,
@@ -219,6 +273,26 @@ mixin _$BibleStore on _BibleStore, Store {
   @override
   Future<void> open(int newBookId, int newChapter) {
     return _$openAsyncAction.run(() => super.open(newBookId, newChapter));
+  }
+
+  late final _$openChapterAsyncAction = AsyncAction(
+    '_BibleStore.openChapter',
+    context: context,
+  );
+
+  @override
+  Future<void> openChapter(int delta) {
+    return _$openChapterAsyncAction.run(() => super.openChapter(delta));
+  }
+
+  late final _$appendNextChapterAsyncAction = AsyncAction(
+    '_BibleStore.appendNextChapter',
+    context: context,
+  );
+
+  @override
+  Future<bool> appendNextChapter() {
+    return _$appendNextChapterAsyncAction.run(() => super.appendNextChapter());
   }
 
   late final _$openVerseAsyncAction = AsyncAction(
@@ -269,36 +343,24 @@ mixin _$BibleStore on _BibleStore, Store {
   );
 
   @override
-  Future<void> openChapter(int delta) {
+  void showChapter(int newBookId, int newChapter) {
     final _$actionInfo = _$_BibleStoreActionController.startAction(
-      name: '_BibleStore.openChapter',
+      name: '_BibleStore.showChapter',
     );
     try {
-      return super.openChapter(delta);
+      return super.showChapter(newBookId, newChapter);
     } finally {
       _$_BibleStoreActionController.endAction(_$actionInfo);
     }
   }
 
   @override
-  void startSelection(int verse) {
-    final _$actionInfo = _$_BibleStoreActionController.startAction(
-      name: '_BibleStore.startSelection',
-    );
-    try {
-      return super.startSelection(verse);
-    } finally {
-      _$_BibleStoreActionController.endAction(_$actionInfo);
-    }
-  }
-
-  @override
-  void extendSelection(int verse) {
+  void extendSelection(int verse, {int? bookId, int? chapter}) {
     final _$actionInfo = _$_BibleStoreActionController.startAction(
       name: '_BibleStore.extendSelection',
     );
     try {
-      return super.extendSelection(verse);
+      return super.extendSelection(verse, bookId: bookId, chapter: chapter);
     } finally {
       _$_BibleStoreActionController.endAction(_$actionInfo);
     }
@@ -341,7 +403,10 @@ rangeEnd: ${rangeEnd},
 focusVerse: ${focusVerse},
 focusToken: ${focusToken},
 multiSelect: ${multiSelect},
-selectionAnchor: ${selectionAnchor}
+selectionAnchor: ${selectionAnchor},
+selectionBookId: ${selectionBookId},
+selectionChapter: ${selectionChapter},
+appending: ${appending}
     ''';
   }
 }

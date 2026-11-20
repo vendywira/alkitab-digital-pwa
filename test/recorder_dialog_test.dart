@@ -44,10 +44,8 @@ void main() {
             onPressed: () => showDialog<CapturedMedia?>(
               context: context,
               barrierDismissible: false,
-              builder: (_) => RecorderDialog(
-                video: false,
-                start: () async => session,
-              ),
+              builder: (_) =>
+                  RecorderDialog(video: false, start: () async => session),
             ).then((value) => result = value),
             child: const Text('rekam'),
           ),
@@ -59,7 +57,10 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    expect(find.text('Merekam… ketuk Selesai untuk menyimpan.'), findsOneWidget);
+    expect(
+      find.text('Merekam… ketuk Selesai untuk menyimpan.'),
+      findsOneWidget,
+    );
     expect(find.text('00:00'), findsOneWidget);
 
     // Stopwatch memakai jam nyata, jadi biarkan waktu sungguhan berjalan.
@@ -119,7 +120,10 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(attempts, 2);
-    expect(find.text('Merekam… ketuk Selesai untuk menyimpan.'), findsOneWidget);
+    expect(
+      find.text('Merekam… ketuk Selesai untuk menyimpan.'),
+      findsOneWidget,
+    );
 
     await tester.tap(find.text('Batal'));
     await tester.pump();

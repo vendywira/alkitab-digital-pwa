@@ -5,7 +5,7 @@ import '../../app/theme/tokens.dart';
 import '../../core/db/content_db.dart' as db;
 import '../../shared/widgets/verse_row.dart';
 
-/// Daftar ayat satu pasal, judul perikop ikut menggulir di atasnya.
+/// Daftar ayat yang bisa berlanjut ke pasal/kitab berikutnya saat digulir.
 class VerseList extends StatefulWidget {
   const VerseList({
     required this.pericope,
@@ -14,6 +14,10 @@ class VerseList extends StatefulWidget {
     required this.isSelected,
     required this.onTapVerse,
     this.onLongPressVerse,
+    this.chapterTitleOf,
+    this.onChapterVisible,
+    this.onLoadMore,
+    this.hasMore = false,
     this.focusVerse = 0,
     this.focusToken = 0,
     this.textScale = 1.0,
@@ -24,11 +28,23 @@ class VerseList extends StatefulWidget {
   final String pericope;
   final List<db.VerseRow> verses;
   final Color? Function(int verseId) highlightColorOf;
-  final bool Function(dynamic verse) isSelected;
+  final bool Function(db.VerseRow verse) isSelected;
   final void Function(db.VerseRow verse) onTapVerse;
 
   /// Tekan lama untuk mulai memilih rentang ayat.
   final void Function(db.VerseRow verse)? onLongPressVerse;
+
+  /// Judul untuk pasal lanjutan, mis. "Kejadian 2".
+  final String Function(db.VerseRow verse)? chapterTitleOf;
+
+  /// Dipanggil saat guliran masuk ke pasal lain (untuk breadcrumb).
+  final void Function(int bookId, int chapter)? onChapterVisible;
+
+  /// Dipanggil saat guliran mendekati ayat terakhir.
+  final VoidCallback? onLoadMore;
+
+  /// Masih ada pasal setelah yang terakhir dimuat.
+  final bool hasMore;
 
   /// Ayat yang dibawa ke urutan teratas layar (0 = tidak ada).
   final int focusVerse;
@@ -45,9 +61,23 @@ class VerseList extends StatefulWidget {
   State<VerseList> createState() => _VerseListState();
 }
 
+class _Section {
+  const _Section(this.bookId, this.chapter, this.title);
+
+  final int bookId;
+  final int chapter;
+  final String title;
+
+  String get key => '$bookId:$chapter';
+}
+
 class _VerseListState extends State<VerseList> {
   final _keys = <int, GlobalKey>{};
+
+  final _chapterKeys = <String, GlobalKey>{};
   int _handledToken = 0;
+  String? _visibleChapterKey;
+  bool _requestingMore = false;
 
   /// Saat fokus diminta, semua baris dibangun dulu supaya baris tujuan punya
   /// context dan bisa digulir tepat ke atas (ListView normal hanya membangun
@@ -71,6 +101,12 @@ class _VerseListState extends State<VerseList> {
   @override
   void didUpdateWidget(VerseList oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.verses.isEmpty ||
+        widget.verses.isEmpty ||
+        oldWidget.verses.first.id != widget.verses.first.id) {
+      _visibleChapterKey = null;
+      _chapterKeys.clear();
+    }
     if (widget.focusToken != _handledToken && widget.focusVerse > 0) {
       _handledToken = widget.focusToken;
       _revealPending = true;
@@ -81,7 +117,11 @@ class _VerseListState extends State<VerseList> {
   void _scheduleReveal() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      final target = _keys[widget.focusVerse]?.currentContext;
+      final focusId = widget.verses
+          .where((v) => v.verse == widget.focusVerse)
+          .map((v) => v.id)
+          .firstOrNull;
+      final target = focusId == null ? null : _keys[focusId]?.currentContext;
       if (target != null) {
         Scrollable.ensureVisible(
           target,
@@ -110,42 +150,160 @@ class _VerseListState extends State<VerseList> {
     return Duration(milliseconds: ms);
   }
 
+  bool _onScroll(ScrollNotification notification) {
+    if (notification.metrics.axis != Axis.vertical) return false;
+    _reportVisibleChapter();
+    if (widget.hasMore && notification.metrics.extentAfter < 320) {
+      _requestMore();
+    }
+    return false;
+  }
+
+  /// Pasal yang judulnya sudah melewati bagian atas daftar. Judul pasal
+  /// sebelumnya bisa sudah tidak dibangun lagi, jadi hasil terakhir disimpan.
+  void _reportVisibleChapter() {
+    String? found;
+    for (final entry in _chapterKeys.entries) {
+      final context = entry.value.currentContext;
+      if (context == null) continue;
+      final box = context.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) continue;
+      if (box.localToGlobal(Offset.zero).dy <= 80) found = entry.key;
+    }
+    if (found == null || found == _visibleChapterKey) return;
+    _visibleChapterKey = found;
+    final parts = found.split(':');
+    widget.onChapterVisible?.call(
+      int.parse(parts.first),
+      int.parse(parts.last),
+    );
+  }
+
+  Future<void> _requestMore() async {
+    if (_requestingMore) return;
+    _requestingMore = true;
+    try {
+      widget.onLoadMore?.call();
+    } finally {
+      _requestingMore = false;
+    }
+  }
+
+  List<Object> _buildItems() {
+    final items = <Object>[];
+    int? bookId;
+    int? chapter;
+    for (final verse in widget.verses) {
+      if (verse.bookId != bookId || verse.chapter != chapter) {
+        bookId = verse.bookId;
+        chapter = verse.chapter;
+        items.add(
+          _Section(
+            verse.bookId,
+            verse.chapter,
+            items.isEmpty
+                ? widget.pericope
+                : widget.chapterTitleOf?.call(verse) ??
+                      'Pasal ${verse.chapter}',
+          ),
+        );
+      }
+      items.add(verse);
+    }
+    return items;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return ListView.builder(
-      padding: EdgeInsets.zero,
-      physics: widget.physics,
-      cacheExtent: _revealPending ? _buildAllExtent : null,
-      itemCount: widget.verses.length + 1,
-      itemBuilder: (context, i) {
-        if (i == 0) {
-          return Container(
-            color: AppTokens.surfaceOf(context),
-            padding: const EdgeInsets.fromLTRB(
-              AppTokens.space16,
-              AppTokens.space16,
-              AppTokens.space16,
-              AppTokens.space8,
-            ),
-            child: Text(widget.pericope, style: AppText.pericope),
+    final items = _buildItems();
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScroll,
+      child: ListView.builder(
+        padding: EdgeInsets.zero,
+        physics: widget.physics,
+        cacheExtent: _revealPending ? _buildAllExtent : null,
+        itemCount: items.length + 1,
+        itemBuilder: (context, i) {
+          if (i == items.length) return _footer(context);
+          final item = items[i];
+          if (item is _Section) {
+            return Container(
+              key: _chapterKeys.putIfAbsent(item.key, GlobalKey.new),
+              color: AppTokens.surfaceOf(context),
+              padding: const EdgeInsets.fromLTRB(
+                AppTokens.space16,
+                AppTokens.space16,
+                AppTokens.space16,
+                AppTokens.space8,
+              ),
+              child: Text(
+                item.title,
+                style: AppText.pericope,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            );
+          }
+          final v = item as db.VerseRow;
+          final color = widget.highlightColorOf(v.id);
+          return VerseRow(
+            key: _keys.putIfAbsent(v.id, GlobalKey.new),
+            number: v.verse,
+            text: v.verseText,
+            textScale: widget.textScale,
+            highlighted: color != null,
+            highlightColor: color,
+            selected: widget.isSelected(v),
+            onTap: () => widget.onTapVerse(v),
+            onLongPress: widget.onLongPressVerse == null
+                ? null
+                : () => widget.onLongPressVerse!(v),
           );
-        }
-        final v = widget.verses[i - 1];
-        final color = widget.highlightColorOf(v.id);
-        return VerseRow(
-          key: _keys.putIfAbsent(v.verse, GlobalKey.new),
-          number: v.verse,
-          text: v.verseText,
-          textScale: widget.textScale,
-          highlighted: color != null,
-          highlightColor: color,
-          selected: widget.isSelected(v),
-          onTap: () => widget.onTapVerse(v),
-          onLongPress: widget.onLongPressVerse == null
-              ? null
-              : () => widget.onLongPressVerse!(v),
-        );
-      },
+        },
+      ),
+    );
+  }
+
+  Widget _footer(BuildContext context) {
+    if (widget.onLoadMore == null) return const SizedBox.shrink();
+    if (widget.hasMore) {
+      return InkWell(
+        key: const Key('load-next-chapter'),
+        onTap: _requestMore,
+        child: Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTokens.space16,
+            vertical: AppTokens.space20,
+          ),
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Text(
+                'Pasal berikutnya',
+                style: AppText.meta11.copyWith(color: AppTokens.primary),
+              ),
+              const SizedBox(width: AppTokens.space6),
+              const Icon(
+                Icons.arrow_downward,
+                size: 14,
+                color: AppTokens.primary,
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: AppTokens.space16,
+        vertical: AppTokens.space20,
+      ),
+      child: Text(
+        'Akhir Alkitab',
+        textAlign: TextAlign.center,
+        style: AppText.meta11,
+      ),
     );
   }
 }

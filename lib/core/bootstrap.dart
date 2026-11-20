@@ -45,12 +45,13 @@ Future<AppDeps> bootstrap(
   final downloader = DownloadService(client, storage);
 
   var version = await activeContentVersion(prefs);
+  final translation = activeTranslationId(prefs);
   var package = await activePackage(prefs, storage);
   var fresh = false;
 
   if (package == null) {
-    onProgress?.call(0, 'Mengambil informasi paket…');
-    final manifest = await client.manifest();
+    onProgress?.call(0, 'Menghubungkan ke server…');
+    final manifest = await client.manifest(translationId: translation);
     if (manifest.dbSchemaVersion != ContentDb.contentSchemaVersion) {
       throw const ContentInstallException(
         'Versi data tidak didukung. Perbarui aplikasi.',
@@ -58,11 +59,17 @@ Future<AppDeps> bootstrap(
     }
     final ok = await downloader.downloadContent(
       manifest,
-      onProgress: (p) => onProgress?.call(p, 'Mengunduh Alkitab TB…'),
+      onProgress: (p) => onProgress?.call(
+        p,
+        'Sedang mengunduh Alkitab ${manifest.abbreviation} dari server…',
+      ),
+      translation: translation,
     );
     if (!ok) throw const ContentInstallException('Unduhan gagal.');
 
-    final bytes = await storage.readFile(packageKey(manifest.version));
+    final bytes = await storage.readFile(
+      packageKey(manifest.version, translation: translation),
+    );
     if (bytes == null) {
       throw const ContentInstallException('Paket tidak tersimpan.');
     }
@@ -71,12 +78,16 @@ Future<AppDeps> bootstrap(
     fresh = true;
   }
 
-  onProgress?.call(1, 'Membuka Alkitab…');
+  onProgress?.call(1, 'Sedang memuat Alkitab…');
   DbManager manager;
   try {
-    manager = await DbManager.open(version: version, package: package);
+    manager = await DbManager.open(
+      version: version,
+      package: package,
+      translation: translation,
+    );
   } catch (_) {
-    await _discard(prefs, storage, version);
+    await _discard(prefs, storage, version, translation);
     throw const ContentInstallException('Paket tidak bisa dibuka.');
   }
 
@@ -84,18 +95,19 @@ Future<AppDeps> bootstrap(
   final verses = await manager.content.verseCount();
   if (books < minContentBooks || verses < minContentVerses) {
     await manager.close();
-    await _discard(prefs, storage, version);
+    await _discard(prefs, storage, version, translation);
     throw ContentInstallException(
       'Paket tidak lengkap ($books kitab, $verses ayat).',
     );
   }
 
+  await prefs.setString(translationIdKey, translation);
   if (fresh) {
     await setActiveVersion(prefs, version);
   } else {
     await activateVersion(prefs, version);
   }
-  await _prunePrevious(prefs, storage);
+  await _prunePrevious(prefs, storage, translation);
 
   final settings = SettingsStore(prefs)..load();
   final bible = BibleStore(manager.content);
@@ -109,7 +121,7 @@ Future<AppDeps> bootstrap(
     bible: bible,
     highlights: highlights,
     settings: settings,
-    downloads: DownloadStore(client, downloader),
+    downloads: DownloadStore(client, downloader, prefs: prefs),
     sync: SyncStore(
       SyncService(client, downloader, manager.user, prefs, storage),
     ),
@@ -147,9 +159,12 @@ Future<void> _discard(
   SharedPreferences prefs,
   StorageService storage,
   int version,
+  String translation,
 ) async {
-  await deletePackage(storage, version);
-  await deletePackageDb(DbManager.contentDbName(version));
+  await deletePackage(storage, version, translation: translation);
+  await deletePackageDb(
+    DbManager.contentDbName(version, translation: translation),
+  );
   await prefs.setInt(contentVersionKey, 0);
   await prefs.remove(previousVersionKey);
 }
@@ -157,11 +172,14 @@ Future<void> _discard(
 Future<void> _prunePrevious(
   SharedPreferences prefs,
   StorageService storage,
+  String translation,
 ) async {
   final previous = prefs.getInt(previousVersionKey) ?? 0;
   final current = await activeContentVersion(prefs);
   if (previous <= 0 || previous == current) return;
-  await deletePackage(storage, previous);
-  await deletePackageDb(DbManager.contentDbName(previous));
+  await deletePackage(storage, previous, translation: translation);
+  await deletePackageDb(
+    DbManager.contentDbName(previous, translation: translation),
+  );
   await prefs.remove(previousVersionKey);
 }

@@ -28,12 +28,11 @@ const Map<String, Color> highlightSwatches = {
 
 Color? swatchColor(String? name) =>
     name == null ? null : highlightSwatches[name];
+String bookNameOf(List<BookRow> books, int bookId) =>
+    books.where((b) => b.id == bookId).map((b) => b.name).firstOrNull ?? 'Ayat';
+
 String referenceOf(List<BookRow> books, VerseRow v) {
-  final name = books
-      .where((b) => b.id == v.bookId)
-      .map((b) => b.name)
-      .firstOrNull;
-  return '${name ?? 'Ayat'} ${v.chapter}:${v.verse}';
+  return '${bookNameOf(books, v.bookId)} ${v.chapter}:${v.verse}';
 }
 
 String referenceRangeOf(
@@ -154,13 +153,14 @@ class _ReaderScreenState extends State<ReaderScreen> {
                             pericope: pericope,
                             verses: verses,
                             highlightColorOf: (id) => colors[id],
-                            isSelected: (v) =>
-                                bible.rangeEnd > 0 &&
-                                v.verse >= bible.rangeStart &&
-                                v.verse <= bible.rangeEnd,
+                            isSelected: bible.inRange,
                             onTapVerse: (v) {
                               if (bible.multiSelect) {
-                                bible.extendSelection(v.verse);
+                                bible.extendSelection(
+                                  v.verse,
+                                  bookId: v.bookId,
+                                  chapter: v.chapter,
+                                );
                                 return;
                               }
                               showVerseActions(
@@ -171,11 +171,25 @@ class _ReaderScreenState extends State<ReaderScreen> {
                             },
                             onLongPressVerse: (v) {
                               if (bible.multiSelect) {
-                                bible.extendSelection(v.verse);
+                                bible.extendSelection(
+                                  v.verse,
+                                  bookId: v.bookId,
+                                  chapter: v.chapter,
+                                );
                               } else {
-                                bible.startSelection(v.verse);
+                                bible.startSelection(
+                                  v.verse,
+                                  bookId: v.bookId,
+                                  chapter: v.chapter,
+                                );
                               }
                             },
+                            chapterTitleOf: (v) =>
+                                '${bookNameOf(bible.books, v.bookId)} '
+                                '${v.chapter}',
+                            onChapterVisible: bible.showChapter,
+                            onLoadMore: bible.appendNextChapter,
+                            hasMore: bible.hasNextChapter,
                             focusVerse: bible.focusVerse,
                             focusToken: bible.focusToken,
                             textScale: scope.settings.textScale,
@@ -194,9 +208,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                     if (color == null) return;
                     final ids = [
                       for (final v in verses)
-                        if (v.verse >= bible.rangeStart &&
-                            v.verse <= bible.rangeEnd)
-                          v.id,
+                        if (bible.inRange(v)) v.id,
                     ];
                     await scope.highlights.setHighlights(
                       ids,
@@ -206,7 +218,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
                   },
                   onNote: () {
                     final first = verses
-                        .where((v) => v.verse == bible.rangeStart)
+                        .where(
+                          (v) =>
+                              v.verse == bible.rangeStart && bible.inRange(v),
+                        )
                         .firstOrNull;
                     if (first == null) return;
                     final ref = referenceRangeOf(

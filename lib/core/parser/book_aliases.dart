@@ -1,3 +1,5 @@
+import '../db/book_data.dart';
+
 /// Alias kitab Indonesia + Inggris. Kunci huruf kecil tanpa spasi.
 const Map<String, String> bookAliases = {
   'kej': 'Kejadian',
@@ -84,3 +86,19 @@ const Map<String, String> bookAliases = {
   'why': 'Wahyu',
   'rev': 'Wahyu',
 };
+
+/// Saran nama kitab untuk input bertahap (mis. `yoh` → Yohanes), urut kanonik.
+List<String> bookSuggestions(String query, {int limit = 6}) {
+  final key = query.toLowerCase().replaceAll(RegExp(r'[\s.]'), '');
+  if (key.isEmpty) return const [];
+  final names = <String>{};
+  for (final book in canonBooks) {
+    final name = book.name.toLowerCase().replaceAll(RegExp(r'[\s.]'), '');
+    final aliasHit = bookAliases.entries.any(
+      (e) => e.value == book.name && e.key.startsWith(key),
+    );
+    if (name.startsWith(key) || aliasHit) names.add(book.name);
+    if (names.length >= limit) break;
+  }
+  return names.toList();
+}

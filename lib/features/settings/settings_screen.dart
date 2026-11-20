@@ -42,7 +42,7 @@ class SettingsScreen extends StatelessWidget {
                 _row(
                   context,
                   label: 'Unduhan offline',
-                  value: '2 terjemahan · 20 MB',
+                  value: '${scope.settings.translation} · tersimpan',
                   onTap: () => context.push('/unduhan'),
                 ),
                 _row(

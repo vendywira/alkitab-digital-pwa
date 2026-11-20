@@ -188,10 +188,7 @@ class _RecorderDialogState extends State<RecorderDialog> {
           child: Text(recording ? 'Batal' : 'Tutup'),
         ),
         if (_error != null && !_saving && !_starting)
-          FilledButton.tonal(
-            onPressed: _begin,
-            child: const Text('Coba lagi'),
-          ),
+          FilledButton.tonal(onPressed: _begin, child: const Text('Coba lagi')),
         if (recording && _error == null)
           FilledButton(
             onPressed: _saving ? null : _finish,

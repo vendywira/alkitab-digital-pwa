@@ -73,11 +73,11 @@ void main() {
       // menampilkan pesan yang jelas, bukan diam saja.
       expect(find.text('Rekam suara'), findsOneWidget);
       expect(
-        find.text('Perekaman tidak didukung di browser ini.'),
+        find.text('Perekaman suara tidak didukung di perangkat ini.'),
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
-      await tester.tap(find.text('Batal'));
+      await tester.tap(find.text('Tutup'));
       await tester.pumpAndSettle();
     });
   });

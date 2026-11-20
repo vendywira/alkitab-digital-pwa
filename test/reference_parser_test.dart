@@ -1,3 +1,4 @@
+import 'package:alkitab_pwa/core/parser/book_aliases.dart';
 import 'package:alkitab_pwa/core/parser/reference_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -44,6 +45,24 @@ void main() {
     expect(resolveBookName('mzm'), 'Mazmur');
     expect(resolveBookName('1kor'), '1 Korintus');
     expect(resolveBookName('nope'), isNull);
+  });
+
+  test('accepts full book names', () {
+    expect(resolveBookName('Mazmur'), 'Mazmur');
+    expect(parseReference('Mazmur 23')!.chapter, 23);
+    expect(parseReference('Yohanes 3:16')!.startVerse, 16);
+    final raja = parseReference('1 Raja-raja 3:5')!;
+    expect(resolveBookName(raja.bookQuery), '1 Raja-raja');
+    expect(raja.startVerse, 5);
+  });
+
+  test('suggests books from partial name or alias', () {
+    expect(bookSuggestions('yoh'), ['Yohanes']);
+    expect(bookSuggestions('kej'), ['Kejadian']);
+    expect(bookSuggestions('1k').first, '1 Korintus');
+    expect(bookSuggestions('mzm'), ['Mazmur']);
+    expect(bookSuggestions('ps'), ['Mazmur']);
+    expect(bookSuggestions('zzz'), isEmpty);
   });
 
   test('formats references', () {

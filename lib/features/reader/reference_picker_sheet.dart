@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/db/content_db.dart';
+import '../../core/parser/book_aliases.dart';
 import '../../core/parser/reference_parser.dart';
 import '../../shared/widgets/kit.dart';
 import '../../shared/widgets/sheet.dart';
@@ -60,6 +61,7 @@ class _ReferencePickerState extends State<_ReferencePicker> {
   VerseRef? typed;
   bool resolving = false;
   final controller = TextEditingController();
+  final focus = FocusNode();
   List<VerseRow> chapterVerses = const [];
 
   @override
@@ -73,7 +75,34 @@ class _ReferencePickerState extends State<_ReferencePicker> {
   @override
   void dispose() {
     controller.dispose();
+    focus.dispose();
     super.dispose();
+  }
+
+  /// Kitab yang namanya/aliasnya cocok dengan kata yang sedang diketik.
+  List<BookRow> get _bookSuggestions {
+    final query = controller.text.trim().split(RegExp(r'\s')).first;
+    if (query.isEmpty) return const [];
+    final names = bookSuggestions(query).toSet();
+    if (names.isEmpty) return const [];
+    final books = widget.scope.bible.books as List<BookRow>;
+    return [
+      for (final b in books)
+        if (names.contains(b.name)) b,
+    ];
+  }
+
+  void _pickBook(String name) {
+    final text = controller.text.trim();
+    final space = text.indexOf(RegExp(r'\s'));
+    final rest = space == -1 ? '' : text.substring(space).trim();
+    final next = rest.isEmpty ? '$name ' : '$name $rest';
+    controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    focus.requestFocus();
+    setState(() => typed = parseReference(next));
   }
 
   Future<void> _loadVerses() async {
@@ -305,6 +334,7 @@ class _ReferencePickerState extends State<_ReferencePicker> {
                   child: TextField(
                     key: const Key('pick-input'),
                     controller: controller,
+                    focusNode: focus,
                     autofocus: true,
                     cursorColor: AppTokens.primary,
                     style: AppText.verse.copyWith(
@@ -326,6 +356,10 @@ class _ReferencePickerState extends State<_ReferencePicker> {
               ],
             ),
           ),
+          if (_bookSuggestions.isNotEmpty) ...[
+            const SizedBox(height: AppTokens.space8),
+            _suggestions(_bookSuggestions),
+          ],
           const SizedBox(height: AppTokens.space12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -393,6 +427,59 @@ class _ReferencePickerState extends State<_ReferencePicker> {
                     if (mounted) setState(() => resolving = false);
                   },
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _suggestions(List<BookRow> books) {
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppTokens.surfaceOf(context),
+        borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+        border: Border.all(color: AppTokens.borderOf(context)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final b in books)
+            GestureDetector(
+              key: Key('pick-suggest-${b.id}'),
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _pickBook(b.name),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.space12,
+                  vertical: AppTokens.space8,
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.menu_book_outlined,
+                      size: 15,
+                      color: AppTokens.primary,
+                    ),
+                    const SizedBox(width: AppTokens.space8),
+                    Expanded(
+                      child: Text(
+                        b.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppText.body13.copyWith(
+                          fontSize: AppTokens.fs13,
+                          color: AppTokens.textOf(context),
+                        ),
+                      ),
+                    ),
+                    Text(
+                      '${b.chapterCount} pasal',
+                      style: AppText.meta11.copyWith(fontSize: AppTokens.fs12),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
