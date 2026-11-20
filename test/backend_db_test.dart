@@ -29,5 +29,9 @@ void main() {
         'Pada mulanya Allah menciptakan langit dan bumi.');
     expect((await db.verseById(43003016))!.verseText, contains('kasih Allah'));
     expect((await db.chapterVerses(19, 119)).length, 176);
+
+    // drift memakai `user_version` sebagai schemaVersion; backend menulisnya 1.
+    final pragma = await db.customSelect('PRAGMA user_version').getSingle();
+    expect(pragma.data.values.first, 1);
   }, skip: source.existsSync() ? false : 'artefak alkitab-api belum di-build');
 }
