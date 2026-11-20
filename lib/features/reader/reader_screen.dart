@@ -12,13 +12,6 @@ import 'action_sheet.dart';
 import 'reference_picker_sheet.dart';
 import 'verse_list.dart';
 
-const Map<String, String> pericopeTitles = {
-  'Kejadian 1': 'Allah menciptakan langit dan bumi',
-  'Mazmur 23': 'Tuhan, gembalaku yang baik',
-  'Yohanes 3': 'Yesus dan Nikodemus',
-  'Rut 1': 'Elimelekh pindah ke Moab',
-};
-
 const Map<String, Color> highlightSwatches = {
   'yellow': AppTokens.highlight,
   'green': AppTokens.swatchGreen,
@@ -103,8 +96,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
     return Observer(
       builder: (_) {
         final bible = scope.bible;
-        final pericope =
-            pericopeTitles[bible.title] ?? 'Pasal ${bible.chapter}';
+        // Judul perikop pasal = perikop yang memuat ayat 1 (bisa warisan pasal
+        // sebelumnya). Null hanya di Kid 1:1 (superskripsi).
+        final verses = bible.verses.toList();
+        final pericope = verses.firstOrNull?.pericope ?? 'Pasal ${bible.chapter}';
         // Dibaca di dalam Observer supaya judul, penyorotan, dan daftar ayat
         // ikut berubah saat pasal diganti.
         final colors = <int, Color?>{
@@ -113,7 +108,6 @@ class _ReaderScreenState extends State<ReaderScreen> {
         };
         // Snapshot di dalam builder: membaca isi ObservableList mendaftarkan
         // Observer sebagai pendengar, bukan hanya membaca referensinya.
-        final verses = bible.verses.toList();
         return Scaffold(
           appBar: AppTopBar(
             leading: _Breadcrumb(

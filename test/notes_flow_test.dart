@@ -121,6 +121,54 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('lampiran tampil di posisinya saat mengedit catatan', (
+    tester,
+  ) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+    tester.view.physicalSize = const Size(900, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final id = await h.user.saveNote(
+      verseId: 1001001,
+      body: 'baris satu\nbaris dua\nbaris tiga',
+    );
+    await h.user.saveAttachments(id, [
+      AttachmentsCompanion.insert(
+        noteId: id,
+        kind: 'photo',
+        storageKey: 'foto.jpg',
+        position: const Value(10),
+      ),
+    ]);
+    await h.deps.highlights.load();
+
+    await tester.pumpWidget(h.app('/catatan/$id'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+
+    final foto = find.text('foto.jpg');
+    final barisDua = find.textContaining('baris dua');
+    expect(foto, findsOneWidget);
+    expect(
+      tester.getTopLeft(foto).dy,
+      lessThan(tester.getTopLeft(barisDua).dy),
+    );
+
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+
+    final rows = await h.user.attachmentsOf(id);
+    expect(rows.single.position, 10);
+    expect(
+      (await h.user.note(id))!.body,
+      'baris satu\nbaris dua\nbaris tiga',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('koleksi: pilih, hapus, urungkan', (tester) async {
     final h = await makeHarness();
     addTearDown(h.close);

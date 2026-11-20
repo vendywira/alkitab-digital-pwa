@@ -1,5 +1,6 @@
 import 'package:alkitab_pwa/core/db/content_db.dart';
 import 'package:alkitab_pwa/core/utils/verse_id.dart';
+import 'package:alkitab_pwa/features/reader/verse_list.dart';
 import 'package:alkitab_pwa/shared/widgets/verse_row.dart' as ui;
 import 'package:drift/drift.dart';
 import 'package:flutter/material.dart';
@@ -8,6 +9,52 @@ import 'package:flutter_test/flutter_test.dart';
 import 'harness.dart';
 
 void main() {
+  testWidgets('judul perikop muncul saat perikop berganti di tengah pasal', (
+    tester,
+  ) async {
+    const rows = [
+      VerseRow(
+        id: 40005001,
+        bookId: 40,
+        chapter: 5,
+        verse: 1,
+        verseText: 'a',
+        pericope: 'Ucapan bahagia',
+      ),
+      VerseRow(
+        id: 40005002,
+        bookId: 40,
+        chapter: 5,
+        verse: 2,
+        verseText: 'b',
+        pericope: 'Ucapan bahagia',
+      ),
+      VerseRow(
+        id: 40005003,
+        bookId: 40,
+        chapter: 5,
+        verse: 3,
+        verseText: 'c',
+        pericope: 'Garam dunia dan terang dunia',
+      ),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: VerseList(
+            pericope: 'Ucapan bahagia',
+            verses: rows,
+            highlightColorOf: (_) => null,
+            isSelected: (_) => false,
+            onTapVerse: (_) {},
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Ucapan bahagia'), findsOneWidget);
+    expect(find.text('Garam dunia dan terang dunia'), findsOneWidget);
+  });
+
   testWidgets('reader menampilkan Kejadian 1 dan aksi ayat', (tester) async {
     final h = await makeHarness();
     addTearDown(h.close);
@@ -16,7 +63,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Kejadian 1'), findsOneWidget);
-    expect(find.text('Allah menciptakan langit dan bumi'), findsOneWidget);
+    expect(find.text('Allah menciptakan langit dan bumi serta isinya'), findsOneWidget);
     expect(
       find.textContaining('Pada mulanya Allah menciptakan langit dan bumi.'),
       findsWidgets,

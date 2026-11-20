@@ -109,7 +109,7 @@ Response 200:
         "zip_size": 4500000,
         "zip_checksum": "sha256:abc123...",
         "db_filename": "alkitab_content.db",
-        "db_schema_version": 1
+        "db_schema_version": 2
       },
       "audio_packages": []
     }
@@ -190,12 +190,16 @@ Implementasi `app.py`:
       book_id INTEGER NOT NULL,
       chapter INTEGER NOT NULL,
       verse INTEGER NOT NULL,
-      text TEXT NOT NULL
+      text TEXT NOT NULL,
+      pericope TEXT
     );
 
     CREATE INDEX idx_verses_lookup ON verses(book_id, chapter, verse);
 
 - `alkitab_content.db` hanya berisi tabel di atas.
+- `verses.pericope` = judul perikop yang memuat ayat itu. Ayat sebelum judul
+  pertama mewarisi judul pasal sebelumnya (perikop lintas pasal); NULL hanya
+  untuk Kid 1:1 (superskripsi).
 - Data user (`highlights`, `bookmarks`) TIDAK BOLEH ada di sini — itu tanggung jawab `user_data.db` di Flutter.
 
 ---

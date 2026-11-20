@@ -48,8 +48,15 @@ const Map<int, Map<int, List<String>>> seedVerses = {
   },
 };
 
-class SeedService {
-  /// Menulis DB konten saat instalasi. Setelah ini koneksi dibuka read-only.
+/// Judul perikop contoh, sejajar [`seedVerses`]. Null = ayat tanpa perikop.
+const Map<int, Map<int, String>> seedPericopes = {
+  1: {1: 'Allah menciptakan langit dan bumi serta isinya'},
+  8: {1: 'Elimelekh pindah ke Moab'},
+  19: {23: 'TUHAN, gembalaku yang baik'},
+  43: {3: 'Percakapan dengan Nikodemus'},
+};
+
+class SeedService {  /// Menulis DB konten saat instalasi. Setelah ini koneksi dibuka read-only.
   static Future<void> seedContent(ContentDb db) async {
     await db.transaction(() async {
       await db
@@ -95,6 +102,7 @@ class SeedService {
                     chapter: chapter.key,
                     verse: number,
                     verseText: chapter.value[i],
+                    pericope: Value(seedPericopes[order]?[chapter.key]),
                   ),
                   mode: InsertMode.insertOrReplace,
                 );

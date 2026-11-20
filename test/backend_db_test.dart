@@ -38,9 +38,9 @@ void main() {
       );
       expect((await db.chapterVerses(19, 119)).length, 176);
 
-      // drift memakai `user_version` sebagai schemaVersion; backend menulisnya 1.
+      // drift memakai `user_version` sebagai schemaVersion; backend menulisnya 2.
       final pragma = await db.customSelect('PRAGMA user_version').getSingle();
-      expect(pragma.data.values.first, 1);
+      expect(pragma.data.values.first, 2);
     },
     skip: source.existsSync() ? false : 'artefak alkitab-api belum di-build',
   );

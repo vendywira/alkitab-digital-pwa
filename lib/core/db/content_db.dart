@@ -35,6 +35,9 @@ class Verses extends Table {
   IntColumn get verse => integer()();
   TextColumn get verseText => text().named('text')();
 
+  /// Judul perikop yang memuat ayat ini; null hanya untuk Kid 1:1.
+  TextColumn get pericope => text().nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
 }
@@ -46,7 +49,7 @@ class ContentDb extends _$ContentDb {
 
   /// Naikkan angka ini (dan `PRAGMA user_version` di backend) kalau skema
   /// berubah; klien menolak paket dengan versi skema lain.
-  static const int contentSchemaVersion = 1;
+  static const int contentSchemaVersion = 2;
 
   @override
   int get schemaVersion => contentSchemaVersion;

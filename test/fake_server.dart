@@ -12,7 +12,7 @@ class FakeServer implements HttpClientAdapter {
     required this.zip,
     required this.checksum,
     this.version = 2,
-    this.schemaVersion = 1,
+    this.schemaVersion = 2,
     this.catalogueOverride,
   });
 

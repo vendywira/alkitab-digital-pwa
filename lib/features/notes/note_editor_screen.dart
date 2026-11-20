@@ -50,18 +50,16 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   bool editing = false;
   late int verseId = widget.verseId;
   int? refEndVerseId;
-  String? _lastBody;
 
-  /// Kursor terakhir yang valid. Dipakai saat lampiran ditambahkan karena
-  /// fokus kolom isian bisa hilang ketika sheet lampiran dibuka.
-  int? _lastCursor;
+  /// Isi catatan dipecah per baris lampiran saat mengedit, supaya lampiran
+  /// tampil di alur yang sama seperti mode baca.
+  final _segments = <_NoteSegment>[];
 
   @override
   void initState() {
     super.initState();
     editing = widget.noteId == null;
     refEndVerseId = widget.endVerseId;
-    body.addListener(_trackCursor);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -89,19 +87,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         );
       }
     }
-    _lastBody = body.text;
-    _lastCursor = body.text.length;
+    if (editing) _rebuildSegments();
     if (mounted) setState(() => loading = false);
-  }
-
-  void _trackCursor() {
-    final sel = body.selection;
-    if (sel.isValid && sel.baseOffset >= 0) _lastCursor = sel.baseOffset;
   }
 
   @override
   void dispose() {
-    body.removeListener(_trackCursor);
+    _disposeSegments(_segments);
     body.dispose();
     title.dispose();
     super.dispose();
@@ -111,6 +103,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final store = AppScope.of(context).highlights;
     final messenger = ScaffoldMessenger.of(context);
     setState(() => saving = true);
+    _mergeSegments();
     final noteTitle = title.text.trim();
     final id =
         widget.noteId ??
@@ -131,10 +124,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         tagIds: [for (final t in tags) t.id],
       );
     }
-    final ordered = [...attachments]
-      ..sort((a, b) => _anchorOf(a).compareTo(_anchorOf(b)));
     await store.db.saveAttachments(id, [
-      for (final a in ordered) a.copyWith(noteId: Value(id)),
+      for (final a in attachments) a.copyWith(noteId: Value(id)),
     ]);
     await store.load();
     if (!mounted) return;
@@ -228,7 +219,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 ? _save
                 : () => setState(() {
                     editing = true;
-                    _lastBody = body.text;
+                    _rebuildSegments();
                   }),
             behavior: HitTestBehavior.opaque,
             child: Text(
@@ -249,12 +240,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               children: [
                 if (editing)
                   _Toolbar(
-                    onBold: body.toggleBold,
-                    onItalic: body.toggleItalic,
-                    onUnderline: body.toggleUnderline,
-                    onBullets: body.insertBullet,
-                    onNumbers: body.insertNumbered,
-                    onQuote: body.toggleQuote,
+                    onBold: () => _activeSegment.controller.toggleBold(),
+                    onItalic: () => _activeSegment.controller.toggleItalic(),
+                    onUnderline: () =>
+                        _activeSegment.controller.toggleUnderline(),
+                    onBullets: () => _activeSegment.controller.insertBullet(),
+                    onNumbers: () => _activeSegment.controller.insertNumbered(),
+                    onQuote: () => _activeSegment.controller.toggleQuote(),
                     onTypography: _openTypography,
                     onAttach: _pickAttachment,
                   ),
@@ -336,17 +328,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                             if (editing || title.text.trim().isNotEmpty)
                               const SizedBox(height: AppTokens.space12),
                             if (editing)
-                              _QuoteTextField(
-                                controller: body,
-                                onChanged: (_) => _onBodyChanged(),
-                                style: AppText.body14.copyWith(
-                                  height: 1.5,
-                                  color: AppTokens.textOf(context),
-                                ),
-                                hintStyle: AppText.body14.copyWith(
-                                  color: AppTokens.textFaint,
-                                ),
-                              )
+                              ..._editBody(context)
                             else if (body.text.trim().isEmpty)
                               Text(
                                 'Belum ada isi catatan.',
@@ -357,24 +339,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                               )
                             else
                               _readOnlyBody(context),
-                            if (editing && attachments.isNotEmpty) ...[
-                              const SizedBox(height: AppTokens.space12),
-                              for (final a
-                                  in ([...attachments]..sort(
-                                    (x, y) =>
-                                        _anchorOf(x).compareTo(_anchorOf(y)),
-                                  ))) ...[
-                                _AttachmentCard(
-                                  attachment: a,
-                                  readOnly: !editing,
-                                  caption: _attachmentLocation(a),
-                                  onRemove: () =>
-                                      setState(() => attachments.remove(a)),
-                                  onTap: _openAttachment,
-                                ),
-                                const SizedBox(height: AppTokens.space8),
-                              ],
-                            ],
                             const SizedBox(height: AppTokens.space6),
                             Text(
                               'Tersimpan offline · TB',
@@ -391,16 +355,159 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     );
   }
 
+  /// Segmen terakhir yang difokuskan; tombol toolbar tetap mengenai segmen
+  /// itu walau fokus pindah ke tombol.
+  _NoteSegment? _lastActive;
+
+  /// Segmen yang sedang difokuskan, atau segmen terakhir bila belum ada.
+  _NoteSegment get _activeSegment {
+    for (final s in _segments) {
+      if (s.focus.hasFocus) return s;
+    }
+    return _lastActive ?? _segments.last;
+  }
+
+  /// Susun ulang segmen dari teks gabungan dan posisi lampiran terkini.
+  ///
+  /// Setiap lampiran menjadi batas segmen di akhir barisnya, jadi kolom
+  /// isian dan kartu lampiran tampil berselang-seling seperti mode baca.
+  void _rebuildSegments() {
+    final previous = [..._segments];
+    _segments.clear();
+    _lastActive = null;
+    final text = body.text;
+    final stops = <int>{};
+    for (final a in attachments) {
+      stops.add(_snapToLineEnd(text, a.position.value ?? text.length));
+    }
+    final sorted = stops.toList()..sort();
+    var start = 0;
+    var line = 0;
+
+    void addSegment(int end, bool separator) {
+      final slice = text.substring(start, end);
+      final lines = slice.split('\n').length;
+      final controller = NoteTextController()
+        ..text = slice
+        ..formats = _sliceFormats(body.formats, start, end)
+        ..quoteLines = [
+          for (var i = 0; i < lines; i++)
+            line + i < body.quoteLines.length && body.quoteLines[line + i],
+        ];
+      final segment = _NoteSegment(
+        controller: controller,
+        previous: slice,
+        attachments: [
+          for (final a in attachments)
+            if (_snapToLineEnd(text, a.position.value ?? text.length) == end) a,
+        ],
+        separator: separator,
+      );
+      segment.focus.addListener(() {
+        if (segment.focus.hasFocus) _lastActive = segment;
+      });
+      _segments.add(segment);
+      start = end + (separator ? 1 : 0);
+      line += lines;
+    }
+
+    for (final stop in sorted) {
+      addSegment(stop, stop < text.length);
+    }
+    if (sorted.isEmpty || sorted.last < text.length) {
+      addSegment(text.length, false);
+    }
+    _disposeSegments(previous);
+  }
+
+  void _disposeSegments(List<_NoteSegment> segments) {
+    if (segments.isEmpty) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final s in segments) {
+        s.controller.dispose();
+        s.focus.dispose();
+      }
+    });
+  }
+
+  /// Gabungkan segmen menjadi teks lengkap, format, dan posisi lampiran.
+  void _mergeSegments() {
+    if (_segments.isEmpty) return;
+    final text = StringBuffer();
+    final formats = <NoteFormat>[];
+    final quotes = <bool>[];
+    final merged = <AttachmentsCompanion>[];
+    for (final s in _segments) {
+      final slice = s.controller.text;
+      final offset = text.length;
+      text.write(slice);
+      for (final f in s.controller.formats) {
+        formats.add(
+          NoteFormat(
+            offset + f.start,
+            offset + f.end,
+            f.mask,
+            fontSize: f.fontSize,
+            color: f.color,
+            fontFamily: f.fontFamily,
+            textAlign: f.textAlign,
+          ),
+        );
+      }
+      final lines = slice.split('\n').length;
+      for (var i = 0; i < lines; i++) {
+        quotes.add(i < s.controller.quoteLines.length && s.controller.quoteLines[i]);
+      }
+      for (final a in s.attachments) {
+        merged.add(a.copyWith(position: Value(text.length)));
+      }
+      if (s.separator) text.write('\n');
+    }
+    body.text = text.toString();
+    body.formats = formats;
+    body.quoteLines = quotes;
+    attachments
+      ..clear()
+      ..addAll(merged);
+  }
+
+  int _segmentStart(_NoteSegment segment) {
+    var offset = 0;
+    for (final s in _segments) {
+      if (identical(s, segment)) return offset;
+      offset += s.controller.text.length + (s.separator ? 1 : 0);
+    }
+    return offset;
+  }
+
+  /// Geser posisi ke akhir baris supaya batas segmen tidak memotong baris.
+  static int _snapToLineEnd(String text, int offset) {
+    final newline = text.indexOf('\n', offset.clamp(0, text.length));
+    return newline == -1 ? text.length : newline;
+  }
+
+  void _removeAttachment(AttachmentsCompanion a) {
+    setState(() {
+      for (final s in _segments) {
+        s.attachments.removeWhere((x) => identical(x, a));
+      }
+      _mergeSegments();
+      _rebuildSegments();
+    });
+  }
+
   /// Saat mengetik: lanjutkan nomor setelah Enter di baris bernomor, lalu
-  /// rapikan nomor dalam satu blok saat jumlah baris berubah.
-  void _onBodyChanged() {
-    final previous = _lastBody;
-    final current = body.text;
-    _lastBody = current;
-    final caret = body.selection.baseOffset;
-    if (body.selection.isValid) _lastCursor = caret;
-    if (previous == null) return;
-    body.syncQuoteLines(previous);
+  /// rapikan nomor di segmen itu saat jumlah baris berubah.
+  ///
+  /// ponytail: daftar bernomor tidak dirapikan lintas lampiran (satu segmen
+  /// per lampiran). Tambah nomor global bila daftar lintas media dibutuhkan.
+  void _onSegmentChanged(_NoteSegment segment) {
+    final previous = segment.previous;
+    final current = segment.controller.text;
+    segment.previous = current;
+    final caret = segment.controller.selection.baseOffset;
+    if (previous == current) return;
+    segment.controller.syncQuoteLines(previous);
     final insertedNewline =
         current.length == previous.length + 1 &&
         caret > 0 &&
@@ -408,58 +515,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         current[caret - 1] == '\n' &&
         current.replaceRange(caret - 1, caret, '') == previous;
     if (insertedNewline) {
-      body.continueNumberedLine();
-      body.continueQuoteLine();
+      segment.controller.continueNumberedLine();
+      segment.controller.continueQuoteLine();
     }
     if ('\n'.allMatches(current).length != '\n'.allMatches(previous).length) {
-      body.renumberNumberedLists();
+      segment.controller.renumberNumberedLists();
     }
-    _shiftAnchors(previous, current);
-  }
-
-  /// Posisi lampiran yang belum diatur dianggap di akhir catatan.
-  int _anchorOf(AttachmentsCompanion a) =>
-      a.position.value ?? (body.text.length + 1);
-
-  /// Geser posisi lampiran mengikuti perubahan teks sebelumnya.
-  void _shiftAnchors(String previous, String current) {
-    if (previous == current || attachments.isEmpty) return;
-    var prefix = 0;
-    final limit = math.min(previous.length, current.length);
-    while (prefix < limit && previous[prefix] == current[prefix]) {
-      prefix++;
-    }
-    var suffix = 0;
-    while (suffix < limit - prefix &&
-        previous[previous.length - 1 - suffix] ==
-            current[current.length - 1 - suffix]) {
-      suffix++;
-    }
-    final delta = current.length - previous.length;
-    final previousEnd = previous.length - suffix;
-    for (var i = 0; i < attachments.length; i++) {
-      final pos = attachments[i].position.value;
-      if (pos == null) continue;
-      final next = pos >= previousEnd
-          ? pos + delta
-          : pos > prefix
-          ? prefix
-          : pos;
-      attachments[i] = attachments[i].copyWith(
-        position: Value(next.clamp(0, current.length)),
-      );
-    }
-  }
-
-  /// Posisi sisip lampiran: akhir baris tempat kursor berada.
-  int _anchorAtCursor() {
-    final cursor =
-        (body.selection.isValid
-                ? body.selection.baseOffset
-                : _lastCursor ?? body.text.length)
-            .clamp(0, body.text.length);
-    final newline = body.text.indexOf('\n', cursor);
-    return newline == -1 ? body.text.length : newline;
   }
 
   Widget _referenceChip(BuildContext context) {
@@ -634,6 +695,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       }
     }
     blocks.addAll(cardsUpTo(text.length));
+
     for (final a in trailing) {
       blocks.add(_attachmentTile(a));
     }
@@ -653,22 +715,53 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     ),
   );
 
-  /// Keterangan lokasi lampiran relatif terhadap baris catatan.
-  String _attachmentLocation(AttachmentsCompanion a) {
-    final pos = a.position.value;
-    if (pos == null) return 'Di akhir catatan';
-    final before = body.text.substring(0, pos.clamp(0, body.text.length));
-    return 'Setelah baris ${'\n'.allMatches(before).length + 1}';
+  /// Kolom isian dan kartu lampiran berselang-seling sesuai posisi batas segmen.
+  List<Widget> _editBody(BuildContext context) {
+    final style = AppText.body14.copyWith(
+      height: 1.5,
+      color: AppTokens.textOf(context),
+    );
+    final hintStyle = AppText.body14.copyWith(color: AppTokens.textFaint);
+    return [
+      for (var i = 0; i < _segments.length; i++) ...[
+        _QuoteTextField(
+          fieldKey: i == 0 ? const Key('note-body') : Key('note-body-$i'),
+          controller: _segments[i].controller,
+          focusNode: _segments[i].focus,
+          onChanged: (_) => _onSegmentChanged(_segments[i]),
+          style: style,
+          hintStyle: hintStyle,
+          hint: i == 0 ? 'Tulis renungan…' : null,
+          minLines: i == _segments.length - 1 ? 4 : 1,
+        ),
+        for (final a in _segments[i].attachments)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppTokens.space8),
+            child: _AttachmentCard(
+              attachment: a,
+              onRemove: () => _removeAttachment(a),
+              onTap: _openAttachment,
+            ),
+          ),
+      ],
+    ];
   }
 
   /// Panel format teks: pratinjau langsung, jenis huruf, ukuran, perataan,
   /// dan palet warna. Pilihan aktif ditandai agar terasa responsif.
   Future<void> _openTypography() async {
-    final initial = body.formatAtSelection();
+    final active = _activeSegment.controller;
+    final initial = active.formatAtSelection();
     var family = initial?.fontFamily;
     var size = initial?.fontSize ?? 14.0;
     var color = initial?.color;
     var align = initial?.textAlign;
+    // Perataan berlaku untuk seluruh catatan, jadi semua segmen diubah.
+    void setAlign(String? value) {
+      for (final s in _segments) {
+        s.controller.setTextAlign(value);
+      }
+    }
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -764,7 +857,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                         selected: family == null,
                         onTap: () {
                           setSheetState(() => family = null);
-                          body.setFontFamily(null);
+                          active.setFontFamily(null);
                         },
                       ),
                       _SegmentedOption(
@@ -774,7 +867,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                         selected: family == 'serif',
                         onTap: () {
                           setSheetState(() => family = 'serif');
-                          body.setFontFamily('serif');
+                          active.setFontFamily('serif');
                         },
                       ),
                       _SegmentedOption(
@@ -784,7 +877,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                         selected: family == 'mono',
                         onTap: () {
                           setSheetState(() => family = 'mono');
-                          body.setFontFamily('mono');
+                          active.setFontFamily('mono');
                         },
                       ),
                     ],
@@ -825,7 +918,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                       onChanged: (value) {
                         final next = noteFontSizes[value.round()];
                         setSheetState(() => size = next);
-                        body.setFontSize(next);
+                        active.setFontSize(next);
                       },
                     ),
                   ),
@@ -841,7 +934,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                           selected: align == null,
                           onTap: () {
                             setSheetState(() => align = null);
-                            body.setTextAlign('left');
+                            setAlign(null);
                           },
                         ),
                       ),
@@ -854,7 +947,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                           selected: align == 'center',
                           onTap: () {
                             setSheetState(() => align = 'center');
-                            body.setTextAlign('center');
+                            setAlign('center');
                           },
                         ),
                       ),
@@ -867,7 +960,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                           selected: align == 'right',
                           onTap: () {
                             setSheetState(() => align = 'right');
-                            body.setTextAlign('right');
+                            setAlign('right');
                           },
                         ),
                       ),
@@ -880,7 +973,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                           selected: align == 'justify',
                           onTap: () {
                             setSheetState(() => align = 'justify');
-                            body.setTextAlign('justify');
+                            setAlign('justify');
                           },
                         ),
                       ),
@@ -899,7 +992,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                         selected: color == null,
                         onTap: () {
                           setSheetState(() => color = null);
-                          body.setColor(null);
+                          active.setColor(null);
                         },
                       ),
                       for (final c in _noteColors)
@@ -910,7 +1003,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                           selected: color == c.color,
                           onTap: () {
                             setSheetState(() => color = c.color);
-                            body.setColor(c.color);
+                            active.setColor(c.color);
                           },
                         ),
                     ],
@@ -944,13 +1037,25 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   }
 
   Future<void> _pickAttachment() async {
-    // Kunci posisi sebelum sheet dibuka; fokus kolom isian bisa berubah.
-    final anchor = _anchorAtCursor();
+    // Lampiran masuk di akhir baris tempat kursor berada.
+    final segment = _activeSegment;
+    final text = segment.controller.text;
+    final caret = (segment.controller.selection.isValid
+            ? segment.controller.selection.baseOffset
+            : text.length)
+        .clamp(0, text.length);
+    final newline = text.indexOf('\n', caret);
+    final anchor =
+        _segmentStart(segment) + (newline == -1 ? text.length : newline);
     final kind = await showAttachmentKind(context);
     if (kind == null || !mounted) return;
     final a = await showAttachmentSheet(context, kind);
     if (a != null && mounted) {
-      setState(() => attachments.add(a.copyWith(position: Value(anchor))));
+      setState(() {
+        _mergeSegments();
+        attachments.add(a.copyWith(position: Value(anchor)));
+        _rebuildSegments();
+      });
     }
   }
 
@@ -1010,6 +1115,42 @@ String? _fontFamilyOf(String? family) => switch (family) {
   'mono' => 'monospace',
   _ => null,
 };
+
+/// Format yang mengenai potongan teks `start..end`, digeser ke offset lokal.
+List<NoteFormat> _sliceFormats(List<NoteFormat> formats, int start, int end) => [
+  for (final f in formats)
+    if (f.start.clamp(start, end) < f.end.clamp(start, end))
+      NoteFormat(
+        f.start.clamp(start, end) - start,
+        f.end.clamp(start, end) - start,
+        f.mask,
+        fontSize: f.fontSize,
+        color: f.color,
+        fontFamily: f.fontFamily,
+        textAlign: f.textAlign,
+      ),
+];
+
+/// Satu potongan isi catatan selama mengedit.
+///
+/// Lampiran menjadi batas antarpotongan, jadi tiap potongan punya kolom
+/// isian sendiri dan kartu lampiran tampil tepat setelahnya.
+class _NoteSegment {
+  _NoteSegment({
+    required this.controller,
+    required this.previous,
+    required this.attachments,
+    required this.separator,
+  });
+
+  final NoteTextController controller;
+  final FocusNode focus = FocusNode();
+  final List<AttachmentsCompanion> attachments;
+
+  /// Baris baru dipasang lagi setelah potongan ini saat digabung.
+  final bool separator;
+  String previous;
+}
 
 /// Palet warna teks catatan.
 const _noteColors = <({String name, String label, Color color})>[
@@ -1734,16 +1875,24 @@ class _TagRow extends StatelessWidget {
 /// dihitung dengan TextPainter yang sama lalu digambar di sisi kiri.
 class _QuoteTextField extends StatelessWidget {
   const _QuoteTextField({
+    this.fieldKey,
     required this.controller,
+    required this.focusNode,
     required this.onChanged,
     required this.style,
     required this.hintStyle,
+    this.hint,
+    this.minLines = 6,
   });
 
+  final Key? fieldKey;
   final NoteTextController controller;
+  final FocusNode focusNode;
   final ValueChanged<String> onChanged;
   final TextStyle style;
   final TextStyle hintStyle;
+  final String? hint;
+  final int minLines;
 
   static const _gutter = 10.0;
 
@@ -1792,9 +1941,10 @@ class _QuoteTextField extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.only(left: _gutter),
                 child: TextField(
-                  key: const Key('note-body'),
+                  key: fieldKey,
                   controller: controller,
-                  minLines: 6,
+                  focusNode: focusNode,
+                  minLines: minLines,
                   maxLines: null,
                   keyboardType: TextInputType.multiline,
                   cursorColor: AppTokens.primary,
@@ -1806,7 +1956,7 @@ class _QuoteTextField extends StatelessWidget {
                   decoration: InputDecoration(
                     isCollapsed: true,
                     border: InputBorder.none,
-                    hintText: 'Tulis renungan…',
+                    hintText: hint,
                     hintStyle: hintStyle,
                   ),
                 ),
@@ -1895,16 +2045,12 @@ class _AttachmentCard extends StatelessWidget {
     required this.onRemove,
     required this.onTap,
     this.readOnly = false,
-    this.caption,
   });
 
   final AttachmentsCompanion attachment;
   final VoidCallback onRemove;
   final ValueChanged<AttachmentsCompanion> onTap;
   final bool readOnly;
-
-  /// Keterangan posisi lampiran di dalam catatan (saat mengedit).
-  final String? caption;
 
   @override
   Widget build(BuildContext context) {
@@ -2053,16 +2199,6 @@ class _AttachmentCard extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppText.meta11,
                     ),
-                    if (caption != null)
-                      Text(
-                        caption!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: AppText.meta10.copyWith(
-                          fontSize: AppTokens.fs10,
-                          color: AppTokens.textFaint,
-                        ),
-                      ),
                   ],
                 ),
               ),

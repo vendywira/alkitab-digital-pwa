@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
 import 'dart:typed_data';
 
 import 'package:web/web.dart' as web;
@@ -217,18 +218,72 @@ Future<CaptureSession?> _startRecording({required MediaKind kind}) async {
   }
 }
 
+/// Jeda maksimum menunggu prompt izin browser dijawab.
+///
+/// Tanpa batas ini, `getUserMedia` yang tidak pernah selesai (prompt belum
+/// dijawab, izin OS diblokir) membuat dialog rekam macet di "Menunggu izin".
+const _permissionTimeout = Duration(seconds: 30);
+
 Future<web.MediaStream> _openStream({
   required bool video,
   required bool audio,
 }) async {
+  final JSPromise<web.MediaStream> request;
   try {
-    return await web.window.navigator.mediaDevices
-        .getUserMedia(
-          web.MediaStreamConstraints(video: video.toJS, audio: audio.toJS),
-        )
-        .toDart;
+    request = web.window.navigator.mediaDevices.getUserMedia(
+      web.MediaStreamConstraints(video: video.toJS, audio: audio.toJS),
+    );
   } catch (e) {
     throw CaptureException(_messageFor(e));
+  }
+  var timedOut = false;
+  final pending = request.toDart;
+  // Izin yang baru diberikan setelah timeout tidak boleh meninggalkan
+  // mikrofon/kamera tetap aktif.
+  unawaited(
+    pending.then(
+      (stream) {
+        if (timedOut) _stopStream(stream);
+      },
+      onError: (Object _) {},
+    ),
+  );
+  try {
+    return await pending.timeout(_permissionTimeout);
+  } on TimeoutException {
+    timedOut = true;
+    throw CaptureException(await _permissionHint(video: video));
+  } catch (e) {
+    throw CaptureException(_messageFor(e));
+  }
+}
+
+/// Pesan sesuai status izin browser saat prompt tidak kunjung dijawab.
+Future<String> _permissionHint({required bool video}) async {
+  final device = video ? 'kamera & mikrofon' : 'mikrofon';
+  try {
+    final status = await web.window.navigator.permissions
+        .query(
+          JSObject()
+            ..setProperty('name'.toJS, (video ? 'camera' : 'microphone').toJS),
+        )
+        .toDart
+        .timeout(const Duration(seconds: 2));
+    return switch (status.state) {
+      'granted' =>
+        'Izin $device sudah aktif, tetapi browser belum memulai perekaman. '
+            'Pastikan $device tidak dipakai aplikasi lain dan diizinkan di '
+            'pengaturan sistem, lalu tekan Coba lagi.',
+      'denied' =>
+        'Izin $device diblokir browser. Buka ikon kunci di address bar, '
+            'izinkan $device, lalu tekan Coba lagi.',
+      _ =>
+        'Prompt izin $device belum dijawab. Ketuk ikon izin di address bar '
+            'dan pilih Izinkan, lalu tekan Coba lagi.',
+    };
+  } catch (_) {
+    return 'Prompt izin $device tidak muncul. Buka ikon kunci di address bar, '
+        'izinkan $device, lalu tekan Coba lagi.';
   }
 }
 

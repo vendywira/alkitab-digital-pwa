@@ -71,8 +71,14 @@ class _Section {
   String get key => '$bookId:$chapter';
 }
 
-class _VerseListState extends State<VerseList> {
-  final _keys = <int, GlobalKey>{};
+/// Judul perikop di tengah pasal (mis. Mat 5:13).
+class _Pericope {
+  const _Pericope(this.title);
+
+  final String title;
+}
+
+class _VerseListState extends State<VerseList> {  final _keys = <int, GlobalKey>{};
 
   final _chapterKeys = <String, GlobalKey>{};
   int _handledToken = 0;
@@ -193,8 +199,10 @@ class _VerseListState extends State<VerseList> {
     final items = <Object>[];
     int? bookId;
     int? chapter;
+    String? previous;
     for (final verse in widget.verses) {
-      if (verse.bookId != bookId || verse.chapter != chapter) {
+      final newChapter = verse.bookId != bookId || verse.chapter != chapter;
+      if (newChapter) {
         bookId = verse.bookId;
         chapter = verse.chapter;
         items.add(
@@ -208,9 +216,35 @@ class _VerseListState extends State<VerseList> {
           ),
         );
       }
+      // Perikop baru di tengah pasal; ayat 1 pasal pertama sudah jadi judul seksi.
+      if (verse.pericope != null &&
+          verse.pericope != previous &&
+          !(newChapter && items.length == 1)) {
+        items.add(_Pericope(verse.pericope!));
+      }
+      previous = verse.pericope;
       items.add(verse);
     }
     return items;
+  }
+
+  Widget _heading(BuildContext context, String title, {Key? key}) {
+    return Container(
+      key: key,
+      color: AppTokens.surfaceOf(context),
+      padding: const EdgeInsets.fromLTRB(
+        AppTokens.space16,
+        AppTokens.space16,
+        AppTokens.space16,
+        AppTokens.space8,
+      ),
+      child: Text(
+        title,
+        style: AppText.pericope,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
   }
 
   @override
@@ -227,23 +261,13 @@ class _VerseListState extends State<VerseList> {
           if (i == items.length) return _footer(context);
           final item = items[i];
           if (item is _Section) {
-            return Container(
+            return _heading(
+              context,
+              item.title,
               key: _chapterKeys.putIfAbsent(item.key, GlobalKey.new),
-              color: AppTokens.surfaceOf(context),
-              padding: const EdgeInsets.fromLTRB(
-                AppTokens.space16,
-                AppTokens.space16,
-                AppTokens.space16,
-                AppTokens.space8,
-              ),
-              child: Text(
-                item.title,
-                style: AppText.pericope,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
             );
           }
+          if (item is _Pericope) return _heading(context, item.title);
           final v = item as db.VerseRow;
           final color = widget.highlightColorOf(v.id);
           return VerseRow(

@@ -110,7 +110,7 @@ void main() {
         ..httpClientAdapter = FakeServer(
           zip: zip,
           checksum: checksumOf(zip),
-          schemaVersion: 2,
+          schemaVersion: 1,
         ),
     );
 

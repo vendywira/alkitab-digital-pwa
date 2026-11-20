@@ -85,7 +85,7 @@ void main() {
     final server = FakeServer(
       zip: good,
       checksum: checksumOf(good),
-      schemaVersion: 2,
+      schemaVersion: 1,
     );
 
     await expectLater(
