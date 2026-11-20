@@ -1,0 +1,163 @@
+import 'dart:async';
+
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../app/scope.dart';
+import '../features/audio_player/audio_store.dart';
+import '../features/download_manager/download_store.dart';
+import '../features/reader/bible_store.dart';
+import '../features/reader/highlight_store.dart';
+import '../features/settings/settings_store.dart';
+import '../features/sync/sync_store.dart';
+import '../features/video_player/video_store.dart';
+import 'db/content_db.dart';
+import 'db/db_manager.dart';
+import 'db/package_file.dart';
+import 'network/api_client.dart';
+import 'services/audio_service.dart';
+import 'services/content_package.dart';
+import 'services/download_service.dart';
+import 'services/storage_service.dart';
+import 'services/sync_service.dart';
+import 'services/video_service.dart';
+
+class ContentInstallException implements Exception {
+  const ContentInstallException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+
+/// Ambil paket (unduh kalau belum ada), buka DB kontennya, lalu bangun store.
+/// Melempar [ContentInstallException] kalau paket tidak bisa dipakai.
+///
+/// [api] dan [refresh] hanya untuk test.
+Future<AppDeps> bootstrap(
+  SharedPreferences prefs,
+  StorageService storage, {
+  ApiClient? api,
+  bool refresh = true,
+  void Function(double progress, String message)? onProgress,
+}) async {
+  final client = api ?? ApiClient();
+  final downloader = DownloadService(client, storage);
+
+  var version = await activeContentVersion(prefs);
+  var package = await activePackage(prefs, storage);
+  var fresh = false;
+
+  if (package == null) {
+    onProgress?.call(0, 'Mengambil informasi paket…');
+    final manifest = await client.manifest();
+    if (manifest.dbSchemaVersion != ContentDb.contentSchemaVersion) {
+      throw const ContentInstallException(
+        'Versi data tidak didukung. Perbarui aplikasi.',
+      );
+    }
+    final ok = await downloader.downloadContent(
+      manifest,
+      onProgress: (p) => onProgress?.call(p, 'Mengunduh Alkitab TB…'),
+    );
+    if (!ok) throw const ContentInstallException('Unduhan gagal.');
+
+    final bytes = await storage.readFile(packageKey(manifest.version));
+    if (bytes == null) {
+      throw const ContentInstallException('Paket tidak tersimpan.');
+    }
+    version = manifest.version;
+    package = bytes;
+    fresh = true;
+  }
+
+  onProgress?.call(1, 'Membuka Alkitab…');
+  DbManager manager;
+  try {
+    manager = await DbManager.open(version: version, package: package);
+  } catch (_) {
+    await _discard(prefs, storage, version);
+    throw const ContentInstallException('Paket tidak bisa dibuka.');
+  }
+
+  final books = (await manager.content.allBooks()).length;
+  final verses = await manager.content.verseCount();
+  if (books < minContentBooks || verses < minContentVerses) {
+    await manager.close();
+    await _discard(prefs, storage, version);
+    throw ContentInstallException(
+      'Paket tidak lengkap ($books kitab, $verses ayat).',
+    );
+  }
+
+  if (fresh) {
+    await setActiveVersion(prefs, version);
+  } else {
+    await activateVersion(prefs, version);
+  }
+  await _prunePrevious(prefs, storage);
+
+  final settings = SettingsStore(prefs)..load();
+  final bible = BibleStore(manager.content);
+  await bible.load();
+
+  final highlights = HighlightStore(manager.user, manager.content);
+  await highlights.load();
+
+  final audioService = AudioService(storage);
+  final deps = AppDeps(
+    bible: bible,
+    highlights: highlights,
+    settings: settings,
+    downloads: DownloadStore(client, downloader),
+    sync: SyncStore(
+      SyncService(client, downloader, manager.user, prefs, storage),
+    ),
+    audio: AudioStore(audioService),
+    video: VideoStore(VideoService()),
+    storage: storage,
+    audioService: audioService,
+  );
+  deps.audio.init();
+
+  // Versi lebih baru baru dipakai setelah lolos validasi di `SyncService`;
+  // kegagalan di sini tidak boleh menghalangi paket yang sudah aktif.
+  if (refresh) {
+    unawaited(() async {
+      try {
+        await SyncService(client, downloader, manager.user, prefs, storage)
+            .checkAndApply();
+      } catch (_) {
+        // Offline atau server mati: paket aktif tetap dipakai.
+      }
+    }());
+  }
+
+  return deps;
+}
+
+/// Buang paket yang tidak lolos validasi supaya "Coba lagi" mengunduh ulang
+/// dari nol, termasuk file DB native / IndexedDB web.
+Future<void> _discard(
+  SharedPreferences prefs,
+  StorageService storage,
+  int version,
+) async {
+  await deletePackage(storage, version);
+  await deletePackageDb(DbManager.contentDbName(version));
+  await prefs.setInt(contentVersionKey, 0);
+  await prefs.remove(previousVersionKey);
+}
+
+Future<void> _prunePrevious(
+  SharedPreferences prefs,
+  StorageService storage,
+) async {
+  final previous = prefs.getInt(previousVersionKey) ?? 0;
+  final current = await activeContentVersion(prefs);
+  if (previous <= 0 || previous == current) return;
+  await deletePackage(storage, previous);
+  await deletePackageDb(DbManager.contentDbName(previous));
+  await prefs.remove(previousVersionKey);
+}

@@ -44,8 +44,12 @@ class Verses extends Table {
 class ContentDb extends _$ContentDb {
   ContentDb(super.e);
 
+  /// Naikkan angka ini (dan `PRAGMA user_version` di backend) kalau skema
+  /// berubah; klien menolak paket dengan versi skema lain.
+  static const int contentSchemaVersion = 1;
+
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => contentSchemaVersion;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -66,6 +70,11 @@ class ContentDb extends _$ContentDb {
 
   Future<VerseRow?> verseById(int id) =>
       (select(verses)..where((v) => v.id.equals(id))).getSingleOrNull();
+
+  Future<int> verseCount() async {
+    final row = await customSelect('SELECT COUNT(*) AS c FROM verses').getSingle();
+    return row.read<int>('c');
+  }
 
   /// Wajib lewat `idx_verses_lookup` (book_id, chapter, verse).
   Future<List<VerseRow>> chapterVerses(int bookId, int chapter) => (select(verses)

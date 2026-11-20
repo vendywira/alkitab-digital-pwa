@@ -71,6 +71,7 @@ dev_dependencies:
   mobx_codegen: ^2.7.8
   drift_dev: ^2.31.0
   flutter_launcher_icons: ^0.14.4
+  path_provider_platform_interface: ^2.1.2
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

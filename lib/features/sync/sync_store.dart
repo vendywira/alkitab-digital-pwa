@@ -32,7 +32,7 @@ abstract class _SyncStore with Store {
       SyncOutcome.upToDate => 'Konten sudah terbaru.',
       SyncOutcome.serverOlder => 'Versi server lebih lama, diabaikan.',
       SyncOutcome.downloaded =>
-        'Paket baru terverifikasi. Penerapan otomatis belum aktif di build ini.',
+        'Paket baru tersimpan. Aktif saat aplikasi dibuka ulang.',
       SyncOutcome.failed => 'Sinkron gagal. Data lama tetap dipakai.',
     };
     isSyncing = false;

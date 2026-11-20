@@ -89,7 +89,7 @@ Future<Harness> makeHarness({bool demo = true}) async {
     highlights: highlights,
     settings: settings,
     downloads: DownloadStore(api, downloadService),
-    sync: SyncStore(SyncService(api, downloadService, user, prefs)),
+    sync: SyncStore(SyncService(api, downloadService, user, prefs, storage)),
     audio: AudioStore(audioService),
     video: VideoStore(VideoService()),
     storage: storage,
