@@ -63,12 +63,12 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                     onTap: store.clearSelection,
                   )
                 : tab == 0
-                    ? _BarChip(
-                        label: 'Impor',
-                        filled: false,
-                        onTap: () => showImportSheet(context),
-                      )
-                    : const SizedBox.shrink(),
+                ? _BarChip(
+                    label: 'Impor',
+                    filled: false,
+                    onTap: () => showImportSheet(context),
+                  )
+                : const SizedBox.shrink(),
           ),
         ],
       ),
@@ -109,7 +109,9 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                         const SizedBox(height: AppTokens.space10),
                         Text(
                           'Tekan lama kartu untuk memilih',
-                          style: AppText.meta10.copyWith(fontSize: AppTokens.fs10),
+                          style: AppText.meta10.copyWith(
+                            fontSize: AppTokens.fs10,
+                          ),
                         ),
                       ],
                       const SizedBox(height: AppTokens.space12),
@@ -135,8 +137,9 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                                   label: c.label,
                                   selected: colorFilter == c.name,
                                   onTap: () => setState(
-                                    () => colorFilter =
-                                        colorFilter == c.name ? null : c.name,
+                                    () => colorFilter = colorFilter == c.name
+                                        ? null
+                                        : c.name,
                                   ),
                                 ),
                                 const SizedBox(width: AppTokens.space8),
@@ -147,8 +150,9 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                                   label: t.name,
                                   selected: tagFilter == t.id,
                                   onTap: () => setState(
-                                    () => tagFilter =
-                                        tagFilter == t.id ? null : t.id,
+                                    () => tagFilter = tagFilter == t.id
+                                        ? null
+                                        : t.id,
                                   ),
                                 ),
                                 const SizedBox(width: AppTokens.space8),
@@ -182,9 +186,9 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
     final q = query.toLowerCase();
     final notes = store.notes.where((n) {
       final matchesQuery = q.isEmpty || n.body.toLowerCase().contains(q);
-      final matchesTag = tagFilter == null ||
-          (store.tagsByNote[n.id] ?? const [])
-              .any((t) => t.id == tagFilter);
+      final matchesTag =
+          tagFilter == null ||
+          (store.tagsByNote[n.id] ?? const []).any((t) => t.id == tagFilter);
       return matchesQuery && matchesTag;
     }).toList();
 
@@ -390,13 +394,13 @@ class _SmallButton extends StatelessWidget {
     final bg = danger
         ? AppTokens.dangerSoft
         : filled
-            ? AppTokens.primary
-            : AppTokens.surfaceOf(context);
+        ? AppTokens.primary
+        : AppTokens.surfaceOf(context);
     final fg = danger
         ? AppTokens.danger
         : filled
-            ? Colors.white
-            : AppTokens.primary;
+        ? Colors.white
+        : AppTokens.primary;
     return GestureDetector(
       onTap: onTap,
       child: Container(
@@ -410,10 +414,7 @@ class _SmallButton extends StatelessWidget {
               ? null
               : Border.all(color: AppTokens.primary),
         ),
-        child: Text(
-          label,
-          style: AppText.buttonSm.copyWith(color: fg),
-        ),
+        child: Text(label, style: AppText.buttonSm.copyWith(color: fg)),
       ),
     );
   }

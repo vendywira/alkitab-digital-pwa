@@ -56,7 +56,7 @@ class _DownloadScreenState extends State<DownloadScreen> {
                               store.manifest == null
                                   ? 'Tersimpan offline · 12 MB · TB'
                                   : 'Versi ${store.manifest!.version} · '
-                                      '${(store.manifest!.zipSize / 1024 / 1024).toStringAsFixed(1)} MB',
+                                        '${(store.manifest!.zipSize / 1024 / 1024).toStringAsFixed(1)} MB',
                               style: AppText.meta11,
                             ),
                           ],

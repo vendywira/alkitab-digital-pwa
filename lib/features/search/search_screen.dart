@@ -41,15 +41,17 @@ class _SearchScreenState extends State<SearchScreen> {
           final notes = q.isEmpty
               ? const []
               : store.notes
-                  .where((n) => n.body.toLowerCase().contains(q))
-                  .toList();
+                    .where((n) => n.body.toLowerCase().contains(q))
+                    .toList();
           final bookmarks = q.isEmpty
               ? const []
               : store.bookmarks
-                  .where((b) => (store.verseLabels[b.verseId] ?? '')
-                      .toLowerCase()
-                      .contains(q))
-                  .toList();
+                    .where(
+                      (b) => (store.verseLabels[b.verseId] ?? '')
+                          .toLowerCase()
+                          .contains(q),
+                    )
+                    .toList();
           final total =
               bible.searchResults.length + notes.length + bookmarks.length;
 
@@ -88,10 +90,7 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
                 const SizedBox(height: AppTokens.space12),
                 if (query.length >= 2)
-                  Text(
-                    '$total hasil untuk “$query”',
-                    style: AppText.meta11,
-                  ),
+                  Text('$total hasil untuk “$query”', style: AppText.meta11),
                 const SizedBox(height: AppTokens.space12),
                 Expanded(
                   child: query.length < 2

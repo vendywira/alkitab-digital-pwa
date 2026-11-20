@@ -19,8 +19,7 @@ class AlkitabApp extends StatelessWidget {
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
-        themeMode:
-            deps.settings.darkMode ? ThemeMode.dark : ThemeMode.light,
+        themeMode: deps.settings.darkMode ? ThemeMode.dark : ThemeMode.light,
         routerConfig: router,
         builder: (context, child) => AppScope(
           bible: deps.bible,

@@ -1,16 +1,36 @@
+import 'dart:typed_data';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/services/file_download.dart';
 import '../../core/services/package_service.dart';
+import '../../core/services/share_file.dart';
 import '../../shared/widgets/kit.dart';
 import '../../shared/widgets/sheet.dart';
 
-/// Sheet Ekspor: satu ZIP `alkitab-catatan.zip` berisi `catatan.json`.
-Future<void> showExportSheet(BuildContext context, List<int> noteIds) {
+typedef SaveBytes =
+    Future<void> Function(String name, Uint8List bytes, {String mime});
+typedef ShareBytes =
+    Future<bool> Function(
+      String name,
+      Uint8List bytes, {
+      String mime,
+      String? text,
+    });
+
+/// Sheet Ekspor: satu ZIP `alkitab-catatan.zip` berisi `catatan.json` + media.
+/// [saveFile] dan [shareFile] bisa diganti di test.
+Future<void> showExportSheet(
+  BuildContext context,
+  List<int> noteIds, {
+  SaveBytes saveFile = saveBytesFile,
+  ShareBytes shareFile = shareBytesFile,
+}) {
   final scope = AppScope.of(context);
-  final package = PackageService(scope.highlights.db);
+  final package = PackageService(scope.highlights.db, storage: scope.storage);
   final media = noteIds.fold<int>(
     0,
     (sum, id) => sum + (scope.highlights.attachmentsByNote[id]?.length ?? 0),
@@ -61,36 +81,89 @@ Future<void> showExportSheet(BuildContext context, List<int> noteIds) {
             ),
             const SizedBox(height: AppTokens.space12),
             Text(
-              'Berisi catatan.json + $media media. Simpan file ini untuk '
-              'memindahkan catatan ke perangkat lain.',
+              'Berisi catatan.json + $media media. Unduh atau kirim ZIP ini '
+              'lewat WhatsApp/aplikasi lain, lalu impor di perangkat mana pun.',
               style: AppText.meta11.copyWith(height: 1.5),
             ),
             const SizedBox(height: AppTokens.space16),
             AppButton(
-              label: busy ? 'Menyiapkan…' : 'Ekspor ZIP',
-              icon: Icons.archive_outlined,
+              label: busy ? 'Menyiapkan…' : 'Bagikan ZIP',
+              icon: Icons.share_outlined,
               busy: busy,
               onPressed: () async {
+                final messenger = ScaffoldMessenger.of(context);
                 setState(() => busy = true);
-                final bytes = await package.buildPackageBytes(noteIds);
-                await saveBytesFile(
-                  'alkitab-catatan.zip',
-                  bytes,
-                  mime: 'application/zip',
-                );
-                if (!context.mounted) return;
-                setState(() => busy = false);
-                Navigator.of(context).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(
-                      '${noteIds.length} catatan diekspor '
-                      '(${bytes.length} byte)',
-                    ),
-                  ),
-                );
+                try {
+                  final bytes = await package.buildPackageBytes(noteIds);
+                  final shared = await shareFile(
+                    'alkitab-catatan.zip',
+                    bytes,
+                    mime: 'application/zip',
+                    text: '${noteIds.length} catatan Alkitab',
+                  );
+                  var message = 'ZIP siap dibagikan (${bytes.length} byte)';
+                  if (!shared) {
+                    // Browser tanpa Web Share API: pakai unduhan biasa.
+                    await saveFile(
+                      'alkitab-catatan.zip',
+                      bytes,
+                      mime: 'application/zip',
+                    );
+                    message =
+                        'Berbagi tidak didukung; ZIP diunduh '
+                        '(${bytes.length} byte)';
+                  }
+                  if (!context.mounted) return;
+                  setState(() => busy = false);
+                  Navigator.of(context).pop();
+                  messenger.showSnackBar(SnackBar(content: Text(message)));
+                } catch (e) {
+                  if (!context.mounted) return;
+                  setState(() => busy = false);
+                  messenger.showSnackBar(
+                    SnackBar(content: Text('Gagal mengekspor: $e')),
+                  );
+                }
               },
             ),
+            if (kIsWeb) ...[
+              const SizedBox(height: AppTokens.space8),
+              AppButton(
+                label: 'Unduh ZIP',
+                icon: Icons.download_outlined,
+                soft: true,
+                busy: busy,
+                onPressed: () async {
+                  final messenger = ScaffoldMessenger.of(context);
+                  setState(() => busy = true);
+                  try {
+                    final bytes = await package.buildPackageBytes(noteIds);
+                    await saveFile(
+                      'alkitab-catatan.zip',
+                      bytes,
+                      mime: 'application/zip',
+                    );
+                    if (!context.mounted) return;
+                    setState(() => busy = false);
+                    Navigator.of(context).pop();
+                    messenger.showSnackBar(
+                      SnackBar(
+                        content: Text(
+                          '${noteIds.length} catatan diekspor '
+                          '(${bytes.length} byte)',
+                        ),
+                      ),
+                    );
+                  } catch (e) {
+                    if (!context.mounted) return;
+                    setState(() => busy = false);
+                    messenger.showSnackBar(
+                      SnackBar(content: Text('Gagal mengekspor: $e')),
+                    );
+                  }
+                },
+              ),
+            ],
           ],
         ),
       ),

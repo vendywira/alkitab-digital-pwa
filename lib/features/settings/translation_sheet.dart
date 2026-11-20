@@ -36,7 +36,9 @@ Future<void> showTranslationSheet(BuildContext context) {
                 );
               },
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.space12,
+                ),
                 constraints: const BoxConstraints(minHeight: 62),
                 decoration: BoxDecoration(
                   color: AppTokens.surfaceOf(context),
@@ -104,12 +106,15 @@ Future<void> showTranslationSheet(BuildContext context) {
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: AppTokens.primarySoft,
-                          borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                          borderRadius: BorderRadius.circular(
+                            AppTokens.radiusSm,
+                          ),
                         ),
                         child: Text(
                           'Unduh',
-                          style: AppText.buttonSm
-                              .copyWith(color: AppTokens.primary),
+                          style: AppText.buttonSm.copyWith(
+                            color: AppTokens.primary,
+                          ),
                         ),
                       )
                     else

@@ -13,15 +13,21 @@ abstract class _AudioStore with Store {
 
   /// Dipanggil setelah app jalan; tes tidak perlu plugin audio.
   void init() {
-    _subs.add(service.player.positionStream.listen((p) {
-      runInAction(() => position = p);
-    }));
-    _subs.add(service.player.durationStream.listen((d) {
-      runInAction(() => duration = d ?? Duration.zero);
-    }));
-    _subs.add(service.player.playerStateStream.listen((s) {
-      runInAction(() => playing = s.playing);
-    }));
+    _subs.add(
+      service.player.positionStream.listen((p) {
+        runInAction(() => position = p);
+      }),
+    );
+    _subs.add(
+      service.player.durationStream.listen((d) {
+        runInAction(() => duration = d ?? Duration.zero);
+      }),
+    );
+    _subs.add(
+      service.player.playerStateStream.listen((s) {
+        runInAction(() => playing = s.playing);
+      }),
+    );
   }
 
   final AudioService service;
@@ -34,7 +40,7 @@ abstract class _AudioStore with Store {
   Duration position = Duration.zero;
 
   @observable
-  Duration duration = const Duration(minutes: 8, seconds: 45);
+  Duration duration = Duration.zero;
 
   @observable
   double speed = 1;
@@ -42,15 +48,26 @@ abstract class _AudioStore with Store {
   @observable
   String? error;
 
+  /// Putar audio dari storage lokal (paket audio pasal atau rekaman catatan).
   @action
-  Future<void> playChapter() async {
+  Future<void> playKey(String key, {String mime = 'audio/mpeg'}) async {
     error = null;
     try {
-      await service.playAsset('assets/media/demo.wav');
+      final url = await service.storage.getMediaUrl(key, mime: mime);
+      if (url.isEmpty) {
+        error = 'Audio belum ada di perangkat ini.';
+        return;
+      }
+      await service.playUrl(url);
     } catch (e) {
       error = 'Audio tidak bisa dimuat.';
     }
   }
+
+  /// Audio pasal hanya ada bila paket audio diunduh lebih dulu.
+  @action
+  Future<void> playChapter({required int bookId, required int chapter}) =>
+      playKey('audio_${bookId}_$chapter');
 
   @action
   Future<void> toggle() => service.toggle();
@@ -58,14 +75,16 @@ abstract class _AudioStore with Store {
   @action
   Future<void> seekBy(int seconds) async {
     final next = position + Duration(seconds: seconds);
-    await service.seek(
-      next < Duration.zero ? Duration.zero : next,
-    );
+    await service.seek(next < Duration.zero ? Duration.zero : next);
   }
 
   @action
   Future<void> cycleSpeed() async {
-    speed = speed == 1 ? 1.25 : speed == 1.25 ? 1.5 : 1;
+    speed = speed == 1
+        ? 1.25
+        : speed == 1.25
+        ? 1.5
+        : 1;
     await service.setSpeed(speed);
   }
 

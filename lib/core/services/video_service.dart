@@ -1,20 +1,32 @@
-import 'package:flutter/foundation.dart';
 import 'package:video_player/video_player.dart';
 
-/// Video dari Blob URL (web) atau media lokal (mobile). Tidak ada streaming
+import 'video_controller.dart';
+
+/// Video dari Blob URL (web) atau file lokal (mobile). Tidak ada streaming
 /// paket yang sudah diunduh.
 class VideoService {
   VideoPlayerController? controller;
 
-  Future<bool> openBlob(String blobUrl) async {
-    if (!kIsWeb || blobUrl.isEmpty) return false;
-    controller = VideoPlayerController.networkUrl(Uri.parse(blobUrl));
-    await controller!.initialize();
-    return true;
+  Future<bool> open(String url) async {
+    if (url.isEmpty) return false;
+    final previous = controller;
+    controller = null;
+    await previous?.dispose();
+    final next = createVideoController(url);
+    controller = next;
+    try {
+      await next.initialize();
+      return true;
+    } catch (_) {
+      await next.dispose();
+      controller = null;
+      rethrow;
+    }
   }
 
   Future<void> dispose() async {
-    await controller?.dispose();
+    final current = controller;
     controller = null;
+    await current?.dispose();
   }
 }

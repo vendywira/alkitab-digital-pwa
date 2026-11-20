@@ -95,6 +95,18 @@ mixin _$HighlightStore on _HighlightStore, Store {
     );
   }
 
+  late final _$setHighlightsAsyncAction = AsyncAction(
+    '_HighlightStore.setHighlights',
+    context: context,
+  );
+
+  @override
+  Future<void> setHighlights(List<int> verseIds, String? color) {
+    return _$setHighlightsAsyncAction.run(
+      () => super.setHighlights(verseIds, color),
+    );
+  }
+
   late final _$setTagAsyncAction = AsyncAction(
     '_HighlightStore.setTag',
     context: context,

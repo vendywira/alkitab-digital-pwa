@@ -12,52 +12,47 @@ import 'app_shell.dart';
 
 /// Router lengkap: onboarding, 4 tab shell, layar detail.
 GoRouter createRouter(String initialLocation) => GoRouter(
-      initialLocation: initialLocation,
+  initialLocation: initialLocation,
+  routes: [
+    GoRoute(
+      path: '/onboarding',
+      builder: (context, state) => const OnboardingScreen(),
+    ),
+    ShellRoute(
+      builder: (context, state, child) =>
+          AppShell(location: state.uri.path, child: child),
       routes: [
         GoRoute(
-          path: '/onboarding',
-          builder: (context, state) => const OnboardingScreen(),
-        ),
-        ShellRoute(
-          builder: (context, state, child) => AppShell(
-            location: state.uri.path,
-            child: child,
-          ),
-          routes: [
-            GoRoute(
-              path: '/baca',
-              builder: (context, state) => const ReaderScreen(),
-            ),
-            GoRoute(
-              path: '/cari',
-              builder: (context, state) => const SearchScreen(),
-            ),
-            GoRoute(
-              path: '/koleksi',
-              builder: (context, state) => const CollectionsScreen(),
-            ),
-            GoRoute(
-              path: '/setelan',
-              builder: (context, state) => const SettingsScreen(),
-            ),
-          ],
+          path: '/baca',
+          builder: (context, state) => const ReaderScreen(),
         ),
         GoRoute(
-          path: '/catatan/:id',
-          builder: (context, state) => NoteEditorScreen(
-            noteId: int.tryParse(state.pathParameters['id'] ?? ''),
-            verseId: int.tryParse(state.uri.queryParameters['verseId'] ?? '') ??
-                1001001,
-            reference: state.uri.queryParameters['ref'],
-          ),
+          path: '/cari',
+          builder: (context, state) => const SearchScreen(),
         ),
         GoRoute(
-          path: '/unduhan',
-          builder: (context, state) => const DownloadScreen(),
+          path: '/koleksi',
+          builder: (context, state) => const CollectionsScreen(),
         ),
         GoRoute(
-          path: '/sinkron',
-          builder: (context, state) => const SyncScreen(),
+          path: '/setelan',
+          builder: (context, state) => const SettingsScreen(),
         ),
       ],
-    );
+    ),
+    GoRoute(
+      path: '/catatan/:id',
+      builder: (context, state) => NoteEditorScreen(
+        noteId: int.tryParse(state.pathParameters['id'] ?? ''),
+        verseId:
+            int.tryParse(state.uri.queryParameters['verseId'] ?? '') ?? 1001001,
+        reference: state.uri.queryParameters['ref'],
+      ),
+    ),
+    GoRoute(
+      path: '/unduhan',
+      builder: (context, state) => const DownloadScreen(),
+    ),
+    GoRoute(path: '/sinkron', builder: (context, state) => const SyncScreen()),
+  ],
+);

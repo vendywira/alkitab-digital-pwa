@@ -99,6 +99,16 @@ mixin _$SettingsStore on _SettingsStore, Store {
     return _$setDarkModeAsyncAction.run(() => super.setDarkMode(value));
   }
 
+  late final _$commitTextScaleAsyncAction = AsyncAction(
+    '_SettingsStore.commitTextScale',
+    context: context,
+  );
+
+  @override
+  Future<void> commitTextScale() {
+    return _$commitTextScaleAsyncAction.run(() => super.commitTextScale());
+  }
+
   late final _$setTextScaleAsyncAction = AsyncAction(
     '_SettingsStore.setTextScale',
     context: context,
@@ -151,6 +161,18 @@ mixin _$SettingsStore on _SettingsStore, Store {
     );
     try {
       return super.load();
+    } finally {
+      _$_SettingsStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
+  void previewTextScale(double value) {
+    final _$actionInfo = _$_SettingsStoreActionController.startAction(
+      name: '_SettingsStore.previewTextScale',
+    );
+    try {
+      return super.previewTextScale(value);
     } finally {
       _$_SettingsStoreActionController.endAction(_$actionInfo);
     }

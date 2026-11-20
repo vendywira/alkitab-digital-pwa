@@ -93,6 +93,114 @@ mixin _$BibleStore on _BibleStore, Store {
     });
   }
 
+  late final _$rangeStartAtom = Atom(
+    name: '_BibleStore.rangeStart',
+    context: context,
+  );
+
+  @override
+  int get rangeStart {
+    _$rangeStartAtom.reportRead();
+    return super.rangeStart;
+  }
+
+  @override
+  set rangeStart(int value) {
+    _$rangeStartAtom.reportWrite(value, super.rangeStart, () {
+      super.rangeStart = value;
+    });
+  }
+
+  late final _$rangeEndAtom = Atom(
+    name: '_BibleStore.rangeEnd',
+    context: context,
+  );
+
+  @override
+  int get rangeEnd {
+    _$rangeEndAtom.reportRead();
+    return super.rangeEnd;
+  }
+
+  @override
+  set rangeEnd(int value) {
+    _$rangeEndAtom.reportWrite(value, super.rangeEnd, () {
+      super.rangeEnd = value;
+    });
+  }
+
+  late final _$focusVerseAtom = Atom(
+    name: '_BibleStore.focusVerse',
+    context: context,
+  );
+
+  @override
+  int get focusVerse {
+    _$focusVerseAtom.reportRead();
+    return super.focusVerse;
+  }
+
+  @override
+  set focusVerse(int value) {
+    _$focusVerseAtom.reportWrite(value, super.focusVerse, () {
+      super.focusVerse = value;
+    });
+  }
+
+  late final _$focusTokenAtom = Atom(
+    name: '_BibleStore.focusToken',
+    context: context,
+  );
+
+  @override
+  int get focusToken {
+    _$focusTokenAtom.reportRead();
+    return super.focusToken;
+  }
+
+  @override
+  set focusToken(int value) {
+    _$focusTokenAtom.reportWrite(value, super.focusToken, () {
+      super.focusToken = value;
+    });
+  }
+
+  late final _$multiSelectAtom = Atom(
+    name: '_BibleStore.multiSelect',
+    context: context,
+  );
+
+  @override
+  bool get multiSelect {
+    _$multiSelectAtom.reportRead();
+    return super.multiSelect;
+  }
+
+  @override
+  set multiSelect(bool value) {
+    _$multiSelectAtom.reportWrite(value, super.multiSelect, () {
+      super.multiSelect = value;
+    });
+  }
+
+  late final _$selectionAnchorAtom = Atom(
+    name: '_BibleStore.selectionAnchor',
+    context: context,
+  );
+
+  @override
+  int get selectionAnchor {
+    _$selectionAnchorAtom.reportRead();
+    return super.selectionAnchor;
+  }
+
+  @override
+  set selectionAnchor(int value) {
+    _$selectionAnchorAtom.reportWrite(value, super.selectionAnchor, () {
+      super.selectionAnchor = value;
+    });
+  }
+
   late final _$loadAsyncAction = AsyncAction(
     '_BibleStore.load',
     context: context,
@@ -111,6 +219,18 @@ mixin _$BibleStore on _BibleStore, Store {
   @override
   Future<void> open(int newBookId, int newChapter) {
     return _$openAsyncAction.run(() => super.open(newBookId, newChapter));
+  }
+
+  late final _$openVerseAsyncAction = AsyncAction(
+    '_BibleStore.openVerse',
+    context: context,
+  );
+
+  @override
+  Future<void> openVerse(int newBookId, int newChapter, int verse) {
+    return _$openVerseAsyncAction.run(
+      () => super.openVerse(newBookId, newChapter, verse),
+    );
   }
 
   late final _$_loadVersesAsyncAction = AsyncAction(
@@ -143,6 +263,71 @@ mixin _$BibleStore on _BibleStore, Store {
     return _$openReferenceAsyncAction.run(() => super.openReference(ref));
   }
 
+  late final _$_BibleStoreActionController = ActionController(
+    name: '_BibleStore',
+    context: context,
+  );
+
+  @override
+  Future<void> openChapter(int delta) {
+    final _$actionInfo = _$_BibleStoreActionController.startAction(
+      name: '_BibleStore.openChapter',
+    );
+    try {
+      return super.openChapter(delta);
+    } finally {
+      _$_BibleStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
+  void startSelection(int verse) {
+    final _$actionInfo = _$_BibleStoreActionController.startAction(
+      name: '_BibleStore.startSelection',
+    );
+    try {
+      return super.startSelection(verse);
+    } finally {
+      _$_BibleStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
+  void extendSelection(int verse) {
+    final _$actionInfo = _$_BibleStoreActionController.startAction(
+      name: '_BibleStore.extendSelection',
+    );
+    try {
+      return super.extendSelection(verse);
+    } finally {
+      _$_BibleStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
+  void clearSelection() {
+    final _$actionInfo = _$_BibleStoreActionController.startAction(
+      name: '_BibleStore.clearSelection',
+    );
+    try {
+      return super.clearSelection();
+    } finally {
+      _$_BibleStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
+  void _focusOn(int verse) {
+    final _$actionInfo = _$_BibleStoreActionController.startAction(
+      name: '_BibleStore._focusOn',
+    );
+    try {
+      return super._focusOn(verse);
+    } finally {
+      _$_BibleStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
   @override
   String toString() {
     return '''
@@ -150,7 +335,13 @@ isLoading: ${isLoading},
 error: ${error},
 bookId: ${bookId},
 chapter: ${chapter},
-translation: ${translation}
+translation: ${translation},
+rangeStart: ${rangeStart},
+rangeEnd: ${rangeEnd},
+focusVerse: ${focusVerse},
+focusToken: ${focusToken},
+multiSelect: ${multiSelect},
+selectionAnchor: ${selectionAnchor}
     ''';
   }
 }

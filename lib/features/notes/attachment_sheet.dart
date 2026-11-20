@@ -1,13 +1,16 @@
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/db/user_db.dart';
+import '../../core/services/captured_media.dart';
+import '../../core/services/media_capture.dart';
+import '../../core/services/media_picker.dart';
 import '../../shared/widgets/kit.dart';
 import '../../shared/widgets/sheet.dart';
 import 'media_source_sheets.dart';
+import 'recorder_dialog.dart';
 
 /// Pilih jenis lampiran dulu (mockup: suara · foto · video).
 Future<String?> showAttachmentKind(BuildContext context) {
@@ -39,51 +42,71 @@ Future<String?> showAttachmentKind(BuildContext context) {
   );
 }
 
-/// Tambah lampiran demo: voice menyimpan `demo.wav` ke storage lokal.
+/// Ambil media nyata dari perangkat, simpan byte-nya, lalu kembalikan baris
+/// lampiran. `null` berarti pengguna membatalkan atau perangkat menolak.
 Future<AttachmentsCompanion?> showAttachmentSheet(
   BuildContext context,
   String kind,
 ) async {
   final scope = AppScope.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  CapturedMedia? media;
 
   switch (kind) {
     case 'voice':
-      final data = await rootBundle.load('assets/media/demo.wav');
-      await scope.storage.saveFile('demo.wav', data.buffer.asUint8List());
-      return AttachmentsCompanion.insert(
-        noteId: 0,
-        kind: 'voice',
-        storageKey: 'demo.wav',
-        bytesSize: Value(data.lengthInBytes),
-        durationMs: const Value(3000),
-      );
-
+      media = await _record(context, kind: MediaKind.voice);
     case 'photo':
       final source = await showPhotoSource(context);
       if (source == null) return null;
-      if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Kamera/galeri belum tersedia di demo ($source)'),
+      media = source == 'camera'
+          ? await takePhoto()
+          : await pickMediaFile(kind: MediaKind.photo);
+      if (media == null) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Foto tidak diambil. Cek izin kamera/galeri.'),
           ),
         );
+        return null;
       }
-      return AttachmentsCompanion.insert(
-        noteId: 0,
-        kind: 'photo',
-        storageKey: 'Gambar: langit pagi hari pertama',
-      );
-
     default:
+      if (!context.mounted) return null;
       final source = await showVideoSource(context);
-      if (source == null) return null;
-      return AttachmentsCompanion.insert(
-        noteId: 0,
-        kind: 'video',
-        storageKey: 'Video: perenungan 1 menit',
-        durationMs: const Value(72000),
-      );
+      if (source == null || !context.mounted) return null;
+      media = source == 'gallery'
+          ? await pickMediaFile(kind: MediaKind.video)
+          : await _record(context, kind: MediaKind.video);
+      if (media == null) {
+        messenger.showSnackBar(
+          const SnackBar(
+            content: Text('Video tidak dipilih. Cek izin kamera/galeri.'),
+          ),
+        );
+        return null;
+      }
   }
+
+  if (media == null) return null;
+  final key = 'attach_${DateTime.now().microsecondsSinceEpoch}_${media.name}';
+  await scope.storage.saveFile(key, media.bytes);
+  return AttachmentsCompanion.insert(
+    noteId: 0,
+    kind: kind,
+    storageKey: key,
+    bytesSize: Value(media.bytes.length),
+    durationMs: Value(media.durationMs ?? 0),
+  );
+}
+
+Future<CapturedMedia?> _record(
+  BuildContext context, {
+  required MediaKind kind,
+}) {
+  return showDialog<CapturedMedia?>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => RecorderDialog(video: kind == MediaKind.video),
+  );
 }
 
 /// Sheet Lampiran (mockup 10): daftar media catatan.

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
@@ -74,8 +75,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
   Future<void> _save() async {
     final store = AppScope.of(context).highlights;
+    final messenger = ScaffoldMessenger.of(context);
     setState(() => saving = true);
-    final id = widget.noteId ??
+    final id =
+        widget.noteId ??
         await store.db.saveNote(
           verseId: widget.verseId,
           body: body.serialize(),
@@ -89,22 +92,20 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         tagIds: [for (final t in tags) t.id],
       );
     }
-    await store.db.saveAttachments(
-      id,
-      [for (final a in attachments) a.copyWith(noteId: Value(id))],
-    );
+    await store.db.saveAttachments(id, [
+      for (final a in attachments) a.copyWith(noteId: Value(id)),
+    ]);
     await store.load();
     if (!mounted) return;
     context.pop();
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Catatan disimpan')),
-    );
+    messenger.showSnackBar(const SnackBar(content: Text('Catatan disimpan')));
   }
 
   @override
   Widget build(BuildContext context) {
     final store = AppScope.of(context).highlights;
-    final reference = widget.reference ??
+    final reference =
+        widget.reference ??
         store.verseLabels[widget.verseId] ??
         'Ayat ${widget.verseId}';
 
@@ -142,7 +143,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
             onTap: loading || saving ? null : _save,
             behavior: HitTestBehavior.opaque,
             child: Text(
-              saving ? 'Menyimpan…' : 'Tersimpan',
+              saving ? 'Menyimpan…' : 'Simpan',
               style: AppText.meta11.copyWith(color: const Color(0xFFC5CAE9)),
             ),
           ),
@@ -165,7 +166,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                   tags: tags,
                   onAdd: () async {
                     final picked = await showTagSheet(context);
-                    if (picked != null && mounted &&
+                    if (picked != null &&
+                        mounted &&
                         !tags.any((t) => t.id == picked.id)) {
                       setState(() => tags.add(picked));
                     }
@@ -185,10 +187,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                         padding: const EdgeInsets.all(AppTokens.space16),
                         decoration: BoxDecoration(
                           color: AppTokens.surfaceOf(context),
-                          borderRadius:
-                              BorderRadius.circular(AppTokens.radiusMd),
-                          border:
-                              Border.all(color: AppTokens.borderOf(context)),
+                          borderRadius: BorderRadius.circular(
+                            AppTokens.radiusMd,
+                          ),
+                          border: Border.all(
+                            color: AppTokens.borderOf(context),
+                          ),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -247,20 +251,47 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     if (a != null && mounted) setState(() => attachments.add(a));
   }
 
-  void _openAttachment(AttachmentsCompanion a) {
-    if (a.kind.value == 'video') {
-      showVideoSheet(context, storageKey: a.storageKey.value);
-      return;
+  Future<void> _openAttachment(AttachmentsCompanion a) async {
+    final scope = AppScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final key = a.storageKey.value;
+    switch (a.kind.value) {
+      case 'video':
+        await showVideoSheet(
+          context,
+          storageKey: key,
+          durationMs: a.durationMs.value,
+          mime: key.endsWith('.mp4') ? 'video/mp4' : 'video/webm',
+        );
+      case 'voice':
+        final voiceMime = key.endsWith('.mp4')
+            ? 'audio/mp4'
+            : key.endsWith('.ogg')
+            ? 'audio/ogg'
+            : 'audio/webm';
+        await scope.audio.playKey(key, mime: voiceMime);
+        if (scope.audio.error != null) {
+          messenger.showSnackBar(SnackBar(content: Text(scope.audio.error!)));
+        } else {
+          messenger.showSnackBar(
+            const SnackBar(content: Text('Memutar rekaman…')),
+          );
+        }
+      default:
+        final bytes = await scope.storage.readFile(key);
+        if (bytes == null) {
+          messenger.showSnackBar(
+            const SnackBar(content: Text('File foto tidak ditemukan.')),
+          );
+          return;
+        }
+        if (!mounted) return;
+        await showDialog<void>(
+          context: context,
+          builder: (_) =>
+              Dialog(clipBehavior: Clip.antiAlias, child: Image.memory(bytes)),
+        );
     }
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          a.kind.value == 'voice'
-              ? 'Pemutar suara memakai menu Dengar di layar Baca.'
-              : 'Pratinjau foto belum tersedia di demo.',
-        ),
-      ),
-    );
   }
 }
 
@@ -311,7 +342,9 @@ class _Toolbar extends StatelessWidget {
             onTap: onAttach,
             child: Container(
               height: 25,
-              padding: const EdgeInsets.symmetric(horizontal: AppTokens.space10),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTokens.space10,
+              ),
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 color: AppTokens.primarySoft,
@@ -384,8 +417,9 @@ class _TagRow extends StatelessWidget {
                 onTap: () => onRemove(t),
                 child: Container(
                   height: 26,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: AppTokens.space10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTokens.space10,
+                  ),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: AppTokens.primarySoft,
@@ -409,7 +443,9 @@ class _TagRow extends StatelessWidget {
               onTap: onAdd,
               child: Container(
                 height: 26,
-                padding: const EdgeInsets.symmetric(horizontal: AppTokens.space10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.space10,
+                ),
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
                   color: AppTokens.surfaceOf(context),
@@ -448,89 +484,107 @@ class _AttachmentCard extends StatelessWidget {
     final kind = attachment.kind.value;
     final children = switch (kind) {
       'voice' => [
-          _playCircle(40, 9),
-          const SizedBox(width: AppTokens.space10),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  'Rekaman suara',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: AppText.chip12,
+        _playCircle(40, 9),
+        const SizedBox(width: AppTokens.space10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                'Rekaman suara',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppText.chip12,
+              ),
+              const SizedBox(height: AppTokens.space2),
+              Text(_clock(attachment.durationMs.value), style: AppText.meta11),
+            ],
+          ),
+        ),
+        const SizedBox(width: AppTokens.space8),
+        SizedBox(
+          width: 120,
+          child: Stack(
+            children: [
+              Container(height: 4, color: AppTokens.border),
+              Container(
+                height: 4,
+                width: 54,
+                decoration: BoxDecoration(
+                  color: AppTokens.primary,
+                  borderRadius: BorderRadius.circular(2),
                 ),
-                const SizedBox(height: AppTokens.space2),
-                Text(_clock(attachment.durationMs.value), style: AppText.meta11),
+              ),
+            ],
+          ),
+        ),
+      ],
+      'photo' => [
+        Expanded(
+          child: Container(
+            height: 120,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              color: AppTokens.swatchGreen,
+              borderRadius: BorderRadius.circular(AppTokens.radius10),
+            ),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                FutureBuilder<Uint8List?>(
+                  future: AppScope.of(
+                    context,
+                  ).storage.readFile(attachment.storageKey.value),
+                  builder: (context, snapshot) {
+                    final bytes = snapshot.data;
+                    if (bytes == null) return const SizedBox.shrink();
+                    return Image.memory(bytes, fit: BoxFit.cover);
+                  },
+                ),
+                Positioned(
+                  left: AppTokens.space8,
+                  top: AppTokens.space8,
+                  child: _kindBadge('FOTO'),
+                ),
               ],
             ),
           ),
-          const SizedBox(width: AppTokens.space8),
-          SizedBox(
-            width: 120,
+        ),
+      ],
+      _ => [
+        Expanded(
+          child: Container(
+            height: 120,
+            decoration: BoxDecoration(
+              color: AppTokens.textMuted,
+              borderRadius: BorderRadius.circular(AppTokens.radius10),
+            ),
             child: Stack(
               children: [
-                Container(height: 4, color: AppTokens.border),
-                Container(
-                  height: 4,
-                  width: 54,
-                  decoration: BoxDecoration(
-                    color: AppTokens.primary,
-                    borderRadius: BorderRadius.circular(2),
+                Center(child: _playCircle(44, 12, light: true)),
+                Positioned(
+                  left: AppTokens.space8,
+                  top: AppTokens.space8,
+                  child: _kindBadge('VIDEO'),
+                ),
+                Positioned(
+                  right: AppTokens.space10,
+                  bottom: AppTokens.space8,
+                  child: Text(
+                    _clock(attachment.durationMs.value),
+                    style: AppText.meta10.copyWith(
+                      fontSize: AppTokens.fs10,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-        ],
-      'photo' => [
-          Expanded(
-            child: Container(
-              height: 120,
-              decoration: BoxDecoration(
-                color: AppTokens.swatchGreen,
-                borderRadius: BorderRadius.circular(AppTokens.radius10),
-              ),
-              padding: const EdgeInsets.all(AppTokens.space8),
-              alignment: Alignment.topLeft,
-              child: _kindBadge('FOTO'),
-            ),
-          ),
-        ],
-      _ => [
-          Expanded(
-            child: Container(
-              height: 120,
-              decoration: BoxDecoration(
-                color: AppTokens.textMuted,
-                borderRadius: BorderRadius.circular(AppTokens.radius10),
-              ),
-              child: Stack(
-                children: [
-                  Center(child: _playCircle(44, 12, light: true)),
-                  Positioned(
-                    left: AppTokens.space8,
-                    top: AppTokens.space8,
-                    child: _kindBadge('VIDEO'),
-                  ),
-                  Positioned(
-                    right: AppTokens.space10,
-                    bottom: AppTokens.space8,
-                    child: Text(
-                      _clock(attachment.durationMs.value),
-                      style: AppText.meta10.copyWith(
-                        fontSize: AppTokens.fs10,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ],
+        ),
+      ],
     };
 
     return GestureDetector(
@@ -562,7 +616,12 @@ class _AttachmentCard extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Text(attachment.storageKey.value, style: AppText.meta11),
+                child: Text(
+                  attachment.storageKey.value.split('/').last,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.meta11,
+                ),
               ),
               GestureDetector(
                 onTap: onRemove,
@@ -580,23 +639,23 @@ class _AttachmentCard extends StatelessWidget {
   }
 
   Widget _kindBadge(String label) => Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppTokens.space6,
-          vertical: AppTokens.space2,
-        ),
-        decoration: BoxDecoration(
-          color: AppTokens.surface,
-          borderRadius: BorderRadius.circular(AppTokens.radius6),
-        ),
-        child: Text(
-          label,
-          style: AppText.meta10.copyWith(
-            fontSize: AppTokens.fs9,
-            fontWeight: FontWeight.bold,
-            color: AppTokens.primary,
-          ),
-        ),
-      );
+    padding: const EdgeInsets.symmetric(
+      horizontal: AppTokens.space6,
+      vertical: AppTokens.space2,
+    ),
+    decoration: BoxDecoration(
+      color: AppTokens.surface,
+      borderRadius: BorderRadius.circular(AppTokens.radius6),
+    ),
+    child: Text(
+      label,
+      style: AppText.meta10.copyWith(
+        fontSize: AppTokens.fs9,
+        fontWeight: FontWeight.bold,
+        color: AppTokens.primary,
+      ),
+    ),
+  );
 
   Widget _playCircle(double size, double iconSize, {bool light = false}) =>
       Container(
@@ -604,7 +663,9 @@ class _AttachmentCard extends StatelessWidget {
         height: size,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: light ? Colors.white.withValues(alpha: 0.70) : AppTokens.primary,
+          color: light
+              ? Colors.white.withValues(alpha: 0.70)
+              : AppTokens.primary,
         ),
         child: Icon(
           Icons.play_arrow,

@@ -29,6 +29,9 @@ Future<void> showVerseActions(
             .where((h) => h.verseId == verse.id)
             .map((h) => h.color)
             .firstOrNull;
+        final bookmarked = scope.highlights.bookmarks.any(
+          (b) => b.verseId == verse.id,
+        );
         return SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -76,9 +79,23 @@ Future<void> showVerseActions(
               Row(
                 children: [
                   _ActionBox(
-                    icon: Icons.bookmark_border,
+                    icon: bookmarked ? Icons.bookmark : Icons.bookmark_border,
                     label: 'Bookmark',
-                    onTap: () => scope.highlights.toggleBookmark(verse.id),
+                    onTap: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      await scope.highlights.toggleBookmark(verse.id);
+                      if (!context.mounted) return;
+                      Navigator.of(context).pop();
+                      messenger.showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            bookmarked
+                                ? 'Bookmark dihapus'
+                                : 'Ayat ditandai sebagai bookmark',
+                          ),
+                        ),
+                      );
+                    },
                   ),
                   const SizedBox(width: AppTokens.space4),
                   _ActionBox(

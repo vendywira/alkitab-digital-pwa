@@ -24,7 +24,9 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    final bar = AppTokens.isDark(context) ? AppTokens.darkBar : AppTokens.primary;
+    final bar = AppTokens.isDark(context)
+        ? AppTokens.darkBar
+        : AppTokens.primary;
     return Container(
       height: AppTokens.appBarHeight,
       color: bar,
@@ -51,9 +53,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
               ),
             ),
           if (title.isNotEmpty)
-            Expanded(
-              child: Text(title, style: AppText.appBar),
-            )
+            Expanded(child: Text(title, style: AppText.appBar))
           else
             const Spacer(),
           ...actions,

@@ -14,8 +14,18 @@ const _swatches = {
 };
 
 const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
 ];
 
 String shortDate(DateTime d) => '${d.day} ${_months[d.month - 1]}';
@@ -87,10 +97,7 @@ class NoteCard extends StatelessWidget {
           const SizedBox(height: AppTokens.space6),
           Row(
             children: [
-              Text(
-                '${shortDate(note.updatedAt)} · TB',
-                style: AppText.meta11,
-              ),
+              Text('${shortDate(note.updatedAt)} · TB', style: AppText.meta11),
               if (media.isNotEmpty) ...[
                 const SizedBox(width: AppTokens.space6),
                 Container(
@@ -240,7 +247,10 @@ class HighlightCard extends StatelessWidget {
                   style: AppText.cardRef.copyWith(fontSize: AppTokens.fs12),
                 ),
               ),
-              Text(shortDate(date), style: AppText.meta10.copyWith(fontSize: AppTokens.fs10)),
+              Text(
+                shortDate(date),
+                style: AppText.meta10.copyWith(fontSize: AppTokens.fs10),
+              ),
             ],
           ),
           const SizedBox(height: AppTokens.space6),

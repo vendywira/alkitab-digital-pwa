@@ -30,7 +30,6 @@ class ContentInstallException implements Exception {
   String toString() => message;
 }
 
-
 /// Ambil paket (unduh kalau belum ada), buka DB kontennya, lalu bangun store.
 /// Melempar [ContentInstallException] kalau paket tidak bisa dipakai.
 ///
@@ -126,8 +125,13 @@ Future<AppDeps> bootstrap(
   if (refresh) {
     unawaited(() async {
       try {
-        await SyncService(client, downloader, manager.user, prefs, storage)
-            .checkAndApply();
+        await SyncService(
+          client,
+          downloader,
+          manager.user,
+          prefs,
+          storage,
+        ).checkAndApply();
       } catch (_) {
         // Offline atau server mati: paket aktif tetap dipakai.
       }

@@ -14,12 +14,12 @@ class DbStorageService implements StorageService {
   Future<Database>? _dbFuture;
 
   Future<Database> _open() => _dbFuture ??= idbFactoryBrowser.open(
-        _dbName,
-        version: 1,
-        onUpgradeNeeded: (e) {
-          e.database.createObjectStore(_store);
-        },
-      );
+    _dbName,
+    version: 1,
+    onUpgradeNeeded: (e) {
+      e.database.createObjectStore(_store);
+    },
+  );
 
   Future<void> _write(String key, Object value) async {
     final db = await _open();
@@ -51,10 +51,7 @@ class DbStorageService implements StorageService {
   Future<String> getMediaUrl(String key, {String mime = 'audio/mpeg'}) async {
     final bytes = await readFile(key);
     if (bytes == null) return '';
-    final blob = web.Blob(
-      [bytes.toJS].toJS,
-      web.BlobPropertyBag(type: mime),
-    );
+    final blob = web.Blob([bytes.toJS].toJS, web.BlobPropertyBag(type: mime));
     return web.URL.createObjectURL(blob);
   }
 

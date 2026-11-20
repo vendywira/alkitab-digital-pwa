@@ -42,8 +42,9 @@ abstract class _HighlightStore with Store {
 
   final List<_NoteUndo> _undo = [];
 
-  late final Computed<bool> _hasSelection =
-      Computed(() => selectedNoteIds.isNotEmpty);
+  late final Computed<bool> _hasSelection = Computed(
+    () => selectedNoteIds.isNotEmpty,
+  );
   bool get hasSelection => _hasSelection.value;
 
   late final Computed<List<TagRow>> _usedTags = Computed(() {
@@ -132,6 +133,19 @@ abstract class _HighlightStore with Store {
     await load();
   }
 
+  /// Sorot/hapus sorotan beberapa ayat sekaligus.
+  @action
+  Future<void> setHighlights(List<int> verseIds, String? color) async {
+    for (final verseId in verseIds) {
+      if (color == null) {
+        await db.clearHighlight(verseId);
+      } else {
+        await db.setHighlight(verseId, color);
+      }
+    }
+    await load();
+  }
+
   @action
   Future<void> setTag(int noteId, List<int> tagIds) async {
     await db.setTagLinks(noteId, tagIds);
@@ -162,11 +176,9 @@ abstract class _HighlightStore with Store {
     _undo.clear();
     for (final id in ids) {
       final note = notes.firstWhere((n) => n.id == id);
-      _undo.add(_NoteUndo(
-        note,
-        await db.linksOf([id]),
-        await db.attachmentsOf(id),
-      ));
+      _undo.add(
+        _NoteUndo(note, await db.linksOf([id]), await db.attachmentsOf(id)),
+      );
     }
     await db.deleteNotes(ids);
     clearSelection();
@@ -197,7 +209,8 @@ abstract class _HighlightStore with Store {
 
     final kej13 = await db.saveNote(
       verseId: 1001003,
-      body: 'Terang pertama adalah awal karya penciptaan. Cocok direnungkan pagi ini.',
+      body:
+          'Terang pertama adalah awal karya penciptaan. Cocok direnungkan pagi ini.',
       tagIds: [t1],
     );
     await db.saveNote(
@@ -207,13 +220,15 @@ abstract class _HighlightStore with Store {
     );
     await db.saveNote(
       verseId: 43003016,
-      body: 'Karena begitu besar kasih Allah akan dunia ini, Ia telah '
+      body:
+          'Karena begitu besar kasih Allah akan dunia ini, Ia telah '
           'mengaruniakan Anak-Nya yang tunggal.',
       tagIds: [t4],
     );
     await db.saveNote(
       verseId: 1001005,
-      body: 'Allah menamai terang itu siang, dan gelap itu malam. '
+      body:
+          'Allah menamai terang itu siang, dan gelap itu malam. '
           'Jadilah petang dan pagi.',
       tagIds: [t1],
     );

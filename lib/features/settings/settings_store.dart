@@ -12,6 +12,10 @@ abstract class _SettingsStore with Store {
 
   static const scales = [1.0, 1.25, 1.5];
 
+  /// Batas zoom teks lewat cubit; 100% adalah default, 80% dan 200% batasnya.
+  static const minTextScale = 0.8;
+  static const maxTextScale = 2.0;
+
   @observable
   bool darkMode = false;
 
@@ -30,7 +34,7 @@ abstract class _SettingsStore with Store {
   @action
   void load() {
     darkMode = prefs.getBool('dark_mode') ?? false;
-    textScale = prefs.getDouble('text_scale') ?? 1.0;
+    previewTextScale(prefs.getDouble('text_scale') ?? 1.0);
     translation = prefs.getString('translation') ?? 'TB';
     autoDownload = prefs.getBool('auto_download') ?? true;
   }
@@ -41,16 +45,32 @@ abstract class _SettingsStore with Store {
     await prefs.setBool('dark_mode', value);
   }
 
+  /// Ubah ukuran teks tanpa menulis ke penyimpanan (dipakai saat cubit).
+  @action
+  void previewTextScale(double value) {
+    final clamped = value.clamp(minTextScale, maxTextScale);
+    textScale = (clamped * 100).round() / 100;
+  }
+
+  /// Simpan ukuran teks yang sedang dipakai.
+  @action
+  Future<void> commitTextScale() async {
+    await prefs.setDouble('text_scale', textScale);
+  }
+
   @action
   Future<void> setTextScale(double value) async {
-    textScale = value;
-    await prefs.setDouble('text_scale', value);
+    previewTextScale(value);
+    await commitTextScale();
   }
 
   @action
   Future<void> cycleZoom() async {
-    final i = scales.indexOf(textScale);
-    await setTextScale(scales[(i + 1) % scales.length]);
+    final next = scales.firstWhere(
+      (s) => s > textScale + 0.001,
+      orElse: () => scales.first,
+    );
+    await setTextScale(next);
   }
 
   @action

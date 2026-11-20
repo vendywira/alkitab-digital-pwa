@@ -10,15 +10,17 @@ Future<void> saveBytesFile(
   Uint8List bytes, {
   String mime = 'application/octet-stream',
 }) async {
-  final blob = web.Blob(
-    [bytes.toJS].toJS,
-    web.BlobPropertyBag(type: mime),
-  );
+  final blob = web.Blob([bytes.toJS].toJS, web.BlobPropertyBag(type: mime));
   final url = web.URL.createObjectURL(blob);
   final anchor = web.HTMLAnchorElement()
     ..href = url
     ..download = name;
+  // Harus menempel di dokumen agar klik dianggap unduhan; URL baru boleh
+  // dicabut setelah unduhan mulai, kalau langsung dicabut unduhan batal.
+  web.document.body?.append(anchor);
   anchor.click();
+  anchor.remove();
+  await Future<void>.delayed(const Duration(seconds: 1));
   web.URL.revokeObjectURL(url);
 }
 

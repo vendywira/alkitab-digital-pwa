@@ -2,14 +2,19 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:archive/archive.dart';
+import 'package:drift/drift.dart' show Value;
 
 import '../db/user_db.dart';
+import 'storage_factory.dart';
 
 /// Paket ekspor: `catatan.json` + `media/…` di dalam satu ZIP.
 class PackageService {
-  PackageService(this.db);
+  PackageService(this.db, {this.storage});
 
   final UserDb db;
+
+  /// Tanpa storage, ekspor hanya berisi metadata lampiran (tanpa file).
+  final StorageService? storage;
 
   Future<Uint8List> buildPackageBytes(List<int> noteIds) async {
     final archive = Archive();
@@ -19,6 +24,22 @@ class PackageService {
       if (note == null) continue;
       final tags = await db.tagsOf(id);
       final attachments = await db.attachmentsOf(id);
+      final attachmentJson = <Map<String, dynamic>>[];
+      for (final a in attachments) {
+        final entry = <String, dynamic>{
+          'kind': a.kind,
+          'storage_key': a.storageKey,
+          'bytes_size': a.bytesSize,
+          'duration_ms': a.durationMs,
+        };
+        final bytes = await storage?.readFile(a.storageKey);
+        if (bytes != null && bytes.isNotEmpty) {
+          final path = 'media/$id/${_baseName(a.storageKey)}';
+          archive.addFile(ArchiveFile(path, bytes.length, bytes));
+          entry['file'] = path;
+        }
+        attachmentJson.add(entry);
+      }
       notes.add({
         'id': note.id,
         'verse_id': note.verseId,
@@ -26,15 +47,7 @@ class PackageService {
         'created_at': note.createdAt.toIso8601String(),
         'updated_at': note.updatedAt.toIso8601String(),
         'tags': [for (final t in tags) t.name],
-        'attachments': [
-          for (final a in attachments)
-            {
-              'kind': a.kind,
-              'storage_key': a.storageKey,
-              'bytes_size': a.bytesSize,
-              'duration_ms': a.durationMs,
-            },
-        ],
+        'attachments': attachmentJson,
       });
     }
     final json = const JsonEncoder.withIndent('  ').convert({
@@ -48,11 +61,16 @@ class PackageService {
     return Uint8List.fromList(ZipEncoder().encode(archive));
   }
 
-  /// Catatan yang sudah ada dilewati; tag dipetakan ulang ke id lokal.
+  /// Catatan yang sudah ada dilewati; tag dan media dipulihkan ke id/key lokal.
   Future<int> importPackageBytes(Uint8List zipBytes) async {
     final archive = ZipDecoder().decodeBytes(zipBytes);
-    final file = archive.files
-        .where((f) => f.isFile && f.name.endsWith('catatan.json'))
+    final files = {
+      for (final f in archive.files)
+        if (f.isFile) f.name: f,
+    };
+    final file = files.entries
+        .where((e) => e.key.endsWith('catatan.json'))
+        .map((e) => e.value)
         .firstOrNull;
     if (file == null) return 0;
 
@@ -73,13 +91,54 @@ class PackageService {
       for (final name in (note['tags'] as List?) ?? const []) {
         tagIds.add(await db.createTag('$name'));
       }
-      await db.saveNote(
+      final noteId = await db.saveNote(
         verseId: verseId,
         body: body,
         tagIds: tagIds,
       );
+
+      final attachments = <AttachmentsCompanion>[];
+      for (final rawAttachment in (note['attachments'] as List?) ?? const []) {
+        final attachment = rawAttachment as Map;
+        final kind = '${attachment['kind'] ?? ''}';
+        var storageKey = '${attachment['storage_key'] ?? ''}';
+        var bytesSize = (attachment['bytes_size'] as num?)?.toInt() ?? 0;
+        final path = attachment['file'] as String?;
+        if (storage != null && path != null) {
+          final entry = files[path];
+          if (entry != null) {
+            final bytes = Uint8List.fromList(entry.content as List<int>);
+            storageKey =
+                'attach_${DateTime.now().microsecondsSinceEpoch}_'
+                '${_baseName(storageKey)}';
+            await storage!.saveFile(storageKey, bytes);
+            bytesSize = bytes.length;
+          }
+        }
+        if (kind.isEmpty || storageKey.isEmpty) continue;
+        attachments.add(
+          AttachmentsCompanion.insert(
+            noteId: noteId,
+            kind: kind,
+            storageKey: storageKey,
+            bytesSize: Value(bytesSize),
+            durationMs: Value(
+              (attachment['duration_ms'] as num?)?.toInt() ?? 0,
+            ),
+          ),
+        );
+      }
+      if (attachments.isNotEmpty) {
+        await db.saveAttachments(noteId, attachments);
+      }
       imported++;
     }
     return imported;
   }
+}
+
+String _baseName(String key) {
+  final parts = key.split('/');
+  final last = parts.isEmpty ? key : parts.last;
+  return last.isEmpty ? 'media' : last.replaceAll(RegExp(r'[^\w.\-]'), '_');
 }

@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:drift/drift.dart' show QueryExecutor;
 import 'package:drift_flutter/drift_flutter.dart';
 
-import '../../features/reader/highlight_store.dart';
 import 'content_db.dart';
 import 'package_file.dart';
 import 'user_db.dart';
@@ -38,10 +37,7 @@ class DbManager {
     final content = await openContent(version: version, package: package);
     final user = UserDb(_open('user_data', package: null));
 
-    final manager = DbManager._(content, user, version);
-    final store = HighlightStore(user, content);
-    await store.seedDemo();
-    return manager;
+    return DbManager._(content, user, version);
   }
 
   /// Native: `package` sudah ditulis ke `<documents>/<name>.sqlite` sebelum

@@ -1,6 +1,5 @@
 import 'package:drift/drift.dart';
 
-
 part 'user_db.g.dart';
 
 @DataClassName('HighlightRow')
@@ -105,21 +104,22 @@ class UserDb extends _$UserDb {
   Future<List<HighlightRow>> allHighlights() => select(highlights).get();
 
   Future<bool> toggleBookmark(int verseId) async {
-    final existing = await (select(bookmarks)
-          ..where((b) => b.verseId.equals(verseId)))
-        .getSingleOrNull();
+    final existing = await (select(
+      bookmarks,
+    )..where((b) => b.verseId.equals(verseId))).getSingleOrNull();
     if (existing != null) {
       await (delete(bookmarks)..where((b) => b.verseId.equals(verseId))).go();
       return false;
     }
-    await into(bookmarks)
-        .insertOnConflictUpdate(BookmarksCompanion.insert(verseId: Value(verseId)));
+    await into(bookmarks).insertOnConflictUpdate(
+      BookmarksCompanion.insert(verseId: Value(verseId)),
+    );
     return true;
   }
 
-  Future<List<BookmarkRow>> allBookmarks() =>
-      (select(bookmarks)..orderBy([(b) => OrderingTerm.desc(b.createdAt)]))
-          .get();
+  Future<List<BookmarkRow>> allBookmarks() => (select(
+    bookmarks,
+  )..orderBy([(b) => OrderingTerm.desc(b.createdAt)])).get();
 
   Future<int> saveNote({
     int? id,
@@ -138,17 +138,18 @@ class UserDb extends _$UserDb {
             )
           : (await (update(notes)..where((n) => n.id.equals(id))).write(
                   NotesCompanion(
-                body: Value(body),
-                updatedAt: Value(DateTime.now()),
-              ),
-            )) ==
-              0
-              ? id
-              : id;
+                    body: Value(body),
+                    updatedAt: Value(DateTime.now()),
+                  ),
+                )) ==
+                0
+          ? id
+          : id;
       await (delete(noteTags)..where((n) => n.noteId.equals(noteId))).go();
       for (final tagId in tagIds) {
-        await into(noteTags)
-            .insert(NoteTagsCompanion.insert(noteId: noteId, tagId: tagId));
+        await into(
+          noteTags,
+        ).insert(NoteTagsCompanion.insert(noteId: noteId, tagId: tagId));
       }
       return noteId;
     });
@@ -180,16 +181,16 @@ class UserDb extends _$UserDb {
   }
 
   Future<void> deleteNotes(List<int> ids) => transaction(() async {
-        await (delete(noteTags)..where((n) => n.noteId.isIn(ids))).go();
-        await (delete(attachments)..where((a) => a.noteId.isIn(ids))).go();
-        await (delete(notes)..where((n) => n.id.isIn(ids))).go();
-      });
+    await (delete(noteTags)..where((n) => n.noteId.isIn(ids))).go();
+    await (delete(attachments)..where((a) => a.noteId.isIn(ids))).go();
+    await (delete(notes)..where((n) => n.id.isIn(ids))).go();
+  });
 
   Future<void> restoreNotes(List<NoteRow> rows) => transaction(() async {
-        for (final n in rows) {
-          await into(notes).insertOnConflictUpdate(n);
-        }
-      });
+    for (final n in rows) {
+      await into(notes).insertOnConflictUpdate(n);
+    }
+  });
 
   Future<void> restoreTags(List<NoteTagsCompanion> links) async {
     for (final l in links) {
@@ -198,13 +199,11 @@ class UserDb extends _$UserDb {
   }
 
   Future<List<NoteTagsCompanion>> linksOf(List<int> noteIds) async {
-    final rows =
-        await (select(noteTags)..where((n) => n.noteId.isIn(noteIds))).get();
+    final rows = await (select(
+      noteTags,
+    )..where((n) => n.noteId.isIn(noteIds))).get();
     return rows
-        .map((r) => NoteTagsCompanion.insert(
-              noteId: r.noteId,
-              tagId: r.tagId,
-            ))
+        .map((r) => NoteTagsCompanion.insert(noteId: r.noteId, tagId: r.tagId))
         .toList();
   }
 
@@ -212,18 +211,20 @@ class UserDb extends _$UserDb {
       (select(tags)..orderBy([(t) => OrderingTerm.asc(t.name)])).get();
 
   Future<int> createTag(String name) async {
-    final existing = await (select(tags)
-          ..where((t) => t.name.equals(name)))
-        .getSingleOrNull();
+    final existing = await (select(
+      tags,
+    )..where((t) => t.name.equals(name))).getSingleOrNull();
     if (existing != null) return existing.id;
     return into(tags).insert(TagsCompanion.insert(name: name));
   }
 
-  Future<void> setTagLinks(int noteId, List<int> tagIds) => transaction(() async {
+  Future<void> setTagLinks(int noteId, List<int> tagIds) =>
+      transaction(() async {
         await (delete(noteTags)..where((n) => n.noteId.equals(noteId))).go();
         for (final tagId in tagIds) {
-          await into(noteTags)
-              .insert(NoteTagsCompanion.insert(noteId: noteId, tagId: tagId));
+          await into(
+            noteTags,
+          ).insert(NoteTagsCompanion.insert(noteId: noteId, tagId: tagId));
         }
       });
 
@@ -250,16 +251,15 @@ class UserDb extends _$UserDb {
     }
   }
 
-  Future<List<AttachmentRow>> allAttachments() =>
-      select(attachments).get();
+  Future<List<AttachmentRow>> allAttachments() => select(attachments).get();
 
   Future<List<AttachmentRow>> attachmentsOf(int noteId) =>
       (select(attachments)..where((a) => a.noteId.equals(noteId))).get();
 
   Future<String?> setting(String key) async {
-    final row = await (select(settings)
-          ..where((s) => s.settingKey.equals(key)))
-        .getSingleOrNull();
+    final row = await (select(
+      settings,
+    )..where((s) => s.settingKey.equals(key))).getSingleOrNull();
     return row?.value;
   }
 
@@ -269,10 +269,12 @@ class UserDb extends _$UserDb {
       );
 
   Future<void> logSync(int from, int to, String status, [String? message]) =>
-      into(syncLogs).insert(SyncLogsCompanion.insert(
-        fromVersion: from,
-        toVersion: to,
-        status: status,
-        message: Value(message),
-      ));
+      into(syncLogs).insert(
+        SyncLogsCompanion.insert(
+          fromVersion: from,
+          toVersion: to,
+          status: status,
+          message: Value(message),
+        ),
+      );
 }

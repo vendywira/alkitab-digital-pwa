@@ -12,10 +12,10 @@ const _underline = 4;
 const _bits = [_bold, _italic, _underline];
 
 String _markerFor(int bit) => switch (bit) {
-      _bold => '**',
-      _italic => '_',
-      _ => '__',
-    };
+  _bold => '**',
+  _italic => '_',
+  _ => '__',
+};
 
 /// Satu rentang teks berformat pada teks polos (tanpa penanda).
 class NoteFormat {
@@ -115,11 +115,12 @@ List<NoteFormat> _runs(List<int> masks) {
 }
 
 TextStyle _styleOf(TextStyle base, int mask) => base.copyWith(
-      fontWeight: mask & _bold != 0 ? FontWeight.bold : base.fontWeight,
-      fontStyle: mask & _italic != 0 ? FontStyle.italic : base.fontStyle,
-      decoration:
-          mask & _underline != 0 ? TextDecoration.underline : base.decoration,
-    );
+  fontWeight: mask & _bold != 0 ? FontWeight.bold : base.fontWeight,
+  fontStyle: mask & _italic != 0 ? FontStyle.italic : base.fontStyle,
+  decoration: mask & _underline != 0
+      ? TextDecoration.underline
+      : base.decoration,
+);
 
 /// Controller yang menampilkan format tanpa memperlihatkan penandanya.
 ///
@@ -202,7 +203,12 @@ class NoteTextController extends TextEditingController {
         spans.add(TextSpan(text: text.substring(cursor, start), style: base));
       }
       if (end > start) {
-        spans.add(TextSpan(text: text.substring(start, end), style: _styleOf(base, f.mask)));
+        spans.add(
+          TextSpan(
+            text: text.substring(start, end),
+            style: _styleOf(base, f.mask),
+          ),
+        );
       }
       cursor = end;
     }

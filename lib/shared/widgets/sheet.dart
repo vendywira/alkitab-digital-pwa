@@ -48,9 +48,7 @@ Future<T?> showAppSheet<T>(
               const SizedBox(height: AppTokens.space12),
               Row(
                 children: [
-                  Expanded(
-                    child: Text(title, style: AppText.sheetTitle),
-                  ),
+                  Expanded(child: Text(title, style: AppText.sheetTitle)),
                   GestureDetector(
                     onTap: () => Navigator.of(sheetContext).pop(),
                     behavior: HitTestBehavior.opaque,

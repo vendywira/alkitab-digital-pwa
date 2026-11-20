@@ -21,23 +21,75 @@ abstract class _VideoStore with Store {
   @observable
   VideoPlayerController? controller;
 
+  @observable
+  double speed = 1;
+
+  /// Kecepatan yang diputar berurutan.
+  static const speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+
   @action
-  Future<void> open(String blobUrl) async {
+  Future<void> open(String url) async {
     ready = false;
     error = null;
+    speed = 1;
     try {
-      ready = await service.openBlob(blobUrl);
+      ready = await service.open(url);
       controller = service.controller;
-      if (!ready) error = 'Video demo belum tersedia di perangkat ini.';
-    } catch (e) {
-      error = 'Video tidak bisa dibuka.';
+      if (!ready) error = 'Video tidak bisa dibuka di perangkat ini.';
+    } catch (_) {
+      ready = false;
+      controller = null;
+      error =
+          'Video tidak bisa dibuka. Format mungkin tidak didukung browser.';
     }
   }
 
   @action
+  void fail(String message) {
+    ready = false;
+    controller = null;
+    error = message;
+  }
+
+  @action
   Future<void> togglePlay() async {
-    final c = service.controller;
+    final c = controller;
     if (c == null || !c.value.isInitialized) return;
-    c.value.isPlaying ? await c.pause() : await c.play();
+    if (c.value.isPlaying) {
+      await c.pause();
+    } else {
+      if (c.value.position >= c.value.duration) {
+        await c.seekTo(Duration.zero);
+      }
+      await c.play();
+    }
+  }
+
+  @action
+  Future<void> seekTo(Duration position) async {
+    final c = controller;
+    if (c == null || !c.value.isInitialized) return;
+    await c.seekTo(position);
+  }
+
+  @action
+  Future<void> setSpeed(double value) async {
+    final c = controller;
+    speed = value;
+    if (c == null || !c.value.isInitialized) return;
+    await c.setPlaybackSpeed(value);
+  }
+
+  @action
+  Future<void> cycleSpeed() async {
+    final index = speeds.indexOf(speed);
+    await setSpeed(speeds[(index + 1) % speeds.length]);
+  }
+
+  @action
+  Future<void> close() async {
+    ready = false;
+    controller = null;
+    await service.dispose();
   }
 }

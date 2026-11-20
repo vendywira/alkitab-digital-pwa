@@ -30,7 +30,9 @@ class AppButton extends StatelessWidget {
         onPressed: enabled ? onPressed : null,
         style: TextButton.styleFrom(
           backgroundColor: soft
-              ? (AppTokens.isDark(context) ? AppTokens.darkSurface : AppTokens.bg)
+              ? (AppTokens.isDark(context)
+                    ? AppTokens.darkSurface
+                    : AppTokens.bg)
               : AppTokens.primary,
           foregroundColor: soft ? AppTokens.primary : Colors.white,
           disabledBackgroundColor: AppTokens.border,
@@ -152,8 +154,9 @@ class ModeTabs extends StatelessWidget {
                       color: i == index
                           ? AppTokens.primary
                           : AppTokens.textSoft,
-                      fontWeight:
-                          i == index ? FontWeight.bold : FontWeight.normal,
+                      fontWeight: i == index
+                          ? FontWeight.bold
+                          : FontWeight.normal,
                     ),
                   ),
                 ),
@@ -261,9 +264,7 @@ class SearchField extends StatelessWidget {
                 isCollapsed: true,
                 border: InputBorder.none,
                 hintText: hint,
-                hintStyle: AppText.body13.copyWith(
-                  color: AppTokens.textFaint,
-                ),
+                hintStyle: AppText.body13.copyWith(color: AppTokens.textFaint),
               ),
             ),
           ),
@@ -276,7 +277,11 @@ class SearchField extends StatelessWidget {
 
 /// Kotak ikon 36×36 radius 8 latar biru muda.
 class IconBadge extends StatelessWidget {
-  const IconBadge({required this.icon, this.size = AppTokens.iconBadge, super.key});
+  const IconBadge({
+    required this.icon,
+    this.size = AppTokens.iconBadge,
+    super.key,
+  });
 
   final IconData icon;
   final double size;
@@ -410,6 +415,5 @@ class SectionLabel extends StatelessWidget {
   final String text;
 
   @override
-  Widget build(BuildContext context) =>
-      Text(text, style: AppText.section);
+  Widget build(BuildContext context) => Text(text, style: AppText.section);
 }

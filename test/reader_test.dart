@@ -1,3 +1,7 @@
+import 'package:alkitab_pwa/core/db/content_db.dart';
+import 'package:alkitab_pwa/core/utils/verse_id.dart';
+import 'package:alkitab_pwa/shared/widgets/verse_row.dart' as ui;
+import 'package:drift/drift.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -12,10 +16,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Kejadian 1'), findsOneWidget);
-    expect(
-      find.text('Allah menciptakan langit dan bumi'),
-      findsOneWidget,
-    );
+    expect(find.text('Allah menciptakan langit dan bumi'), findsOneWidget);
     expect(
       find.textContaining('Pada mulanya Allah menciptakan langit dan bumi.'),
       findsWidgets,
@@ -38,5 +39,204 @@ void main() {
       h.deps.highlights.highlights.any((x) => x.verseId == 1001004),
       isTrue,
     );
+  });
+
+  testWidgets('ganti pasal langsung memperbarui layar tanpa pindah tab', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+    expect(find.text('Kejadian 1'), findsOneWidget);
+
+    await h.deps.bible.open(43, 3);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Yohanes 3'), findsOneWidget);
+    expect(
+      find.textContaining('Karena begitu besar kasih Allah'),
+      findsWidgets,
+    );
+  });
+
+  testWidgets('tekan lama lalu ketuk ayat lain menyorot rentang', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    await tester.longPress(
+      find.textContaining('Pada mulanya Allah menciptakan'),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('1 ayat'), findsOneWidget);
+
+    await tester.tap(find.textContaining('Bumi itu belum berbentuk'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 ayat'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('range-highlight')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('range-swatch-green')));
+    await tester.pumpAndSettle();
+
+    final ids = h.deps.highlights.highlights
+        .where((h) => h.color == 'green')
+        .map((h) => h.verseId)
+        .toSet();
+    expect(ids.contains(1001001), isTrue);
+    expect(ids.contains(1001002), isTrue);
+    expect(find.byKey(const Key('range-highlight')), findsNothing);
+  });
+
+  testWidgets('rentang ayat bisa dijadikan satu catatan', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+    final before = h.deps.highlights.notes.length;
+
+    await tester.longPress(
+      find.textContaining('Pada mulanya Allah menciptakan'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Berfirmanlah Allah'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 ayat'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('range-note')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Kejadian 1:1–3'), findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), 'Renungan rentang');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+
+    expect(h.deps.highlights.notes.length, before + 1);
+    expect(
+      h.deps.highlights.notes.any((n) => n.body == 'Renungan rentang'),
+      isTrue,
+    );
+  });
+
+  testWidgets('catatan baru dari aksi ayat tersimpan', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+    final before = h.deps.highlights.notes.length;
+
+    await tester.tap(find.textContaining('Pada mulanya Allah menciptakan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Catatan'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byType(TextField), 'Renungan uji');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Simpan'));
+    await tester.pumpAndSettle();
+
+    expect(h.deps.highlights.notes.length, before + 1);
+    expect(find.text('Catatan disimpan'), findsOneWidget);
+  });
+
+  testWidgets('bookmark dari aksi ayat tersimpan dan dikonfirmasi', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+    final before = h.deps.highlights.bookmarks.length;
+
+    await tester.tap(find.textContaining('Pada mulanya Allah menciptakan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bookmark'));
+    await tester.pumpAndSettle();
+
+    expect(h.deps.highlights.bookmarks.length, before + 1);
+    expect(find.text('Ayat ditandai sebagai bookmark'), findsOneWidget);
+  });
+
+  testWidgets('cubit dua jari mengubah ukuran teks ayat', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+    expect(h.deps.settings.textScale, 1.0);
+
+    final a = await tester.startGesture(const Offset(250, 300));
+    final b = await tester.startGesture(const Offset(350, 300));
+    await tester.pump();
+    await a.moveTo(const Offset(150, 300));
+    await b.moveTo(const Offset(450, 300));
+    await tester.pump();
+
+    expect(h.deps.settings.textScale, greaterThan(1.0));
+
+    await a.up();
+    await b.up();
+    await tester.pumpAndSettle();
+
+    final row = tester.widget<ui.VerseRow>(find.byType(ui.VerseRow).first);
+    expect(row.textScale, h.deps.settings.textScale);
+    expect(row.textScale, greaterThan(1.0));
+  });
+
+  testWidgets('buka ayat dari sheet menaruh ayat itu di urutan teratas', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    // Tambah ayat supaya daftar pasal cukup panjang untuk digulir.
+    for (var n = 6; n <= 40; n++) {
+      await h.content
+          .into(h.content.verses)
+          .insert(
+            VersesCompanion.insert(
+              id: Value(verseId(1, 1, n)),
+              bookId: 1,
+              chapter: 1,
+              verse: n,
+              verseText: 'Ayat uji nomor $n.',
+            ),
+          );
+    }
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('open-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ketik'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pick-input')), 'kej 1:30');
+    await tester.pumpAndSettle();
+
+    final open = find.text('Buka Kejadian 1:30');
+    await tester.ensureVisible(open);
+    await tester.pumpAndSettle();
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Ayat uji nomor 30.'), findsOneWidget);
+    final target = find.byWidgetPredicate(
+      (w) => w is ui.VerseRow && w.number == 30,
+    );
+    // Ayat tujuan tepat di puncak area daftar.
+    final listTop = tester.getTopLeft(find.byType(ListView)).dy;
+    expect(tester.getTopLeft(target).dy, closeTo(listTop, 1));
+    expect(tester.widget<ui.VerseRow>(target).selected, isTrue);
   });
 }

@@ -53,14 +53,14 @@ class ContentDb extends _$ContentDb {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-        onCreate: (m) async {
-          await m.createAll();
-          await customStatement(
-            'CREATE INDEX IF NOT EXISTS idx_verses_lookup '
-            'ON verses (book_id, chapter, verse)',
-          );
-        },
+    onCreate: (m) async {
+      await m.createAll();
+      await customStatement(
+        'CREATE INDEX IF NOT EXISTS idx_verses_lookup '
+        'ON verses (book_id, chapter, verse)',
       );
+    },
+  );
 
   Future<List<BookRow>> allBooks() =>
       (select(books)..orderBy([(b) => OrderingTerm.asc(b.orderNo)])).get();
@@ -72,15 +72,18 @@ class ContentDb extends _$ContentDb {
       (select(verses)..where((v) => v.id.equals(id))).getSingleOrNull();
 
   Future<int> verseCount() async {
-    final row = await customSelect('SELECT COUNT(*) AS c FROM verses').getSingle();
+    final row = await customSelect(
+      'SELECT COUNT(*) AS c FROM verses',
+    ).getSingle();
     return row.read<int>('c');
   }
 
   /// Wajib lewat `idx_verses_lookup` (book_id, chapter, verse).
-  Future<List<VerseRow>> chapterVerses(int bookId, int chapter) => (select(verses)
-        ..where((v) => v.bookId.equals(bookId) & v.chapter.equals(chapter))
-        ..orderBy([(v) => OrderingTerm.asc(v.verse)]))
-      .get();
+  Future<List<VerseRow>> chapterVerses(int bookId, int chapter) =>
+      (select(verses)
+            ..where((v) => v.bookId.equals(bookId) & v.chapter.equals(chapter))
+            ..orderBy([(v) => OrderingTerm.asc(v.verse)]))
+          .get();
 
   Future<List<VerseRow>> searchVerses(String query, {int limit = 50}) {
     final q = '%${query.replaceAll('%', '')}%';

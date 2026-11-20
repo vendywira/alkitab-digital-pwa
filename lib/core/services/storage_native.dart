@@ -15,7 +15,8 @@ class DbStorageService implements StorageService {
     return media;
   }
 
-  Future<File> _file(String key) async => File(p.join((await _dir()).path, key));
+  Future<File> _file(String key) async =>
+      File(p.join((await _dir()).path, key));
 
   @override
   Future<void> saveFile(String key, Uint8List bytes) async {

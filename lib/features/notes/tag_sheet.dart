@@ -67,7 +67,8 @@ Future<TagRow?> showTagSheet(BuildContext context) async {
                 AppButton(
                   label: 'Buat',
                   height: AppTokens.searchHeight,
-                  onPressed: () => _create(context, controller.text, controller),
+                  onPressed: () =>
+                      _create(context, controller.text, controller),
                 ),
               ],
             ),

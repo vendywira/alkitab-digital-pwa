@@ -11,6 +11,7 @@ class VerseRow extends StatelessWidget {
     this.highlighted = false,
     this.highlightColor,
     this.selected = false,
+    this.textScale = 1.0,
     this.onTap,
     this.onLongPress,
     super.key,
@@ -21,6 +22,10 @@ class VerseRow extends StatelessWidget {
   final bool highlighted;
   final Color? highlightColor;
   final bool selected;
+
+  /// Faktor zoom teks ayat (1.0 = 100%).
+  final double textScale;
+
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
 
@@ -28,11 +33,11 @@ class VerseRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final bg = highlighted
         ? (AppTokens.isDark(context)
-            ? AppTokens.accent
-            : (highlightColor ?? AppTokens.highlight))
+              ? AppTokens.accent
+              : (highlightColor ?? AppTokens.highlight))
         : selected
-            ? AppTokens.primarySoft
-            : AppTokens.surfaceOf(context);
+        ? AppTokens.primarySoft
+        : AppTokens.surfaceOf(context);
     final ink = highlighted
         ? AppTokens.highlightInkOf(context)
         : AppTokens.textOf(context);
@@ -57,7 +62,10 @@ class VerseRow extends StatelessWidget {
             Expanded(
               child: Text(
                 text,
-                style: AppText.verse.copyWith(color: ink),
+                style: AppText.verse.copyWith(
+                  fontSize: AppTokens.fs16 * textScale,
+                  color: ink,
+                ),
               ),
             ),
           ],

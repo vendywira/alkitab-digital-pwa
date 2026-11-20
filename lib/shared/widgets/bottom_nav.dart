@@ -4,7 +4,11 @@ import '../../app/theme/tokens.dart';
 
 /// 4 tab: Baca / Cari / Koleksi / Setelan. Tinggi 80, ikon 20, label 11.
 class AppBottomNav extends StatelessWidget {
-  const AppBottomNav({required this.currentIndex, required this.onTap, super.key});
+  const AppBottomNav({
+    required this.currentIndex,
+    required this.onTap,
+    super.key,
+  });
 
   final int currentIndex;
   final ValueChanged<int> onTap;

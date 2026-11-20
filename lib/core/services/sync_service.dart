@@ -51,24 +51,36 @@ class SyncService {
     try {
       final manifest = await api.manifest();
       if (manifest.dbSchemaVersion != ContentDb.contentSchemaVersion) {
-        await userDb.logSync(local, manifest.version, 'failed',
-            'schema ${manifest.dbSchemaVersion} tidak didukung');
+        await userDb.logSync(
+          local,
+          manifest.version,
+          'failed',
+          'schema ${manifest.dbSchemaVersion} tidak didukung',
+        );
         return SyncOutcome.failed;
       }
       if (manifest.version == local) return SyncOutcome.upToDate;
       if (manifest.version < local) return SyncOutcome.serverOlder;
 
-      final ok = await download.downloadContent(manifest, onProgress: onProgress);
-      final bytes =
-          ok ? await storage.readFile(packageKey(manifest.version)) : null;
+      final ok = await download.downloadContent(
+        manifest,
+        onProgress: onProgress,
+      );
+      final bytes = ok
+          ? await storage.readFile(packageKey(manifest.version))
+          : null;
 
       // Checksum hanya membuktikan byte utuh, bukan isi DB. Paket yang tidak
       // bisa dipakai dibuang sebelum pointer bergerak.
       if (bytes == null || !await _usable(manifest.version, bytes)) {
         if (bytes != null) await deletePackage(storage, manifest.version);
         await deletePackageDb(DbManager.contentDbName(manifest.version));
-        await userDb.logSync(local, manifest.version, 'failed',
-            'checksum/isi paket tidak valid');
+        await userDb.logSync(
+          local,
+          manifest.version,
+          'failed',
+          'checksum/isi paket tidak valid',
+        );
         return SyncOutcome.failed;
       }
 

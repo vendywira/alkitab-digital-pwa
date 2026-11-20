@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
 import 'storage_factory.dart';
@@ -10,14 +9,8 @@ class AudioService {
   final StorageService storage;
   late final AudioPlayer player = AudioPlayer();
 
-  Future<void> playAsset(
-    String asset, {
-    String key = 'demo.wav',
-    String mime = 'audio/wav',
-  }) async {
-    final data = await rootBundle.load(asset);
-    await storage.saveFile(key, data.buffer.asUint8List());
-    final url = await storage.getMediaUrl(key, mime: mime);
+  /// Putar media yang sudah tersimpan (blob URL web / file URI mobile).
+  Future<void> playUrl(String url) async {
     if (url.isEmpty) throw StateError('media tidak ditemukan');
     await player.setAudioSource(AudioSource.uri(Uri.parse(url)));
     await player.play();

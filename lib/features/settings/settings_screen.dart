@@ -57,8 +57,11 @@ class SettingsScreen extends StatelessWidget {
                   value: 'Versi 1.0',
                   onTap: () => showAboutSheet(context),
                 ),
-                _darkRow(context, scope.settings.darkMode,
-                    scope.settings.setDarkMode),
+                _darkRow(
+                  context,
+                  scope.settings.darkMode,
+                  scope.settings.setDarkMode,
+                ),
                 _row(
                   context,
                   label: 'Kelola tag',
@@ -206,8 +209,8 @@ class SettingsScreen extends StatelessWidget {
                   color: scope.settings.textScale == scale
                       ? AppTokens.primary
                       : (AppTokens.isDark(context)
-                          ? AppTokens.darkSurface
-                          : AppTokens.bg),
+                            ? AppTokens.darkSurface
+                            : AppTokens.bg),
                   borderRadius: BorderRadius.circular(AppTokens.radiusSm),
                   border: Border.all(
                     color: scope.settings.textScale == scale
@@ -237,22 +240,22 @@ abstract final class SettingsScales {
 }
 
 Future<void> showAboutSheet(BuildContext context) => showAppSheet<void>(
-      context,
-      title: 'Tentang Alkitab',
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            'Alkitab berjalan sepenuhnya offline. Konten disimpan di perangkat, '
-            'tanpa akun dan tanpa pelacakan.',
-            style: AppText.body13.copyWith(
-              height: 1.5,
-              color: AppTokens.textOf(context),
-            ),
-          ),
-          const SizedBox(height: AppTokens.space12),
-          Text('Versi 1.0.0 · Terjemahan Baru (TB)', style: AppText.meta11),
-        ],
+  context,
+  title: 'Tentang Alkitab',
+  child: Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Text(
+        'Alkitab berjalan sepenuhnya offline. Konten disimpan di perangkat, '
+        'tanpa akun dan tanpa pelacakan.',
+        style: AppText.body13.copyWith(
+          height: 1.5,
+          color: AppTokens.textOf(context),
+        ),
       ),
-    );
+      const SizedBox(height: AppTokens.space12),
+      Text('Versi 1.0.0 · Terjemahan Baru (TB)', style: AppText.meta11),
+    ],
+  ),
+);

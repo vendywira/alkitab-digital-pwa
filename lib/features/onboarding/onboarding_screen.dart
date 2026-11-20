@@ -13,10 +13,7 @@ class OnboardingScreen extends StatelessWidget {
       icon: Icons.menu_book_outlined,
       text: 'Baca per pasal dan ayat, tanpa bingung',
     ),
-    (
-      icon: Icons.text_fields,
-      text: 'Cubit layar untuk mengubah ukuran huruf',
-    ),
+    (icon: Icons.text_fields, text: 'Cubit layar untuk mengubah ukuran huruf'),
     (
       icon: Icons.touch_app_outlined,
       text: 'Ketuk ayat untuk highlight, catatan, dan bagikan',

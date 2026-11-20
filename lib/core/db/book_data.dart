@@ -1,6 +1,6 @@
 /// 66 kitab dengan jumlah pasal (urutan kanonik).
 const List<({int order, String name, String testament, int chapters})>
-    canonBooks = [
+canonBooks = [
   (order: 1, name: 'Kejadian', testament: 'PL', chapters: 50),
   (order: 2, name: 'Keluaran', testament: 'PL', chapters: 40),
   (order: 3, name: 'Imamat', testament: 'PL', chapters: 27),

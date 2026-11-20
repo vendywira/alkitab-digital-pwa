@@ -73,8 +73,10 @@ class _BootGateState extends State<BootGate> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const Text('Menyiapkan Alkitab',
-                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600)),
+                const Text(
+                  'Menyiapkan Alkitab',
+                  style: TextStyle(fontSize: 20, fontWeight: FontWeight.w600),
+                ),
                 const SizedBox(height: 20),
                 if (_error == null) ...[
                   LinearProgressIndicator(
@@ -85,10 +87,7 @@ class _BootGateState extends State<BootGate> {
                 ] else ...[
                   Text(_error!, textAlign: TextAlign.center),
                   const SizedBox(height: 16),
-                  FilledButton(
-                    onPressed: _run,
-                    child: const Text('Coba lagi'),
-                  ),
+                  FilledButton(onPressed: _run, child: const Text('Coba lagi')),
                 ],
               ],
             ),

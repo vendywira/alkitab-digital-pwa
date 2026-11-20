@@ -40,12 +40,15 @@ class Manifest {
 /// Network hanya untuk manifest / download / sync.
 class ApiClient {
   ApiClient({Dio? dio, String? baseUrl})
-      : _dio = dio ??
-            Dio(BaseOptions(
+    : _dio =
+          dio ??
+          Dio(
+            BaseOptions(
               baseUrl: baseUrl ?? defaultBaseUrl,
               connectTimeout: const Duration(seconds: 20),
               receiveTimeout: const Duration(minutes: 5),
-            ));
+            ),
+          );
 
   static const defaultBaseUrl = String.fromEnvironment(
     'API_BASE',

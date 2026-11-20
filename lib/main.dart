@@ -14,15 +14,19 @@ Future<void> main() async {
   final prefs = await SharedPreferences.getInstance();
   final storage = DbStorageService();
 
-  runApp(BootGate(
-    prefs: prefs,
-    storage: storage,
-    onDeps: (deps) {
-      final onboardingDone = prefs.getBool('onboarding_done') ?? false;
-      runApp(AlkitabApp(
-        deps: deps,
-        router: createRouter(onboardingDone ? '/baca' : '/onboarding'),
-      ));
-    },
-  ));
+  runApp(
+    BootGate(
+      prefs: prefs,
+      storage: storage,
+      onDeps: (deps) {
+        final onboardingDone = prefs.getBool('onboarding_done') ?? false;
+        runApp(
+          AlkitabApp(
+            deps: deps,
+            router: createRouter(onboardingDone ? '/baca' : '/onboarding'),
+          ),
+        );
+      },
+    ),
+  );
 }

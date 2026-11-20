@@ -93,14 +93,14 @@ mixin _$AudioStore on _AudioStore, Store {
     });
   }
 
-  late final _$playChapterAsyncAction = AsyncAction(
-    '_AudioStore.playChapter',
+  late final _$playKeyAsyncAction = AsyncAction(
+    '_AudioStore.playKey',
     context: context,
   );
 
   @override
-  Future<void> playChapter() {
-    return _$playChapterAsyncAction.run(() => super.playChapter());
+  Future<void> playKey(String key, {String mime = 'audio/mpeg'}) {
+    return _$playKeyAsyncAction.run(() => super.playKey(key, mime: mime));
   }
 
   late final _$seekByAsyncAction = AsyncAction(
@@ -127,6 +127,18 @@ mixin _$AudioStore on _AudioStore, Store {
     name: '_AudioStore',
     context: context,
   );
+
+  @override
+  Future<void> playChapter({required int bookId, required int chapter}) {
+    final _$actionInfo = _$_AudioStoreActionController.startAction(
+      name: '_AudioStore.playChapter',
+    );
+    try {
+      return super.playChapter(bookId: bookId, chapter: chapter);
+    } finally {
+      _$_AudioStoreActionController.endAction(_$actionInfo);
+    }
+  }
 
   @override
   Future<void> toggle() {

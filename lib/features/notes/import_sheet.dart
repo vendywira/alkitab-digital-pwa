@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
 import '../../app/scope.dart';
@@ -7,10 +9,16 @@ import '../../core/services/package_service.dart';
 import '../../shared/widgets/kit.dart';
 import '../../shared/widgets/sheet.dart';
 
+typedef PickBytes = Future<Uint8List?> Function({String accept});
+
 /// Sheet Impor: pilih ZIP, lalu tulis ke `user_data.db`.
-Future<void> showImportSheet(BuildContext context) {
+/// [pickFile] bisa diganti di test supaya tidak membuka pemilih file asli.
+Future<void> showImportSheet(
+  BuildContext context, {
+  PickBytes pickFile = pickFileBytes,
+}) {
   final scope = AppScope.of(context);
-  final package = PackageService(scope.highlights.db);
+  final package = PackageService(scope.highlights.db, storage: scope.storage);
   var busy = false;
 
   return showAppSheet<void>(
@@ -87,17 +95,29 @@ Future<void> showImportSheet(BuildContext context) {
               icon: Icons.file_open_outlined,
               busy: busy,
               onPressed: () async {
-                final bytes = await pickFileBytes(accept: '.zip');
-                if (bytes == null) return;
+                final messenger = ScaffoldMessenger.of(context);
                 setState(() => busy = true);
-                final count = await package.importPackageBytes(bytes);
-                await scope.highlights.load();
-                if (!context.mounted) return;
-                setState(() => busy = false);
-                Navigator.of(context).pop();
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('$count catatan diimpor')),
-                );
+                try {
+                  final bytes = await pickFile(accept: '.zip');
+                  if (bytes == null) {
+                    if (context.mounted) setState(() => busy = false);
+                    return;
+                  }
+                  final count = await package.importPackageBytes(bytes);
+                  await scope.highlights.load();
+                  if (!context.mounted) return;
+                  setState(() => busy = false);
+                  Navigator.of(context).pop();
+                  messenger.showSnackBar(
+                    SnackBar(content: Text('$count catatan diimpor')),
+                  );
+                } catch (e) {
+                  if (!context.mounted) return;
+                  setState(() => busy = false);
+                  messenger.showSnackBar(
+                    SnackBar(content: Text('Gagal mengimpor: $e')),
+                  );
+                }
               },
             ),
           ],

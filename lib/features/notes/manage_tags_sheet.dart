@@ -24,7 +24,9 @@ Future<void> showManageTagsSheet(
       builder: (context, setState) {
         final selectedPerNote = {
           for (final id in noteIds)
-            id: {for (final t in store.tagsByNote[id] ?? const <TagRow>[]) t.id},
+            id: {
+              for (final t in store.tagsByNote[id] ?? const <TagRow>[]) t.id,
+            },
         };
         return SingleChildScrollView(
           child: Column(
@@ -38,7 +40,8 @@ Future<void> showManageTagsSheet(
                   for (final t in store.tags)
                     FilterPill(
                       label: '#${t.name}',
-                      selected: noteIds.isNotEmpty &&
+                      selected:
+                          noteIds.isNotEmpty &&
                           selectedPerNote.values.every(
                             (ids) => ids.contains(t.id),
                           ),
@@ -98,7 +101,8 @@ Future<void> showManageTagsSheet(
                       final id = await store.createTag(name);
                       for (final noteId in noteIds) {
                         final next = {
-                          for (final t in store.tagsByNote[noteId] ?? const <TagRow>[])
+                          for (final t
+                              in store.tagsByNote[noteId] ?? const <TagRow>[])
                             t.id,
                           id,
                         };

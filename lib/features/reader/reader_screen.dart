@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/db/content_db.dart';
 import '../../shared/widgets/app_top_bar.dart';
+import '../../shared/widgets/sheet.dart';
 import '../settings/translation_sheet.dart';
 import 'action_sheet.dart';
 import 'reference_picker_sheet.dart';
@@ -26,79 +28,211 @@ const Map<String, Color> highlightSwatches = {
 
 Color? swatchColor(String? name) =>
     name == null ? null : highlightSwatches[name];
-
 String referenceOf(List<BookRow> books, VerseRow v) {
-  final name =
-      books.where((b) => b.id == v.bookId).map((b) => b.name).firstOrNull;
+  final name = books
+      .where((b) => b.id == v.bookId)
+      .map((b) => b.name)
+      .firstOrNull;
   return '${name ?? 'Ayat'} ${v.chapter}:${v.verse}';
 }
 
+String referenceRangeOf(
+  List<BookRow> books,
+  int bookId,
+  int chapter,
+  int start,
+  int end,
+) {
+  final name = books
+      .where((b) => b.id == bookId)
+      .map((b) => b.name)
+      .firstOrNull;
+  final verses = start == end ? '$start' : '$start–$end';
+  return '${name ?? 'Ayat'} $chapter:$verses';
+}
+
 /// Layar Baca: breadcrumb navy, judul perikop, daftar ayat, chip zoom.
-class ReaderScreen extends StatelessWidget {
+class ReaderScreen extends StatefulWidget {
   const ReaderScreen({super.key});
+
+  @override
+  State<ReaderScreen> createState() => _ReaderScreenState();
+}
+
+class _ReaderScreenState extends State<ReaderScreen> {
+  final _pointers = <int, Offset>{};
+  double _pinchStartDistance = 0;
+  double _pinchStartScale = 1;
+  bool _pinching = false;
+
+  /// Geser satu jari setelah cubit tidak boleh membalik pasal.
+  bool _suppressSwipe = false;
+
+  void _onPointerDown(PointerDownEvent event) {
+    _pointers[event.pointer] = event.position;
+    if (_pointers.length != 2) return;
+    final points = _pointers.values.toList();
+    _pinchStartDistance = (points.first - points.last).distance;
+    _pinchStartScale = AppScope.of(context).settings.textScale;
+    setState(() {
+      _pinching = true;
+      _suppressSwipe = true;
+    });
+  }
+
+  void _onPointerMove(PointerMoveEvent event) {
+    if (!_pointers.containsKey(event.pointer)) return;
+    _pointers[event.pointer] = event.position;
+    if (!_pinching || _pointers.length != 2 || _pinchStartDistance <= 0) return;
+    final points = _pointers.values.toList();
+    final distance = (points.first - points.last).distance;
+    AppScope.of(context).settings.previewTextScale(
+      _pinchStartScale * distance / _pinchStartDistance,
+    );
+  }
+
+  void _onPointerEnd(PointerEvent event) {
+    _pointers.remove(event.pointer);
+    if (!_pinching || _pointers.length > 1) return;
+    AppScope.of(context).settings.commitTextScale();
+    setState(() => _pinching = false);
+  }
 
   @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
-    return Scaffold(
-      appBar: AppTopBar(
-        leading: _Breadcrumb(
-          label: scope.bible.title,
-          onTap: () => showReferencePicker(context),
-        ),
-        actions: [
-          _TranslationChip(
-            label: scope.settings.translation,
-            onTap: () => showTranslationSheet(context),
+    return Observer(
+      builder: (_) {
+        final bible = scope.bible;
+        final pericope =
+            pericopeTitles[bible.title] ?? 'Pasal ${bible.chapter}';
+        // Dibaca di dalam Observer supaya judul, penyorotan, dan daftar ayat
+        // ikut berubah saat pasal diganti.
+        final colors = <int, Color?>{
+          for (final h in scope.highlights.highlights)
+            h.verseId: swatchColor(h.color),
+        };
+        // Snapshot di dalam builder: membaca isi ObservableList mendaftarkan
+        // Observer sebagai pendengar, bukan hanya membaca referensinya.
+        final verses = bible.verses.toList();
+        return Scaffold(
+          appBar: AppTopBar(
+            leading: _Breadcrumb(
+              label: bible.title,
+              onTap: () => showReferencePicker(context),
+            ),
+            actions: [
+              _TranslationChip(
+                label: scope.settings.translation,
+                onTap: () => showTranslationSheet(context),
+              ),
+            ],
           ),
-        ],
-      ),
-      body: Observer(
-        builder: (_) {
-          final bible = scope.bible;
-          final pericope =
-              pericopeTitles[bible.title] ?? 'Pasal ${bible.chapter}';
-          // Dibaca di dalam Observer supaya penyorotan ikut berubah.
-          final colors = <int, Color?>{
-            for (final h in scope.highlights.highlights)
-              h.verseId: swatchColor(h.color),
-          };
-          return Column(
+          body: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(
                 child: bible.isLoading
                     ? const Center(child: CircularProgressIndicator())
-                    : GestureDetector(
-                        onHorizontalDragEnd: (d) {
-                          final v = d.primaryVelocity ?? 0;
-                          if (v < -200) bible.openChapter(1);
-                          if (v > 200) bible.openChapter(-1);
-                        },
-                        child: VerseList(
-                          pericope: pericope,
-                          verses: bible.verses,
-                          highlightColorOf: (id) => colors[id],
-                          isSelected: (v) =>
-                              bible.rangeEnd > 0 &&
-                              v.verse >= bible.rangeStart &&
-                              v.verse <= bible.rangeEnd,
-                          onTapVerse: (v) => showVerseActions(
-                            context,
-                            verse: v,
-                            reference: referenceOf(bible.books, v),
+                    : Listener(
+                        onPointerDown: _onPointerDown,
+                        onPointerMove: _onPointerMove,
+                        onPointerUp: _onPointerEnd,
+                        onPointerCancel: _onPointerEnd,
+                        child: GestureDetector(
+                          onHorizontalDragEnd: (d) {
+                            if (_suppressSwipe) {
+                              _suppressSwipe = false;
+                              return;
+                            }
+                            if (_pinching) return;
+                            final v = d.primaryVelocity ?? 0;
+                            if (v < -200) bible.openChapter(1);
+                            if (v > 200) bible.openChapter(-1);
+                          },
+                          child: VerseList(
+                            pericope: pericope,
+                            verses: verses,
+                            highlightColorOf: (id) => colors[id],
+                            isSelected: (v) =>
+                                bible.rangeEnd > 0 &&
+                                v.verse >= bible.rangeStart &&
+                                v.verse <= bible.rangeEnd,
+                            onTapVerse: (v) {
+                              if (bible.multiSelect) {
+                                bible.extendSelection(v.verse);
+                                return;
+                              }
+                              showVerseActions(
+                                context,
+                                verse: v,
+                                reference: referenceOf(bible.books, v),
+                              );
+                            },
+                            onLongPressVerse: (v) {
+                              if (bible.multiSelect) {
+                                bible.extendSelection(v.verse);
+                              } else {
+                                bible.startSelection(v.verse);
+                              }
+                            },
+                            focusVerse: bible.focusVerse,
+                            focusToken: bible.focusToken,
+                            textScale: scope.settings.textScale,
+                            physics: _pinching
+                                ? const NeverScrollableScrollPhysics()
+                                : null,
                           ),
                         ),
                       ),
               ),
-              _ZoomRow(
-                percent: scope.settings.zoomPercent,
-                onTap: scope.settings.cycleZoom,
-              ),
+              if (bible.multiSelect)
+                _SelectionBar(
+                  count: bible.rangeEnd - bible.rangeStart + 1,
+                  onHighlight: () async {
+                    final color = await showRangeHighlightSheet(context);
+                    if (color == null) return;
+                    final ids = [
+                      for (final v in verses)
+                        if (v.verse >= bible.rangeStart &&
+                            v.verse <= bible.rangeEnd)
+                          v.id,
+                    ];
+                    await scope.highlights.setHighlights(
+                      ids,
+                      color.isEmpty ? null : color,
+                    );
+                    bible.clearSelection();
+                  },
+                  onNote: () {
+                    final first = verses
+                        .where((v) => v.verse == bible.rangeStart)
+                        .firstOrNull;
+                    if (first == null) return;
+                    final ref = referenceRangeOf(
+                      bible.books,
+                      bible.bookId,
+                      bible.chapter,
+                      bible.rangeStart,
+                      bible.rangeEnd,
+                    );
+                    bible.clearSelection();
+                    context.push(
+                      '/catatan/baru?verseId=${first.id}'
+                      '&ref=${Uri.encodeComponent(ref)}',
+                    );
+                  },
+                  onCancel: bible.clearSelection,
+                )
+              else
+                _ZoomRow(
+                  percent: scope.settings.zoomPercent,
+                  onTap: scope.settings.cycleZoom,
+                ),
             ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }
@@ -168,9 +302,7 @@ class _TranslationChip extends StatelessWidget {
           ),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(AppTokens.radius6),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.35),
-            ),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
           ),
           child: Text(label, style: AppText.breadcrumbChip),
         ),
@@ -179,7 +311,7 @@ class _TranslationChip extends StatelessWidget {
   }
 }
 
-/// Baris bawah 100 px: hint demo + chip "Aa 100%".
+/// Baris bawah 100 px: hint cubit + chip "Aa 100%".
 class _ZoomRow extends StatelessWidget {
   const _ZoomRow({required this.percent, required this.onTap});
 
@@ -197,7 +329,7 @@ class _ZoomRow extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              'Demo: tarik chip, bukan cubit',
+              'Cubit teks atau ketuk chip Aa untuk zoom',
               maxLines: 2,
               style: AppText.meta11,
             ),
@@ -207,7 +339,9 @@ class _ZoomRow extends StatelessWidget {
             onTap: onTap,
             child: Container(
               height: 30,
-              padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
+              padding: const EdgeInsets.symmetric(
+                horizontal: AppTokens.space12,
+              ),
               decoration: BoxDecoration(
                 color: AppTokens.surfaceOf(context),
                 borderRadius: BorderRadius.circular(AppTokens.radius16),
@@ -234,4 +368,146 @@ class _ZoomRow extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Bar bawah saat memilih rentang: jumlah ayat + Sorot / Catatan / Batal.
+class _SelectionBar extends StatelessWidget {
+  const _SelectionBar({
+    required this.count,
+    required this.onHighlight,
+    required this.onNote,
+    required this.onCancel,
+  });
+
+  final int count;
+  final VoidCallback onHighlight;
+  final VoidCallback onNote;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 72,
+      padding: const EdgeInsets.symmetric(horizontal: AppTokens.space16),
+      decoration: BoxDecoration(
+        color: AppTokens.surfaceOf(context),
+        border: Border(top: BorderSide(color: AppTokens.borderOf(context))),
+      ),
+      child: Row(
+        children: [
+          Text(
+            '$count ayat',
+            style: AppText.cardRef.copyWith(fontSize: AppTokens.fs12),
+          ),
+          const Spacer(),
+          _BarButton(
+            key: const Key('range-highlight'),
+            label: 'Sorot',
+            filled: true,
+            onTap: onHighlight,
+          ),
+          const SizedBox(width: AppTokens.space6),
+          _BarButton(
+            key: const Key('range-note'),
+            label: 'Catatan',
+            onTap: onNote,
+          ),
+          const SizedBox(width: AppTokens.space6),
+          _BarButton(
+            key: const Key('range-cancel'),
+            label: 'Batal',
+            onTap: onCancel,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _BarButton extends StatelessWidget {
+  const _BarButton({
+    required this.label,
+    required this.onTap,
+    this.filled = false,
+    super.key,
+  });
+
+  final String label;
+  final VoidCallback onTap;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        height: 36,
+        padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: filled ? AppTokens.primary : AppTokens.surfaceOf(context),
+          borderRadius: BorderRadius.circular(AppTokens.radius10),
+          border: filled ? null : Border.all(color: AppTokens.primary),
+        ),
+        child: Text(
+          label,
+          style: AppText.buttonSm.copyWith(
+            color: filled ? Colors.white : AppTokens.primary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Pilih warna sorotan untuk rentang terpilih. String kosong = hapus sorotan.
+Future<String?> showRangeHighlightSheet(BuildContext context) {
+  return showAppSheet<String>(
+    context,
+    title: 'Sorot ayat terpilih',
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            for (final entry in highlightSwatches.entries) ...[
+              GestureDetector(
+                key: Key('range-swatch-${entry.key}'),
+                onTap: () => Navigator.of(context).pop(entry.key),
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: entry.value,
+                    borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                    border: Border.all(color: AppTokens.borderOf(context)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppTokens.space8),
+            ],
+          ],
+        ),
+        const SizedBox(height: AppTokens.space12),
+        GestureDetector(
+          key: const Key('range-swatch-clear'),
+          onTap: () => Navigator.of(context).pop(''),
+          child: Container(
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: AppTokens.surfaceOf(context),
+              borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+              border: Border.all(color: AppTokens.borderOf(context)),
+            ),
+            child: Text(
+              'Hapus sorotan',
+              style: AppText.body13.copyWith(color: AppTokens.danger),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
 }

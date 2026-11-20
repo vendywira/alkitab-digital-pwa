@@ -108,29 +108,27 @@ abstract final class AppTokens {
   static Color borderOf(BuildContext c) => isDark(c) ? darkBorder : border;
 
   /// Latar sorotan ayat: kuning terang di mode terang, amber solid di gelap.
-  static Color highlightOf(BuildContext c) =>
-      isDark(c) ? accent : highlight;
+  static Color highlightOf(BuildContext c) => isDark(c) ? accent : highlight;
 
-  static Color highlightInkOf(BuildContext c) =>
-      isDark(c) ? darkBg : text;
+  static Color highlightInkOf(BuildContext c) => isDark(c) ? darkBg : text;
 }
 
 abstract final class AppTheme {
   static ThemeData light() => _build(
-        brightness: Brightness.light,
-        background: AppTokens.bg,
-        surface: AppTokens.surface,
-        onSurface: AppTokens.text,
-        bar: AppTokens.primary,
-      );
+    brightness: Brightness.light,
+    background: AppTokens.bg,
+    surface: AppTokens.surface,
+    onSurface: AppTokens.text,
+    bar: AppTokens.primary,
+  );
 
   static ThemeData dark() => _build(
-        brightness: Brightness.dark,
-        background: AppTokens.darkBg,
-        surface: AppTokens.darkSurface,
-        onSurface: AppTokens.darkText,
-        bar: AppTokens.darkBar,
-      );
+    brightness: Brightness.dark,
+    background: AppTokens.darkBg,
+    surface: AppTokens.darkSurface,
+    onSurface: AppTokens.darkText,
+    bar: AppTokens.darkBar,
+  );
 
   static ThemeData _build({
     required Brightness brightness,
@@ -139,16 +137,17 @@ abstract final class AppTheme {
     required Color onSurface,
     required Color bar,
   }) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: AppTokens.primary,
-      brightness: brightness,
-    ).copyWith(
-      primary: AppTokens.primary,
-      secondary: AppTokens.accent,
-      surface: surface,
-      onSurface: onSurface,
-      error: AppTokens.danger,
-    );
+    final scheme =
+        ColorScheme.fromSeed(
+          seedColor: AppTokens.primary,
+          brightness: brightness,
+        ).copyWith(
+          primary: AppTokens.primary,
+          secondary: AppTokens.accent,
+          surface: surface,
+          onSurface: onSurface,
+          error: AppTokens.danger,
+        );
     return ThemeData(
       useMaterial3: true,
       brightness: brightness,
@@ -169,8 +168,7 @@ abstract final class AppTheme {
           color: Colors.white,
         ),
       ),
-      textTheme: Typography.material2021()
-          .black
+      textTheme: Typography.material2021().black
           .apply(
             bodyColor: onSurface,
             displayColor: onSurface,

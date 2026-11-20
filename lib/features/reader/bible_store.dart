@@ -38,6 +38,22 @@ abstract class _BibleStore with Store {
   @observable
   int rangeEnd = 0;
 
+  /// Ayat yang harus dibawa ke urutan teratas layar (0 = tidak ada).
+  @observable
+  int focusVerse = 0;
+
+  /// Dinaikkan setiap kali ada permintaan fokus, termasuk untuk ayat yang sama.
+  @observable
+  int focusToken = 0;
+
+  /// Mode pilih beberapa ayat (tekan lama lalu ketuk ayat lain).
+  @observable
+  bool multiSelect = false;
+
+  /// Ayat pertama yang dipilih; ketukan berikutnya memperluas rentang.
+  @observable
+  int selectionAnchor = 0;
+
   late final Computed<BookRow?> _currentBook = Computed(() {
     for (final b in books) {
       if (b.id == bookId) return b;
@@ -68,7 +84,8 @@ abstract class _BibleStore with Store {
 
   @action
   Future<void> open(int newBookId, int newChapter) async {
-    final maxChapter = books
+    final maxChapter =
+        books
             .where((b) => b.id == newBookId)
             .map((b) => b.chapterCount)
             .firstOrNull ??
@@ -77,11 +94,59 @@ abstract class _BibleStore with Store {
     chapter = newChapter.clamp(1, maxChapter);
     rangeStart = 0;
     rangeEnd = 0;
-    await _loadVerses();
+    focusVerse = 0;
+    multiSelect = false;
+    selectionAnchor = 0;
+    isLoading = true;
+    try {
+      await _loadVerses();
+    } finally {
+      isLoading = false;
+    }
   }
 
   @action
   Future<void> openChapter(int delta) => open(bookId, chapter + delta);
+
+  /// Buka satu ayat dari sheet Pilih Ayat, sorot, lalu gulir ke paling atas.
+  @action
+  Future<void> openVerse(int newBookId, int newChapter, int verse) async {
+    await open(newBookId, newChapter);
+    rangeStart = verse;
+    rangeEnd = verse;
+    _focusOn(verse);
+  }
+
+  /// Mulai pilih rentang dari satu ayat (tekan lama).
+  @action
+  void startSelection(int verse) {
+    multiSelect = true;
+    selectionAnchor = verse;
+    rangeStart = verse;
+    rangeEnd = verse;
+  }
+
+  /// Perluas rentang sampai ayat yang diketuk.
+  @action
+  void extendSelection(int verse) {
+    if (!multiSelect || selectionAnchor == 0) return;
+    rangeStart = verse < selectionAnchor ? verse : selectionAnchor;
+    rangeEnd = verse > selectionAnchor ? verse : selectionAnchor;
+  }
+
+  @action
+  void clearSelection() {
+    multiSelect = false;
+    selectionAnchor = 0;
+    rangeStart = 0;
+    rangeEnd = 0;
+  }
+
+  @action
+  void _focusOn(int verse) {
+    focusVerse = verse;
+    focusToken++;
+  }
 
   @action
   Future<void> _loadVerses() async {
@@ -122,5 +187,6 @@ abstract class _BibleStore with Store {
     await open(book.id, ref.chapter);
     rangeStart = ref.wholeChapter ? 0 : ref.startVerse;
     rangeEnd = ref.wholeChapter ? 0 : ref.endVerse;
+    if (!ref.wholeChapter) _focusOn(ref.startVerse);
   }
 }

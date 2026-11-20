@@ -8,7 +8,10 @@ import 'harness.dart';
 
 /// Tiap layar mockup dirender pada 390×844 (ukuran frame FigCraft).
 void main() {
-  Future<void> at390x844(WidgetTester tester, Future<void> Function() body) async {
+  Future<void> at390x844(
+    WidgetTester tester,
+    Future<void> Function() body,
+  ) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -66,8 +69,16 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Rekaman suara'));
       await tester.pumpAndSettle();
-      expect(find.text('Rekaman suara'), findsOneWidget);
+      // Di host test (bukan web) perekaman tidak tersedia: dialog harus
+      // menampilkan pesan yang jelas, bukan diam saja.
+      expect(find.text('Rekam suara'), findsOneWidget);
+      expect(
+        find.text('Perekaman tidak didukung di browser ini.'),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Batal'));
+      await tester.pumpAndSettle();
     });
   });
 
@@ -124,6 +135,28 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.text, 'terang pertama');
       expect(controller.serialize(), '**terang** pertama');
+    });
+  });
+
+  testWidgets('bagikan membuat gambar kartu PNG', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/baca'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.textContaining('Berfirmanlah Allah'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Bagikan'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Simpan gambar kartu'));
+      await tester.pumpAndSettle();
+
+      // Gagal membuat PNG akan memunculkan pesan khusus; penyimpanan ke
+      // perangkat di host test memang tidak tersedia.
+      expect(find.text('Gambar ayat gagal dibuat.'), findsNothing);
+      expect(tester.takeException(), isNull);
     });
   });
 }

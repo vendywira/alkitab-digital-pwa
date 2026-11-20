@@ -25,9 +25,7 @@ Future<void> showReferencePicker(BuildContext context) {
           }
         },
         onOpenVerse: (bookId, chapter, verse) async {
-          await scope.bible.open(bookId, chapter);
-          scope.bible.rangeStart = verse;
-          scope.bible.rangeEnd = verse;
+          await scope.bible.openVerse(bookId, chapter, verse);
           if (context.mounted) {
             Navigator.of(context).pop();
             context.go('/baca');
@@ -146,8 +144,9 @@ class _ReferencePickerState extends State<_ReferencePicker> {
 
   Widget _browse() {
     final books = widget.scope.bible.books as List<BookRow>;
-    final filtered =
-        books.where((b) => testament == 0 ? b.id <= 39 : b.id > 39).toList();
+    final filtered = books
+        .where((b) => testament == 0 ? b.id <= 39 : b.id > 39)
+        .toList();
     final book = books.where((b) => b.id == bookId).firstOrNull;
     final chapterCount = book?.chapterCount ?? 1;
     final verseCount = chapterVerses.length;
@@ -253,8 +252,12 @@ class _ReferencePickerState extends State<_ReferencePicker> {
         const SizedBox(height: AppTokens.space8),
         _grid([
           for (var v = 1; v <= verseCount; v++)
-            _cell('$v', v == verse, () => setState(() => verse = v),
-                fontSize: AppTokens.fs12),
+            _cell(
+              '$v',
+              v == verse,
+              () => setState(() => verse = v),
+              fontSize: AppTokens.fs12,
+            ),
         ]),
         const SizedBox(height: AppTokens.space16),
         AppButton(
@@ -279,8 +282,8 @@ class _ReferencePickerState extends State<_ReferencePicker> {
     final count = typed == null
         ? '—'
         : typed!.wholeChapter
-            ? 'Seluruh pasal'
-            : '${typed!.endVerse - typed!.startVerse + 1} ayat';
+        ? 'Seluruh pasal'
+        : '${typed!.endVerse - typed!.startVerse + 1} ayat';
 
     return SingleChildScrollView(
       child: Column(
@@ -308,8 +311,7 @@ class _ReferencePickerState extends State<_ReferencePicker> {
                       fontSize: AppTokens.fs15,
                       color: AppTokens.textOf(context),
                     ),
-                    onChanged: (v) =>
-                        setState(() => typed = parseReference(v)),
+                    onChanged: (v) => setState(() => typed = parseReference(v)),
                     decoration: InputDecoration(
                       isCollapsed: true,
                       border: InputBorder.none,
@@ -332,7 +334,10 @@ class _ReferencePickerState extends State<_ReferencePicker> {
                 label,
                 style: AppText.cardRef.copyWith(fontSize: AppTokens.fs13),
               ),
-              Text(count, style: AppText.meta11.copyWith(fontSize: AppTokens.fs12)),
+              Text(
+                count,
+                style: AppText.meta11.copyWith(fontSize: AppTokens.fs12),
+              ),
             ],
           ),
           const SizedBox(height: AppTokens.space8),
@@ -366,8 +371,7 @@ class _ReferencePickerState extends State<_ReferencePicker> {
                         color: AppTokens.isDark(context)
                             ? AppTokens.darkSurface
                             : AppTokens.bg,
-                        borderRadius:
-                            BorderRadius.circular(AppTokens.radius16),
+                        borderRadius: BorderRadius.circular(AppTokens.radius16),
                       ),
                       child: Text(chip, style: AppText.chip12),
                     ),
@@ -425,8 +429,12 @@ class _ReferencePickerState extends State<_ReferencePicker> {
     );
   }
 
-  Widget _cell(String label, bool selected, VoidCallback onTap,
-      {required double fontSize}) {
+  Widget _cell(
+    String label,
+    bool selected,
+    VoidCallback onTap, {
+    required double fontSize,
+  }) {
     return GestureDetector(
       onTap: onTap,
       child: Container(

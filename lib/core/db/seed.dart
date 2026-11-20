@@ -52,7 +52,9 @@ class SeedService {
   /// Menulis DB konten saat instalasi. Setelah ini koneksi dibuka read-only.
   static Future<void> seedContent(ContentDb db) async {
     await db.transaction(() async {
-      await db.into(db.translations).insert(
+      await db
+          .into(db.translations)
+          .insert(
             TranslationsCompanion.insert(
               id: 'tb',
               name: 'Terjemahan Baru',
@@ -65,7 +67,9 @@ class SeedService {
           );
 
       for (final b in canonBooks) {
-        await db.into(db.books).insert(
+        await db
+            .into(db.books)
+            .insert(
               BooksCompanion.insert(
                 id: Value(b.order),
                 name: b.name,
@@ -82,7 +86,9 @@ class SeedService {
         for (final chapter in book.value.entries) {
           for (var i = 0; i < chapter.value.length; i++) {
             final number = i + 1;
-            await db.into(db.verses).insert(
+            await db
+                .into(db.verses)
+                .insert(
                   VersesCompanion.insert(
                     id: Value(verseId(order, chapter.key, number)),
                     bookId: order,

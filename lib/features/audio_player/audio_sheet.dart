@@ -18,7 +18,7 @@ Future<void> showAudioSheet(BuildContext context) {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '${scope.bible.title} · ${scope.bible.translation} · 8:45',
+            '${scope.bible.title} · ${scope.bible.translation}',
             style: AppText.meta11,
           ),
           const SizedBox(height: AppTokens.space16),
@@ -34,8 +34,7 @@ Future<void> showAudioSheet(BuildContext context) {
                   ClipRRect(
                     borderRadius: BorderRadius.circular(3),
                     child: LinearProgressIndicator(
-                      value:
-                          (position.inMilliseconds / total).clamp(0.0, 1.0),
+                      value: (position.inMilliseconds / total).clamp(0.0, 1.0),
                       minHeight: 6,
                       backgroundColor: AppTokens.primarySoft,
                       color: AppTokens.primary,
@@ -67,7 +66,10 @@ Future<void> showAudioSheet(BuildContext context) {
               GestureDetector(
                 onTap: () async {
                   if (store.position == Duration.zero && !store.playing) {
-                    await store.playChapter();
+                    await store.playChapter(
+                      bookId: scope.bible.bookId,
+                      chapter: scope.bible.chapter,
+                    );
                   } else {
                     await store.toggle();
                   }
@@ -98,8 +100,9 @@ Future<void> showAudioSheet(BuildContext context) {
                 onTap: store.cycleSpeed,
                 child: Container(
                   height: 30,
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: AppTokens.space12),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTokens.space12,
+                  ),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: AppTokens.primarySoft,
@@ -124,11 +127,14 @@ Future<void> showAudioSheet(BuildContext context) {
           const SizedBox(height: AppTokens.space16),
           SheetAction(
             icon: Icons.download_outlined,
-            label: 'Unduh audio · 4,2 MB',
+            label: 'Unduh audio pasal',
             onTap: () {
               ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
-                  content: Text('Audio belum tersedia untuk diunduh.'),
+                  content: Text(
+                    'Paket audio belum tersedia di server. Audio pasal hanya '
+                    'bisa diputar bila paketnya sudah diunduh.',
+                  ),
                 ),
               );
             },
