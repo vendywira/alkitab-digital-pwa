@@ -42,4 +42,8 @@ void main() {
     final t = await db.translation();
     expect(t?.abbreviation, 'TB');
   });
+
+  test('verseCount menghitung baris verses', () async {
+    expect(await db.verseCount(), 14);
+  });
 }

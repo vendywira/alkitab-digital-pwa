@@ -67,6 +67,11 @@ class ContentDb extends _$ContentDb {
   Future<VerseRow?> verseById(int id) =>
       (select(verses)..where((v) => v.id.equals(id))).getSingleOrNull();
 
+  Future<int> verseCount() async {
+    final row = await customSelect('SELECT COUNT(*) AS c FROM verses').getSingle();
+    return row.read<int>('c');
+  }
+
   /// Wajib lewat `idx_verses_lookup` (book_id, chapter, verse).
   Future<List<VerseRow>> chapterVerses(int bookId, int chapter) => (select(verses)
         ..where((v) => v.bookId.equals(bookId) & v.chapter.equals(chapter))
