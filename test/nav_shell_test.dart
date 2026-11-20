@@ -17,6 +17,6 @@ void main() {
     await tester.tap(find.text('Cari'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Cari ayat, catatan, bookmark'), findsOneWidget);
+    expect(find.text('Cari ayat, perikop, catatan, bookmark'), findsOneWidget);
   });
 }

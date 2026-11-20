@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:go_router/go_router.dart';
@@ -60,7 +62,34 @@ class _ReaderScreenState extends State<ReaderScreen> {
   /// Geser satu jari setelah cubit tidak boleh membalik pasal.
   bool _suppressSwipe = false;
 
+  /// Chip ukuran teks melayang: redup kalau tidak ada gerakan.
+  static const _fadedOpacity = 0.2;
+  double _zoomOpacity = 1;
+  Timer? _zoomIdle;
+
+  @override
+  void initState() {
+    super.initState();
+    _pokeZoom();
+  }
+
+  @override
+  void dispose() {
+    _zoomIdle?.cancel();
+    super.dispose();
+  }
+
+  /// Tampilkan chip lagi, lalu redupkan setelah 2 detik tanpa gerakan.
+  void _pokeZoom() {
+    _zoomIdle?.cancel();
+    if (_zoomOpacity != 1) setState(() => _zoomOpacity = 1);
+    _zoomIdle = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _zoomOpacity = _fadedOpacity);
+    });
+  }
+
   void _onPointerDown(PointerDownEvent event) {
+    _pokeZoom();
     _pointers[event.pointer] = event.position;
     if (_pointers.length != 2) return;
     final points = _pointers.values.toList();
@@ -76,6 +105,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     if (!_pointers.containsKey(event.pointer)) return;
     _pointers[event.pointer] = event.position;
     if (!_pinching || _pointers.length != 2 || _pinchStartDistance <= 0) return;
+    _pokeZoom();
     final points = _pointers.values.toList();
     final distance = (points.first - points.last).distance;
     AppScope.of(context).settings.previewTextScale(
@@ -96,10 +126,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
     return Observer(
       builder: (_) {
         final bible = scope.bible;
-        // Judul perikop pasal = perikop yang memuat ayat 1 (bisa warisan pasal
-        // sebelumnya). Null hanya di Kid 1:1 (superskripsi).
         final verses = bible.verses.toList();
-        final pericope = verses.firstOrNull?.pericope ?? 'Pasal ${bible.chapter}';
         // Dibaca di dalam Observer supaya judul, penyorotan, dan daftar ayat
         // ikut berubah saat pasal diganti.
         final colors = <int, Color?>{
@@ -121,128 +148,147 @@ class _ReaderScreenState extends State<ReaderScreen> {
               ),
             ],
           ),
-          body: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+          body: Stack(
             children: [
-              Expanded(
-                child: bible.isLoading
-                    ? const Center(child: CircularProgressIndicator())
-                    : Listener(
-                        onPointerDown: _onPointerDown,
-                        onPointerMove: _onPointerMove,
-                        onPointerUp: _onPointerEnd,
-                        onPointerCancel: _onPointerEnd,
-                        child: GestureDetector(
-                          onHorizontalDragEnd: (d) {
-                            if (_suppressSwipe) {
-                              _suppressSwipe = false;
-                              return;
-                            }
-                            if (_pinching) return;
-                            final v = d.primaryVelocity ?? 0;
-                            if (v < -200) bible.openChapter(1);
-                            if (v > 200) bible.openChapter(-1);
-                          },
-                          child: VerseList(
-                            pericope: pericope,
-                            verses: verses,
-                            highlightColorOf: (id) => colors[id],
-                            isSelected: bible.inRange,
-                            onTapVerse: (v) {
-                              if (bible.multiSelect) {
-                                bible.extendSelection(
-                                  v.verse,
-                                  bookId: v.bookId,
-                                  chapter: v.chapter,
-                                );
-                                return;
-                              }
-                              showVerseActions(
-                                context,
-                                verse: v,
-                                reference: referenceOf(bible.books, v),
-                              );
-                            },
-                            onLongPressVerse: (v) {
-                              if (bible.multiSelect) {
-                                bible.extendSelection(
-                                  v.verse,
-                                  bookId: v.bookId,
-                                  chapter: v.chapter,
-                                );
-                              } else {
-                                bible.startSelection(
-                                  v.verse,
-                                  bookId: v.bookId,
-                                  chapter: v.chapter,
-                                );
-                              }
-                            },
-                            chapterTitleOf: (v) =>
-                                '${bookNameOf(bible.books, v.bookId)} '
-                                '${v.chapter}',
-                            onChapterVisible: bible.showChapter,
-                            onLoadMore: bible.appendNextChapter,
-                            hasMore: bible.hasNextChapter,
-                            focusVerse: bible.focusVerse,
-                            focusToken: bible.focusToken,
-                            textScale: scope.settings.textScale,
-                            physics: _pinching
-                                ? const NeverScrollableScrollPhysics()
-                                : null,
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: bible.isLoading
+                        ? const Center(child: CircularProgressIndicator())
+                        : Listener(
+                            onPointerDown: _onPointerDown,
+                            onPointerMove: _onPointerMove,
+                            onPointerUp: _onPointerEnd,
+                            onPointerCancel: _onPointerEnd,
+                            child: GestureDetector(
+                              onHorizontalDragEnd: (d) {
+                                if (_suppressSwipe) {
+                                  _suppressSwipe = false;
+                                  return;
+                                }
+                                if (_pinching) return;
+                                final v = d.primaryVelocity ?? 0;
+                                if (v < -200) bible.openChapter(1);
+                                if (v > 200) bible.openChapter(-1);
+                              },
+                              child: NotificationListener<ScrollNotification>(
+                                onNotification: (_) {
+                                  _pokeZoom();
+                                  return false;
+                                },
+                                child: VerseList(
+                                  verses: verses,
+                                  highlightColorOf: (id) => colors[id],
+                                  isSelected: bible.inRange,
+                                  onTapVerse: (v) {
+                                    if (bible.multiSelect) {
+                                      bible.extendSelection(
+                                        v.verse,
+                                        bookId: v.bookId,
+                                        chapter: v.chapter,
+                                      );
+                                      return;
+                                    }
+                                    showVerseActions(
+                                      context,
+                                      verse: v,
+                                      reference: referenceOf(bible.books, v),
+                                    );
+                                  },
+                                  onLongPressVerse: (v) {
+                                    if (bible.multiSelect) {
+                                      bible.extendSelection(
+                                        v.verse,
+                                        bookId: v.bookId,
+                                        chapter: v.chapter,
+                                      );
+                                    } else {
+                                      bible.startSelection(
+                                        v.verse,
+                                        bookId: v.bookId,
+                                        chapter: v.chapter,
+                                      );
+                                    }
+                                  },
+                                  onChapterVisible: bible.showChapter,
+                                  onLoadMore: bible.appendNextChapter,
+                                  hasMore: bible.hasNextChapter,
+                                  focusVerse: bible.focusVerse,
+                                  focusToken: bible.focusToken,
+                                  textScale: scope.settings.textScale,
+                                  physics: _pinching
+                                      ? const NeverScrollableScrollPhysics()
+                                      : null,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
+                  ),
+                  if (bible.multiSelect)
+                    _SelectionBar(
+                      count: bible.rangeEnd - bible.rangeStart + 1,
+                      onHighlight: () async {
+                        final color = await showRangeHighlightSheet(context);
+                        if (color == null) return;
+                        final ids = [
+                          for (final v in verses)
+                            if (bible.inRange(v)) v.id,
+                        ];
+                        await scope.highlights.setHighlights(
+                          ids,
+                          color.isEmpty ? null : color,
+                        );
+                        bible.clearSelection();
+                      },
+                      onNote: () {
+                        final first = verses
+                            .where(
+                              (v) =>
+                                  v.verse == bible.rangeStart &&
+                                  bible.inRange(v),
+                            )
+                            .firstOrNull;
+                        if (first == null) return;
+                        final ref = referenceRangeOf(
+                          bible.books,
+                          bible.bookId,
+                          bible.chapter,
+                          bible.rangeStart,
+                          bible.rangeEnd,
+                        );
+                        final last = verses
+                            .where(
+                              (v) =>
+                                  v.verse == bible.rangeEnd && bible.inRange(v),
+                            )
+                            .firstOrNull;
+                        bible.clearSelection();
+                        context.push(
+                          '/catatan/baru?verseId=${first.id}'
+                          '&endVerseId=${last?.id ?? first.id}'
+                          '&ref=${Uri.encodeComponent(ref)}',
+                        );
+                      },
+                      onCancel: bible.clearSelection,
+                    ),
+                ],
               ),
-              if (bible.multiSelect)
-                _SelectionBar(
-                  count: bible.rangeEnd - bible.rangeStart + 1,
-                  onHighlight: () async {
-                    final color = await showRangeHighlightSheet(context);
-                    if (color == null) return;
-                    final ids = [
-                      for (final v in verses)
-                        if (bible.inRange(v)) v.id,
-                    ];
-                    await scope.highlights.setHighlights(
-                      ids,
-                      color.isEmpty ? null : color,
-                    );
-                    bible.clearSelection();
-                  },
-                  onNote: () {
-                    final first = verses
-                        .where(
-                          (v) =>
-                              v.verse == bible.rangeStart && bible.inRange(v),
-                        )
-                        .firstOrNull;
-                    if (first == null) return;
-                    final ref = referenceRangeOf(
-                      bible.books,
-                      bible.bookId,
-                      bible.chapter,
-                      bible.rangeStart,
-                      bible.rangeEnd,
-                    );
-                    final last = verses
-                        .where(
-                          (v) => v.verse == bible.rangeEnd && bible.inRange(v),
-                        )
-                        .firstOrNull;
-                    bible.clearSelection();
-                    context.push(
-                      '/catatan/baru?verseId=${first.id}'
-                      '&endVerseId=${last?.id ?? first.id}'
-                      '&ref=${Uri.encodeComponent(ref)}',
-                    );
-                  },
-                  onCancel: bible.clearSelection,
-                )
-              else
-                _ZoomRow(
-                  percent: scope.settings.zoomPercent,
-                  onTap: scope.settings.cycleZoom,
+              if (!bible.multiSelect && !bible.isLoading)
+                Positioned(
+                  right: AppTokens.space16,
+                  bottom: AppTokens.space12,
+                  child: AnimatedOpacity(
+                    opacity: _zoomOpacity,
+                    duration: const Duration(milliseconds: 300),
+                    child: _ZoomChip(
+                      percent: scope.settings.zoomPercent,
+                      onTap: () {
+                        scope.settings.cycleZoom();
+                        _pokeZoom();
+                      },
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -326,54 +372,42 @@ class _TranslationChip extends StatelessWidget {
   }
 }
 
-/// Baris bawah 100 px: hint cubit + chip "Aa 100%".
-class _ZoomRow extends StatelessWidget {
-  const _ZoomRow({required this.percent, required this.onTap});
+/// Chip "Aa 100%" melayang di atas daftar ayat, berbentuk kapsul seperti
+/// semula; meredup sendiri saat tidak ada gerakan.
+class _ZoomChip extends StatelessWidget {
+  const _ZoomChip({required this.percent, required this.onTap});
 
   final int percent;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    // Hanya chip ukuran teks yang tersisa; tanpa blok latar agar daftar ayat
-    // memakai ruang layar lebih banyak.
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(
-        AppTokens.space16,
-        AppTokens.space4,
-        AppTokens.space16,
-        AppTokens.space6,
-      ),
-      child: Align(
-        alignment: Alignment.centerRight,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            key: const Key('reader-zoom'),
-            height: 30,
-            padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
-            decoration: BoxDecoration(
-              color: AppTokens.surfaceOf(context),
-              borderRadius: BorderRadius.circular(AppTokens.radius16),
-              border: Border.all(color: AppTokens.borderOf(context)),
+    return GestureDetector(
+      key: const Key('reader-zoom'),
+      onTap: onTap,
+      child: Container(
+        height: 30,
+        padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
+        decoration: BoxDecoration(
+          color: AppTokens.surfaceOf(context),
+          borderRadius: BorderRadius.circular(AppTokens.radius16),
+          border: Border.all(color: AppTokens.borderOf(context)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Aa',
+              style: TextStyle(
+                fontFamily: AppTokens.fontFamily,
+                fontSize: AppTokens.fs13,
+                fontWeight: FontWeight.bold,
+                color: AppTokens.primary,
+              ),
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Text(
-                  'Aa',
-                  style: TextStyle(
-                    fontFamily: AppTokens.fontFamily,
-                    fontSize: AppTokens.fs13,
-                    fontWeight: FontWeight.bold,
-                    color: AppTokens.primary,
-                  ),
-                ),
-                const SizedBox(width: AppTokens.space4),
-                Text('$percent%', style: AppText.meta11),
-              ],
-            ),
-          ),
+            const SizedBox(width: AppTokens.space4),
+            Text('$percent%', style: AppText.meta11),
+          ],
         ),
       ),
     );

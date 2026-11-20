@@ -1,3 +1,4 @@
+import 'package:alkitab_pwa/app/theme/tokens.dart';
 import 'package:alkitab_pwa/core/db/content_db.dart';
 import 'package:alkitab_pwa/core/utils/verse_id.dart';
 import 'package:alkitab_pwa/features/reader/verse_list.dart';
@@ -19,7 +20,7 @@ void main() {
         chapter: 5,
         verse: 1,
         verseText: 'a',
-        pericope: 'Ucapan bahagia',
+        pericope: 'Ucapan Bahagia',
       ),
       VerseRow(
         id: 40005002,
@@ -27,7 +28,7 @@ void main() {
         chapter: 5,
         verse: 2,
         verseText: 'b',
-        pericope: 'Ucapan bahagia',
+        pericope: 'Ucapan Bahagia',
       ),
       VerseRow(
         id: 40005003,
@@ -35,15 +36,15 @@ void main() {
         chapter: 5,
         verse: 3,
         verseText: 'c',
-        pericope: 'Garam dunia dan terang dunia',
+        pericope: 'Garam Dunia dan Terang Dunia',
       ),
     ];
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
           body: VerseList(
-            pericope: 'Ucapan bahagia',
             verses: rows,
+            textScale: 1.5,
             highlightColorOf: (_) => null,
             isSelected: (_) => false,
             onTapVerse: (_) {},
@@ -51,8 +52,14 @@ void main() {
         ),
       ),
     );
-    expect(find.text('Ucapan bahagia'), findsOneWidget);
-    expect(find.text('Garam dunia dan terang dunia'), findsOneWidget);
+    expect(find.text('Ucapan Bahagia'), findsOneWidget);
+    final heading = tester.widget<Text>(
+      find.text('Garam Dunia dan Terang Dunia'),
+    );
+    expect(heading.textAlign, TextAlign.center);
+    expect(heading.maxLines, null);
+    expect(heading.overflow, null);
+    expect(heading.style!.fontSize, AppTokens.fs17 * 1.5);
   });
 
   testWidgets('reader menampilkan Kejadian 1 dan aksi ayat', (tester) async {
@@ -63,7 +70,10 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Kejadian 1'), findsOneWidget);
-    expect(find.text('Allah menciptakan langit dan bumi serta isinya'), findsOneWidget);
+    expect(
+      find.text('Allah Menciptakan Langit dan Bumi serta Isinya'),
+      findsOneWidget,
+    );
     expect(
       find.textContaining('Pada mulanya Allah menciptakan langit dan bumi.'),
       findsWidgets,
@@ -250,7 +260,7 @@ void main() {
     addTearDown(h.close);
 
     // Tambah ayat supaya daftar pasal cukup panjang untuk digulir.
-    for (var n = 6; n <= 40; n++) {
+    for (var n = 6; n <= 80; n++) {
       await h.content
           .into(h.content.verses)
           .insert(
@@ -288,6 +298,34 @@ void main() {
     final listTop = tester.getTopLeft(find.byType(ListView)).dy;
     expect(tester.getTopLeft(target).dy, closeTo(listTop, 1));
     expect(tester.widget<ui.VerseRow>(target).selected, isTrue);
+  });
+
+  testWidgets('chip ukuran teks melayang dan meredup saat diam', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    AnimatedOpacity chip() => tester.widget<AnimatedOpacity>(
+      find.ancestor(
+        of: find.byKey(const Key('reader-zoom')),
+        matching: find.byType(AnimatedOpacity),
+      ),
+    );
+
+    expect(chip().opacity, 1);
+    // Tanpa gerakan: chip jadi transparan.
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pumpAndSettle();
+    expect(chip().opacity, lessThan(0.5));
+
+    // Gulir = ada gerakan: chip tampil lagi.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -100));
+    await tester.pump();
+    expect(chip().opacity, 1);
   });
 
   testWidgets('chip nama kitab selebar teksnya, bukan seluruh app bar', (
@@ -333,7 +371,8 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Demikianlah diselesaikan'), findsOneWidget);
-    expect(find.text('Kejadian 2'), findsOneWidget);
+    // Kitab/pasal hanya di breadcrumb atas, tidak diulang di daftar ayat.
+    expect(find.text('Kejadian 2'), findsNothing);
   });
 
   testWidgets('pindah pasal menyeberang ke kitab berikutnya', (tester) async {

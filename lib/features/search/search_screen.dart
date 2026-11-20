@@ -68,7 +68,7 @@ class _SearchScreenState extends State<SearchScreen> {
               children: [
                 SearchField(
                   controller: controller,
-                  hint: 'Cari ayat, catatan, bookmark',
+                  hint: 'Cari ayat, perikop, catatan, bookmark',
                   height: 44,
                   onChanged: (v) {
                     setState(() => query = v);
@@ -91,14 +91,17 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
                 const SizedBox(height: AppTokens.space12),
                 if (query.length >= 2)
-                  Text('$total hasil untuk “$query”', style: AppText.meta11),
+                  Text(
+                    '$total hasil untuk “$query” · ${bible.translation}',
+                    style: AppText.meta11,
+                  ),
                 const SizedBox(height: AppTokens.space12),
                 Expanded(
                   child: query.length < 2
                       ? const EmptyState(
                           icon: Icons.search,
                           title: 'Mulai mengetik',
-                          message: 'Cari ayat, catatan, atau bookmark.',
+                          message: 'Cari ayat, perikop, catatan, atau bookmark.',
                         )
                       : ListView(
                           padding: const EdgeInsets.only(
@@ -112,8 +115,13 @@ class _SearchScreenState extends State<SearchScreen> {
                                 _VerseResult(
                                   reference:
                                       '${_bookName(bible.books, v.bookId)} '
-                                      '${v.chapter}:${v.verse}',
+                                      '${v.chapter}:${v.verse} · '
+                                      '${bible.translation}',
                                   text: v.verseText,
+                                  pericope: (v.pericope ?? '').toLowerCase()
+                                          .contains(q)
+                                      ? v.pericope
+                                      : null,
                                   query: query,
                                   onTap: () async {
                                     await bible.open(v.bookId, v.chapter);
@@ -233,12 +241,16 @@ class _VerseResult extends StatelessWidget {
     required this.text,
     required this.query,
     required this.onTap,
+    this.pericope,
   });
 
   final String reference;
   final String text;
   final String query;
   final VoidCallback onTap;
+
+  /// Diisi kalau hasil cocok lewat judul perikop, bukan teks ayat.
+  final String? pericope;
 
   @override
   Widget build(BuildContext context) {
@@ -247,6 +259,13 @@ class _VerseResult extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (pericope != null) ...[
+            Text(
+              pericope!,
+              style: AppText.meta11.copyWith(color: AppTokens.mutedOf(context)),
+            ),
+            const SizedBox(height: AppTokens.space4),
+          ],
           Text(reference, style: AppText.cardRef),
           const SizedBox(height: AppTokens.space6),
           Text.rich(

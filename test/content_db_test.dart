@@ -41,6 +41,15 @@ void main() {
     expect(hits.length, greaterThanOrEqualTo(3));
   });
 
+  test('cari judul perikop hanya di ayat pembuka', () async {
+    final hits = await db.searchVerses('gembalaku');
+    expect(hits.length, 1);
+    expect(hits.single.bookId, 19);
+    expect(hits.single.chapter, 23);
+    expect(hits.single.verse, 1);
+    expect(hits.single.pericope, 'TUHAN, Gembalaku yang Baik');
+  });
+
   test('translation tersedia', () async {
     final t = await db.translation();
     expect(t?.abbreviation, 'TB');

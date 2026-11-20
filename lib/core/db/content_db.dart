@@ -88,12 +88,37 @@ class ContentDb extends _$ContentDb {
             ..orderBy([(v) => OrderingTerm.asc(v.verse)]))
           .get();
 
-  Future<List<VerseRow>> searchVerses(String query, {int limit = 50}) {
+  /// Cocokkan teks ayat DAN judul perikop. Judul perikop hanya menghasilkan
+  /// satu baris (ayat pembuka perikop), bukan seluruh ayat dalam perikop.
+  Future<List<VerseRow>> searchVerses(String query, {int limit = 50}) async {
     final q = '%${query.replaceAll('%', '')}%';
-    return (select(verses)
-          ..where((v) => v.verseText.like(q))
-          ..limit(limit))
-        .get();
+    final rows = await customSelect(
+      '''
+      SELECT v.* FROM verses v
+      WHERE v.text LIKE ?
+         OR (v.pericope LIKE ?
+             AND (v.verse = 1 OR (
+               SELECT p.pericope FROM verses p
+               WHERE p.book_id = v.book_id AND p.chapter = v.chapter
+                 AND p.verse = v.verse - 1
+             ) IS NOT v.pericope))
+      ORDER BY v.book_id, v.chapter, v.verse
+      LIMIT ?
+      ''',
+      variables: [Variable(q), Variable(q), Variable(limit)],
+      readsFrom: {verses},
+    ).get();
+    return [
+      for (final r in rows)
+        VerseRow(
+          id: r.read<int>('id'),
+          bookId: r.read<int>('book_id'),
+          chapter: r.read<int>('chapter'),
+          verse: r.read<int>('verse'),
+          verseText: r.read<String>('text'),
+          pericope: r.readNullable<String>('pericope'),
+        ),
+    ];
   }
 
   Future<TranslationRow?> translation() =>

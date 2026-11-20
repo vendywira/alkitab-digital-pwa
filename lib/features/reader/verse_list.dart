@@ -8,13 +8,11 @@ import '../../shared/widgets/verse_row.dart';
 /// Daftar ayat yang bisa berlanjut ke pasal/kitab berikutnya saat digulir.
 class VerseList extends StatefulWidget {
   const VerseList({
-    required this.pericope,
     required this.verses,
     required this.highlightColorOf,
     required this.isSelected,
     required this.onTapVerse,
     this.onLongPressVerse,
-    this.chapterTitleOf,
     this.onChapterVisible,
     this.onLoadMore,
     this.hasMore = false,
@@ -25,7 +23,6 @@ class VerseList extends StatefulWidget {
     super.key,
   });
 
-  final String pericope;
   final List<db.VerseRow> verses;
   final Color? Function(int verseId) highlightColorOf;
   final bool Function(db.VerseRow verse) isSelected;
@@ -33,9 +30,6 @@ class VerseList extends StatefulWidget {
 
   /// Tekan lama untuk mulai memilih rentang ayat.
   final void Function(db.VerseRow verse)? onLongPressVerse;
-
-  /// Judul untuk pasal lanjutan, mis. "Kejadian 2".
-  final String Function(db.VerseRow verse)? chapterTitleOf;
 
   /// Dipanggil saat guliran masuk ke pasal lain (untuk breadcrumb).
   final void Function(int bookId, int chapter)? onChapterVisible;
@@ -61,24 +55,25 @@ class VerseList extends StatefulWidget {
   State<VerseList> createState() => _VerseListState();
 }
 
+/// Penanda awal pasal: hanya jadi anchor untuk breadcrumb, tidak digambar.
 class _Section {
-  const _Section(this.bookId, this.chapter, this.title);
+  const _Section(this.bookId, this.chapter);
 
   final int bookId;
   final int chapter;
-  final String title;
 
   String get key => '$bookId:$chapter';
 }
 
-/// Judul perikop di tengah pasal (mis. Mat 5:13).
+/// Judul perikop; ditampilkan di awal perikop, termasuk di tengah pasal.
 class _Pericope {
   const _Pericope(this.title);
 
   final String title;
 }
 
-class _VerseListState extends State<VerseList> {  final _keys = <int, GlobalKey>{};
+class _VerseListState extends State<VerseList> {
+  final _keys = <int, GlobalKey>{};
 
   final _chapterKeys = <String, GlobalKey>{};
   int _handledToken = 0;
@@ -201,25 +196,12 @@ class _VerseListState extends State<VerseList> {  final _keys = <int, GlobalKey>
     int? chapter;
     String? previous;
     for (final verse in widget.verses) {
-      final newChapter = verse.bookId != bookId || verse.chapter != chapter;
-      if (newChapter) {
+      if (verse.bookId != bookId || verse.chapter != chapter) {
         bookId = verse.bookId;
         chapter = verse.chapter;
-        items.add(
-          _Section(
-            verse.bookId,
-            verse.chapter,
-            items.isEmpty
-                ? widget.pericope
-                : widget.chapterTitleOf?.call(verse) ??
-                      'Pasal ${verse.chapter}',
-          ),
-        );
+        items.add(_Section(verse.bookId, verse.chapter));
       }
-      // Perikop baru di tengah pasal; ayat 1 pasal pertama sudah jadi judul seksi.
-      if (verse.pericope != null &&
-          verse.pericope != previous &&
-          !(newChapter && items.length == 1)) {
+      if (verse.pericope != null && verse.pericope != previous) {
         items.add(_Pericope(verse.pericope!));
       }
       previous = verse.pericope;
@@ -228,9 +210,10 @@ class _VerseListState extends State<VerseList> {  final _keys = <int, GlobalKey>
     return items;
   }
 
-  Widget _heading(BuildContext context, String title, {Key? key}) {
+  /// Rata tengah, ikut zoom teks, dan membungkus ke baris baru — tidak boleh
+  /// dipotong. Kapitalisasi mengikuti data perikop (EYD), bukan tiap kata.
+  Widget _heading(BuildContext context, String title) {
     return Container(
-      key: key,
       color: AppTokens.surfaceOf(context),
       padding: const EdgeInsets.fromLTRB(
         AppTokens.space16,
@@ -240,9 +223,10 @@ class _VerseListState extends State<VerseList> {  final _keys = <int, GlobalKey>
       ),
       child: Text(
         title,
-        style: AppText.pericope,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
+        textAlign: TextAlign.center,
+        style: AppText.pericope.copyWith(
+          fontSize: AppTokens.fs17 * widget.textScale,
+        ),
       ),
     );
   }
@@ -261,9 +245,7 @@ class _VerseListState extends State<VerseList> {  final _keys = <int, GlobalKey>
           if (i == items.length) return _footer(context);
           final item = items[i];
           if (item is _Section) {
-            return _heading(
-              context,
-              item.title,
+            return SizedBox.shrink(
               key: _chapterKeys.putIfAbsent(item.key, GlobalKey.new),
             );
           }

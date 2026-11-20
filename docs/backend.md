@@ -200,6 +200,10 @@ Implementasi `app.py`:
 - `verses.pericope` = judul perikop yang memuat ayat itu. Ayat sebelum judul
   pertama mewarisi judul pasal sebelumnya (perikop lintas pasal); NULL hanya
   untuk Kid 1:1 (superskripsi).
+- Judul perikop sudah dinormalkan di server (title case EYD): tiap kata kapital
+  kecuali kata depan, kata hubung, partikel, dan kata sandang (`di`, `ke`, `dan`,
+  `yang`, `untuk`, `para`, …); kata pertama judul dan kata pertama setelah
+  `—`/`:` tetap kapital. Klien menampilkan apa adanya dari DB.
 - Data user (`highlights`, `bookmarks`) TIDAK BOLEH ada di sini — itu tanggung jawab `user_data.db` di Flutter.
 
 ---

@@ -50,9 +50,9 @@ const Map<int, Map<int, List<String>>> seedVerses = {
 
 /// Judul perikop contoh, sejajar [`seedVerses`]. Null = ayat tanpa perikop.
 const Map<int, Map<int, String>> seedPericopes = {
-  1: {1: 'Allah menciptakan langit dan bumi serta isinya'},
-  8: {1: 'Elimelekh pindah ke Moab'},
-  19: {23: 'TUHAN, gembalaku yang baik'},
+  1: {1: 'Allah Menciptakan Langit dan Bumi serta Isinya'},
+  8: {1: 'Elimelekh Pindah ke Moab'},
+  19: {23: 'TUHAN, Gembalaku yang Baik'},
   43: {3: 'Percakapan dengan Nikodemus'},
 };
 
