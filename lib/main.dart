@@ -6,6 +6,7 @@ import 'app/app.dart';
 import 'app/routes/router.dart';
 import 'app/scope.dart';
 import 'core/db/db_manager.dart';
+import 'core/services/content_package.dart';
 import 'core/network/api_client.dart';
 import 'core/services/audio_service.dart';
 import 'core/services/download_service.dart';
@@ -25,7 +26,10 @@ Future<void> main() async {
   GoogleFonts.config.allowRuntimeFetching = false;
 
   final prefs = await SharedPreferences.getInstance();
-  final manager = await DbManager.open(prefs);
+  final manager = await DbManager.open(
+    prefs,
+    version: prefs.getInt(contentVersionKey) ?? 0,
+  );
 
   final settings = SettingsStore(prefs)..load();
   final bible = BibleStore(manager.content);
