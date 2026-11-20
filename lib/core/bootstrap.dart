@@ -88,7 +88,7 @@ Future<AppDeps> bootstrap(
     highlights: highlights,
     settings: settings,
     downloads: DownloadStore(api, downloader),
-    sync: SyncStore(SyncService(api, downloader, manager.user, prefs)),
+    sync: SyncStore(SyncService(api, downloader, manager.user, prefs, storage)),
     audio: AudioStore(audioService),
     video: VideoStore(VideoService()),
     storage: storage,
