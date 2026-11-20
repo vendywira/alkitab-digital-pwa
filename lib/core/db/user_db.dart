@@ -16,7 +16,11 @@ class Highlights extends Table {
 class Notes extends Table {
   IntColumn get id => integer().autoIncrement()();
   IntColumn get verseId => integer()();
+  TextColumn get title => text().withDefault(const Constant(''))();
   TextColumn get body => text()();
+
+  /// Ayat terakhir rentang referensi; null berarti satu ayat saja.
+  IntColumn get refEndVerseId => integer().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
   TextColumn get importedFrom => text().nullable()();
@@ -53,6 +57,9 @@ class Attachments extends Table {
   TextColumn get storageKey => text()();
   IntColumn get bytesSize => integer().withDefault(const Constant(0))();
   IntColumn get durationMs => integer().withDefault(const Constant(0))();
+
+  /// Posisi (offset teks) tempat lampiran ditampilkan; null = di akhir.
+  IntColumn get position => integer().nullable()();
 }
 
 @DataClassName('SettingRow')
@@ -91,7 +98,21 @@ class UserDb extends _$UserDb {
   UserDb(super.e);
 
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => 3;
+
+  @override
+  MigrationStrategy get migration => MigrationStrategy(
+    onCreate: (m) => m.createAll(),
+    onUpgrade: (m, from, to) async {
+      if (from < 2) {
+        await m.addColumn(notes, notes.title);
+        await m.addColumn(notes, notes.refEndVerseId);
+      }
+      if (from < 3) {
+        await m.addColumn(attachments, attachments.position);
+      }
+    },
+  );
 
   Future<void> setHighlight(int verseId, String color) =>
       into(highlights).insertOnConflictUpdate(
@@ -125,6 +146,8 @@ class UserDb extends _$UserDb {
     int? id,
     required int verseId,
     required String body,
+    String title = '',
+    int? refEndVerseId,
     List<int> tagIds = const [],
   }) async {
     return transaction(() async {
@@ -133,12 +156,17 @@ class UserDb extends _$UserDb {
               NotesCompanion.insert(
                 verseId: verseId,
                 body: body,
+                title: Value(title),
+                refEndVerseId: Value(refEndVerseId),
                 updatedAt: Value(DateTime.now()),
               ),
             )
           : (await (update(notes)..where((n) => n.id.equals(id))).write(
                   NotesCompanion(
+                    verseId: Value(verseId),
                     body: Value(body),
+                    title: Value(title),
+                    refEndVerseId: Value(refEndVerseId),
                     updatedAt: Value(DateTime.now()),
                   ),
                 )) ==
@@ -246,6 +274,7 @@ class UserDb extends _$UserDb {
           storageKey: r.storageKey,
           bytesSize: Value(r.bytesSize),
           durationMs: Value(r.durationMs),
+          position: Value(r.position),
         ),
       );
     }

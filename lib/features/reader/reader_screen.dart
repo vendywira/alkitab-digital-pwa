@@ -231,9 +231,15 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       bible.rangeStart,
                       bible.rangeEnd,
                     );
+                    final last = verses
+                        .where(
+                          (v) => v.verse == bible.rangeEnd && bible.inRange(v),
+                        )
+                        .firstOrNull;
                     bible.clearSelection();
                     context.push(
                       '/catatan/baru?verseId=${first.id}'
+                      '&endVerseId=${last?.id ?? first.id}'
                       '&ref=${Uri.encodeComponent(ref)}',
                     );
                   },
@@ -335,51 +341,46 @@ class _ZoomRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      height: AppTokens.zoomRowHeight,
-      color: AppTokens.bgOf(context),
-      padding: const EdgeInsets.symmetric(horizontal: AppTokens.space16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Expanded(
-            child: Text(
-              'Cubit teks atau ketuk chip Aa untuk zoom',
-              maxLines: 2,
-              style: AppText.meta11,
+    // Hanya chip ukuran teks yang tersisa; tanpa blok latar agar daftar ayat
+    // memakai ruang layar lebih banyak.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppTokens.space16,
+        AppTokens.space4,
+        AppTokens.space16,
+        AppTokens.space6,
+      ),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            key: const Key('reader-zoom'),
+            height: 30,
+            padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
+            decoration: BoxDecoration(
+              color: AppTokens.surfaceOf(context),
+              borderRadius: BorderRadius.circular(AppTokens.radius16),
+              border: Border.all(color: AppTokens.borderOf(context)),
             ),
-          ),
-          const SizedBox(width: AppTokens.space8),
-          GestureDetector(
-            onTap: onTap,
-            child: Container(
-              height: 30,
-              padding: const EdgeInsets.symmetric(
-                horizontal: AppTokens.space12,
-              ),
-              decoration: BoxDecoration(
-                color: AppTokens.surfaceOf(context),
-                borderRadius: BorderRadius.circular(AppTokens.radius16),
-                border: Border.all(color: AppTokens.borderOf(context)),
-              ),
-              child: Row(
-                children: [
-                  const Text(
-                    'Aa',
-                    style: TextStyle(
-                      fontFamily: AppTokens.fontFamily,
-                      fontSize: AppTokens.fs13,
-                      fontWeight: FontWeight.bold,
-                      color: AppTokens.primary,
-                    ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  'Aa',
+                  style: TextStyle(
+                    fontFamily: AppTokens.fontFamily,
+                    fontSize: AppTokens.fs13,
+                    fontWeight: FontWeight.bold,
+                    color: AppTokens.primary,
                   ),
-                  const SizedBox(width: AppTokens.space4),
-                  Text('$percent%', style: AppText.meta11),
-                ],
-              ),
+                ),
+                const SizedBox(width: AppTokens.space4),
+                Text('$percent%', style: AppText.meta11),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }

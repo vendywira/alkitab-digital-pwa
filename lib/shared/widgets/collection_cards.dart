@@ -85,6 +85,20 @@ class NoteCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppTokens.space6),
+          if (note.title.trim().isNotEmpty) ...[
+            Text(
+              note.title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontFamily: AppTokens.fontFamily,
+                fontSize: AppTokens.fs15,
+                fontWeight: FontWeight.bold,
+                color: AppTokens.textOf(context),
+              ),
+            ),
+            const SizedBox(height: AppTokens.space4),
+          ],
           Text(
             stripNoteMarkup(note.body),
             maxLines: 3,

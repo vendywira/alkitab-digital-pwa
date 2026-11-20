@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:alkitab_pwa/app/scope.dart';
@@ -5,6 +6,7 @@ import 'package:alkitab_pwa/app/theme/tokens.dart';
 import 'package:alkitab_pwa/core/db/user_db.dart';
 import 'package:alkitab_pwa/core/services/package_service.dart';
 import 'package:alkitab_pwa/features/notes/export_sheet.dart';
+import 'package:alkitab_pwa/features/reader/highlight_store.dart';
 import 'package:alkitab_pwa/features/notes/import_sheet.dart';
 import 'package:archive/archive.dart';
 import 'package:drift/drift.dart' show Value;
@@ -14,6 +16,111 @@ import 'package:flutter_test/flutter_test.dart';
 import 'harness.dart';
 
 void main() {
+  test('judul dan rentang referensi catatan tersimpan', () async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+
+    final id = await h.user.saveNote(
+      verseId: 1001003,
+      refEndVerseId: 1001005,
+      title: 'Renungan pagi',
+      body: 'Isi renungan',
+    );
+    final saved = await h.user.note(id);
+    expect(saved!.title, 'Renungan pagi');
+    expect(saved.refEndVerseId, 1001005);
+
+    await h.user.saveNote(
+      id: id,
+      verseId: 1001003,
+      title: 'Judul baru',
+      body: 'Isi diperbarui',
+    );
+    final updated = await h.user.note(id);
+    expect(updated!.title, 'Judul baru');
+    expect(updated.refEndVerseId, isNull);
+    expect(updated.body, 'Isi diperbarui');
+
+    expect(
+      noteReferenceLabel(
+        const {1001001: 'Kejadian 1:1', 1001003: 'Kejadian 1:3'},
+        1001001,
+        1001003,
+      ),
+      'Kejadian 1:1–3',
+    );
+  });
+
+  test('posisi lampiran catatan tersimpan dan ikut diekspor', () async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+
+    final id = await h.user.saveNote(
+      verseId: 1001001,
+      body: 'baris satu\nbaris dua',
+    );
+    await h.user.saveAttachments(id, [
+      AttachmentsCompanion.insert(
+        noteId: id,
+        kind: 'photo',
+        storageKey: 'foto.jpg',
+        position: const Value(10),
+      ),
+    ]);
+    final rows = await h.user.attachmentsOf(id);
+    expect(rows.single.position, 10);
+
+    final zip = await PackageService(h.user).buildPackageBytes([id]);
+    final archive = ZipDecoder().decodeBytes(zip);
+    final json =
+        jsonDecode(
+              utf8.decode(
+                archive.files
+                        .firstWhere((f) => f.name == 'catatan.json')
+                        .content
+                    as List<int>,
+              ),
+            )
+            as Map;
+    final note = (json['notes'] as List).single as Map;
+    final attachment = (note['attachments'] as List).single as Map;
+    expect(attachment['position'], 10);
+  });
+
+  testWidgets('lampiran tampil di posisinya saat membaca catatan', (
+    tester,
+  ) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+
+    final id = await h.user.saveNote(
+      verseId: 1001001,
+      body: 'baris satu\nbaris dua',
+    );
+    await h.user.saveAttachments(id, [
+      AttachmentsCompanion.insert(
+        noteId: id,
+        kind: 'photo',
+        storageKey: 'foto.jpg',
+        position: const Value(10),
+      ),
+    ]);
+    await h.deps.highlights.load();
+
+    await tester.pumpWidget(h.app('/catatan/$id'));
+    await tester.pumpAndSettle();
+
+    final foto = find.text('foto.jpg');
+    final barisDua = find.textContaining('baris dua');
+    expect(foto, findsOneWidget);
+    expect(barisDua, findsOneWidget);
+    expect(
+      tester.getTopLeft(foto).dy,
+      lessThan(tester.getTopLeft(barisDua).dy),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('koleksi: pilih, hapus, urungkan', (tester) async {
     final h = await makeHarness();
     addTearDown(h.close);

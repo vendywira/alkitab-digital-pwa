@@ -65,11 +65,19 @@ mixin _$HighlightStore on _HighlightStore, Store {
     int? id,
     required int verseId,
     required String body,
+    String title = '',
+    int? refEndVerseId,
     List<int> tagIds = const [],
   }) {
     return _$saveNoteAsyncAction.run(
-      () =>
-          super.saveNote(id: id, verseId: verseId, body: body, tagIds: tagIds),
+      () => super.saveNote(
+        id: id,
+        verseId: verseId,
+        body: body,
+        title: title,
+        refEndVerseId: refEndVerseId,
+        tagIds: tagIds,
+      ),
     );
   }
 

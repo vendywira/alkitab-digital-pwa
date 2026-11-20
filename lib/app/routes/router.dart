@@ -46,6 +46,7 @@ GoRouter createRouter(String initialLocation) => GoRouter(
         noteId: int.tryParse(state.pathParameters['id'] ?? ''),
         verseId:
             int.tryParse(state.uri.queryParameters['verseId'] ?? '') ?? 1001001,
+        endVerseId: int.tryParse(state.uri.queryParameters['endVerseId'] ?? ''),
         reference: state.uri.queryParameters['ref'],
       ),
     ),

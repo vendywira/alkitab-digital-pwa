@@ -65,7 +65,7 @@ void main() {
       expect(find.textContaining('Catatan ·'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
-      await tester.tap(find.text('+ Lampiran'));
+      await tester.tap(find.byIcon(Icons.attach_file));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Rekaman suara'));
       await tester.pumpAndSettle();
@@ -123,18 +123,124 @@ void main() {
     await at390x844(tester, () async {
       await tester.pumpWidget(h.app('/catatan/baru?verseId=1001003'));
       await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), 'terang pertama');
+      await tester.enterText(
+        find.byKey(const Key('note-body')),
+        'terang pertama',
+      );
       await tester.pumpAndSettle();
-      final editable = tester.widget<EditableText>(find.byType(EditableText));
+      final editable = tester.widget<EditableText>(
+        find.descendant(
+          of: find.byKey(const Key('note-body')),
+          matching: find.byType(EditableText),
+        ),
+      );
       final controller = editable.controller as NoteTextController;
       controller.selection = const TextSelection(
         baseOffset: 0,
         extentOffset: 6,
       );
-      await tester.tap(find.text('B'));
+      await tester.tap(find.byIcon(Icons.format_bold));
       await tester.pumpAndSettle();
       expect(controller.text, 'terang pertama');
       expect(controller.serialize(), '**terang** pertama');
+    });
+  });
+
+  testWidgets('editor: kutipan dan panel format teks', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/catatan/baru?verseId=1001003'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('note-body')), 'kutipan ini');
+      await tester.pumpAndSettle();
+      final controller =
+          tester
+                  .widget<EditableText>(
+                    find.descendant(
+                      of: find.byKey(const Key('note-body')),
+                      matching: find.byType(EditableText),
+                    ),
+                  )
+                  .controller
+              as NoteTextController;
+
+      await tester.tap(find.byIcon(Icons.format_quote));
+      expect(controller.text, 'kutipan ini');
+      expect(controller.quoteLines, [true]);
+      await tester.tap(find.byIcon(Icons.format_quote));
+      expect(controller.text, 'kutipan ini');
+      expect(controller.quoteLines, [false]);
+
+      await tester.enterText(find.byKey(const Key('note-body')), '1. satu');
+      await tester.enterText(find.byKey(const Key('note-body')), '1. satu\n');
+      expect(controller.text, '1. satu\n2. ');
+
+      await tester.tap(find.text('Aa'));
+      await tester.pumpAndSettle();
+      expect(find.text('Format teks'), findsOneWidget);
+      await tester.tap(find.byKey(const Key('note-family-serif')));
+      tester.widget<Slider>(find.byType(Slider)).onChanged!(3);
+      await tester.tap(find.byKey(const Key('note-color-red')));
+      await tester.tap(find.byKey(const Key('note-align-center')));
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(find.byKey(const Key('note-body'))).textAlign,
+        TextAlign.center,
+      );
+      final saved = controller.serialize();
+      expect(saved, contains('<font=serif>'));
+      expect(saved, contains('<size=18>'));
+      expect(saved, contains('<color=#C62828>'));
+      expect(saved, contains('<align=center>'));
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('detail catatan dibuka mode baca, edit lewat tombol Edit', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      final note = h.deps.highlights.notes.firstWhere(
+        (n) => n.verseId == 1001003,
+      );
+      await tester.pumpWidget(h.app('/catatan/${note.id}'));
+      await tester.pumpAndSettle();
+
+      // Mode baca: isi tampil sebagai teks berformat, bukan kolom isian.
+      expect(find.byKey(const Key('note-body')), findsNothing);
+      expect(find.text('Simpan'), findsNothing);
+      expect(find.text('+ Tag'), findsNothing);
+      expect(find.text('Edit'), findsOneWidget);
+      expect(find.text('#penciptaan'), findsOneWidget);
+      final view = tester.widget<SelectableText>(find.byType(SelectableText));
+      expect(view.textSpan!.toPlainText(), contains('Terang pertama'));
+
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('note-body')), findsOneWidget);
+      expect(find.byKey(const Key('note-title')), findsOneWidget);
+      expect(find.text('Simpan'), findsOneWidget);
+      expect(find.text('+ Tag'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('note-body')),
+        'isi yang diperbarui',
+      );
+      await tester.tap(find.text('Simpan'));
+      await tester.pumpAndSettle();
+
+      // Kembali ke mode baca dan tetap di layar detail.
+      expect(find.byKey(const Key('note-body')), findsNothing);
+      expect(find.text('Edit'), findsOneWidget);
+      final updated = tester.widget<SelectableText>(
+        find.byType(SelectableText),
+      );
+      expect(updated.textSpan!.toPlainText(), 'isi yang diperbarui');
+      expect(find.textContaining('Catatan ·'), findsOneWidget);
+      expect(tester.takeException(), isNull);
     });
   });
 

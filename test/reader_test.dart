@@ -112,9 +112,12 @@ void main() {
 
     await tester.tap(find.byKey(const Key('range-note')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('Kejadian 1:1–3'), findsOneWidget);
+    expect(find.textContaining('Kejadian 1:1–3'), findsWidgets);
 
-    await tester.enterText(find.byType(TextField), 'Renungan rentang');
+    await tester.enterText(
+      find.byKey(const Key('note-body')),
+      'Renungan rentang',
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();
@@ -139,7 +142,7 @@ void main() {
     await tester.tap(find.text('Catatan'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byType(TextField), 'Renungan uji');
+    await tester.enterText(find.byKey(const Key('note-body')), 'Renungan uji');
     await tester.pumpAndSettle();
     await tester.tap(find.text('Simpan'));
     await tester.pumpAndSettle();

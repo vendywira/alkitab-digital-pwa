@@ -89,6 +89,12 @@ abstract class _HighlightStore with Store {
       verseLabels.clear();
       for (final n in notes) {
         verseLabels[n.verseId] = verseLabelFor(names, n.verseId);
+        if (n.refEndVerseId != null) {
+          verseLabels.putIfAbsent(
+            n.refEndVerseId!,
+            () => verseLabelFor(names, n.refEndVerseId!),
+          );
+        }
       }
       for (final b in bookmarks) {
         verseLabels[b.verseId] = verseLabelFor(names, b.verseId);
@@ -111,9 +117,18 @@ abstract class _HighlightStore with Store {
     int? id,
     required int verseId,
     required String body,
+    String title = '',
+    int? refEndVerseId,
     List<int> tagIds = const [],
   }) async {
-    await db.saveNote(id: id, verseId: verseId, body: body, tagIds: tagIds);
+    await db.saveNote(
+      id: id,
+      verseId: verseId,
+      body: body,
+      title: title,
+      refEndVerseId: refEndVerseId,
+      tagIds: tagIds,
+    );
     await load();
   }
 
@@ -264,4 +279,23 @@ String verseLabelFor(Map<int, String> books, int id) {
   final verse = id % 1000;
   final book = books[order] ?? 'Ayat';
   return '$book $chapter:$verse';
+}
+
+/// Label referensi catatan, termasuk rentang ayat bila ada.
+String noteReferenceLabel(
+  Map<int, String> labels,
+  int startVerseId,
+  int? endVerseId,
+) {
+  final start = labels[startVerseId] ?? 'Ayat $startVerseId';
+  if (endVerseId == null || endVerseId == startVerseId) return start;
+  final end = labels[endVerseId] ?? 'Ayat $endVerseId';
+  final startColon = start.lastIndexOf(':');
+  final endColon = end.lastIndexOf(':');
+  if (startColon > 0 &&
+      endColon > 0 &&
+      start.substring(0, startColon) == end.substring(0, endColon)) {
+    return '$start–${end.substring(endColon + 1)}';
+  }
+  return '$start–$end';
 }

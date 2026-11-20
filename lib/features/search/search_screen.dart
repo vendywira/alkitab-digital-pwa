@@ -9,6 +9,7 @@ import '../../shared/widgets/app_top_bar.dart';
 import '../../shared/widgets/collection_cards.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/kit.dart';
+import '../reader/highlight_store.dart';
 
 /// Layar Cari: hasil dibagi Ayat / Catatan / Bookmark (mockup 15).
 class SearchScreen extends StatefulWidget {
@@ -139,8 +140,11 @@ class _SearchScreenState extends State<SearchScreen> {
                                         children: [
                                           Expanded(
                                             child: Text(
-                                              store.verseLabels[n.verseId] ??
-                                                  'Catatan',
+                                              noteReferenceLabel(
+                                                store.verseLabels,
+                                                n.verseId,
+                                                n.refEndVerseId,
+                                              ),
                                               style: AppText.cardRef,
                                             ),
                                           ),
@@ -154,6 +158,20 @@ class _SearchScreenState extends State<SearchScreen> {
                                         ],
                                       ),
                                       const SizedBox(height: AppTokens.space6),
+                                      if (n.title.trim().isNotEmpty) ...[
+                                        Text(
+                                          n.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppText.body13.copyWith(
+                                            fontWeight: FontWeight.bold,
+                                            color: AppTokens.textOf(context),
+                                          ),
+                                        ),
+                                        const SizedBox(
+                                          height: AppTokens.space4,
+                                        ),
+                                      ],
                                       Text(
                                         stripNoteMarkup(n.body),
                                         maxLines: 2,

@@ -8,6 +8,7 @@ import '../../shared/widgets/app_top_bar.dart';
 import '../../shared/widgets/collection_cards.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/kit.dart';
+import '../reader/highlight_store.dart';
 import 'export_sheet.dart';
 import 'import_sheet.dart';
 import 'manage_tags_sheet.dart';
@@ -207,7 +208,11 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
         final note = notes[i];
         return NoteCard(
           note: note,
-          reference: store.verseLabels[note.verseId] ?? 'Catatan',
+          reference: noteReferenceLabel(
+            store.verseLabels,
+            note.verseId,
+            note.refEndVerseId,
+          ),
           tags: store.tagsByNote[note.id] ?? const [],
           attachments: store.attachmentsByNote[note.id] ?? const [],
           selected: store.selectedNoteIds.contains(note.id),

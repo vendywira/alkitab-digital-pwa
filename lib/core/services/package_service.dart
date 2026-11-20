@@ -31,6 +31,7 @@ class PackageService {
           'storage_key': a.storageKey,
           'bytes_size': a.bytesSize,
           'duration_ms': a.durationMs,
+          'position': a.position,
         };
         final bytes = await storage?.readFile(a.storageKey);
         if (bytes != null && bytes.isNotEmpty) {
@@ -43,6 +44,8 @@ class PackageService {
       notes.add({
         'id': note.id,
         'verse_id': note.verseId,
+        'title': note.title,
+        'ref_end_verse_id': note.refEndVerseId,
         'body': note.body,
         'created_at': note.createdAt.toIso8601String(),
         'updated_at': note.updatedAt.toIso8601String(),
@@ -81,7 +84,9 @@ class PackageService {
     for (final raw in notes) {
       final note = raw as Map;
       final body = '${note['body'] ?? ''}';
+      final title = '${note['title'] ?? ''}';
       final verseId = (note['verse_id'] as num?)?.toInt() ?? 0;
+      final refEndVerseId = (note['ref_end_verse_id'] as num?)?.toInt();
       if (body.isEmpty) continue;
 
       final existing = await db.allNotes();
@@ -94,6 +99,8 @@ class PackageService {
       final noteId = await db.saveNote(
         verseId: verseId,
         body: body,
+        title: title,
+        refEndVerseId: refEndVerseId,
         tagIds: tagIds,
       );
 
@@ -125,6 +132,7 @@ class PackageService {
             durationMs: Value(
               (attachment['duration_ms'] as num?)?.toInt() ?? 0,
             ),
+            position: Value((attachment['position'] as num?)?.toInt()),
           ),
         );
       }

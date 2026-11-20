@@ -280,6 +280,16 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _titleMeta = const VerificationMeta('title');
+  @override
+  late final GeneratedColumn<String> title = GeneratedColumn<String>(
+    'title',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
   static const VerificationMeta _bodyMeta = const VerificationMeta('body');
   @override
   late final GeneratedColumn<String> body = GeneratedColumn<String>(
@@ -288,6 +298,17 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
+  );
+  static const VerificationMeta _refEndVerseIdMeta = const VerificationMeta(
+    'refEndVerseId',
+  );
+  @override
+  late final GeneratedColumn<int> refEndVerseId = GeneratedColumn<int>(
+    'ref_end_verse_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
   );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
@@ -328,7 +349,9 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
   List<GeneratedColumn> get $columns => [
     id,
     verseId,
+    title,
     body,
+    refEndVerseId,
     createdAt,
     updatedAt,
     importedFrom,
@@ -356,6 +379,12 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
     } else if (isInserting) {
       context.missing(_verseIdMeta);
     }
+    if (data.containsKey('title')) {
+      context.handle(
+        _titleMeta,
+        title.isAcceptableOrUnknown(data['title']!, _titleMeta),
+      );
+    }
     if (data.containsKey('body')) {
       context.handle(
         _bodyMeta,
@@ -363,6 +392,15 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
       );
     } else if (isInserting) {
       context.missing(_bodyMeta);
+    }
+    if (data.containsKey('ref_end_verse_id')) {
+      context.handle(
+        _refEndVerseIdMeta,
+        refEndVerseId.isAcceptableOrUnknown(
+          data['ref_end_verse_id']!,
+          _refEndVerseIdMeta,
+        ),
+      );
     }
     if (data.containsKey('created_at')) {
       context.handle(
@@ -402,10 +440,18 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
         DriftSqlType.int,
         data['${effectivePrefix}verse_id'],
       )!,
+      title: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}title'],
+      )!,
       body: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}body'],
       )!,
+      refEndVerseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}ref_end_verse_id'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -430,14 +476,20 @@ class $NotesTable extends Notes with TableInfo<$NotesTable, NoteRow> {
 class NoteRow extends DataClass implements Insertable<NoteRow> {
   final int id;
   final int verseId;
+  final String title;
   final String body;
+
+  /// Ayat terakhir rentang referensi; null berarti satu ayat saja.
+  final int? refEndVerseId;
   final DateTime createdAt;
   final DateTime updatedAt;
   final String? importedFrom;
   const NoteRow({
     required this.id,
     required this.verseId,
+    required this.title,
     required this.body,
+    this.refEndVerseId,
     required this.createdAt,
     required this.updatedAt,
     this.importedFrom,
@@ -447,7 +499,11 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     final map = <String, Expression>{};
     map['id'] = Variable<int>(id);
     map['verse_id'] = Variable<int>(verseId);
+    map['title'] = Variable<String>(title);
     map['body'] = Variable<String>(body);
+    if (!nullToAbsent || refEndVerseId != null) {
+      map['ref_end_verse_id'] = Variable<int>(refEndVerseId);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     if (!nullToAbsent || importedFrom != null) {
@@ -460,7 +516,11 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     return NotesCompanion(
       id: Value(id),
       verseId: Value(verseId),
+      title: Value(title),
       body: Value(body),
+      refEndVerseId: refEndVerseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(refEndVerseId),
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
       importedFrom: importedFrom == null && nullToAbsent
@@ -477,7 +537,9 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     return NoteRow(
       id: serializer.fromJson<int>(json['id']),
       verseId: serializer.fromJson<int>(json['verseId']),
+      title: serializer.fromJson<String>(json['title']),
       body: serializer.fromJson<String>(json['body']),
+      refEndVerseId: serializer.fromJson<int?>(json['refEndVerseId']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       importedFrom: serializer.fromJson<String?>(json['importedFrom']),
@@ -489,7 +551,9 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     return <String, dynamic>{
       'id': serializer.toJson<int>(id),
       'verseId': serializer.toJson<int>(verseId),
+      'title': serializer.toJson<String>(title),
       'body': serializer.toJson<String>(body),
+      'refEndVerseId': serializer.toJson<int?>(refEndVerseId),
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'importedFrom': serializer.toJson<String?>(importedFrom),
@@ -499,14 +563,20 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
   NoteRow copyWith({
     int? id,
     int? verseId,
+    String? title,
     String? body,
+    Value<int?> refEndVerseId = const Value.absent(),
     DateTime? createdAt,
     DateTime? updatedAt,
     Value<String?> importedFrom = const Value.absent(),
   }) => NoteRow(
     id: id ?? this.id,
     verseId: verseId ?? this.verseId,
+    title: title ?? this.title,
     body: body ?? this.body,
+    refEndVerseId: refEndVerseId.present
+        ? refEndVerseId.value
+        : this.refEndVerseId,
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     importedFrom: importedFrom.present ? importedFrom.value : this.importedFrom,
@@ -515,7 +585,11 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     return NoteRow(
       id: data.id.present ? data.id.value : this.id,
       verseId: data.verseId.present ? data.verseId.value : this.verseId,
+      title: data.title.present ? data.title.value : this.title,
       body: data.body.present ? data.body.value : this.body,
+      refEndVerseId: data.refEndVerseId.present
+          ? data.refEndVerseId.value
+          : this.refEndVerseId,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       importedFrom: data.importedFrom.present
@@ -529,7 +603,9 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
     return (StringBuffer('NoteRow(')
           ..write('id: $id, ')
           ..write('verseId: $verseId, ')
+          ..write('title: $title, ')
           ..write('body: $body, ')
+          ..write('refEndVerseId: $refEndVerseId, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('importedFrom: $importedFrom')
@@ -538,15 +614,25 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, verseId, body, createdAt, updatedAt, importedFrom);
+  int get hashCode => Object.hash(
+    id,
+    verseId,
+    title,
+    body,
+    refEndVerseId,
+    createdAt,
+    updatedAt,
+    importedFrom,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is NoteRow &&
           other.id == this.id &&
           other.verseId == this.verseId &&
+          other.title == this.title &&
           other.body == this.body &&
+          other.refEndVerseId == this.refEndVerseId &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
           other.importedFrom == this.importedFrom);
@@ -555,14 +641,18 @@ class NoteRow extends DataClass implements Insertable<NoteRow> {
 class NotesCompanion extends UpdateCompanion<NoteRow> {
   final Value<int> id;
   final Value<int> verseId;
+  final Value<String> title;
   final Value<String> body;
+  final Value<int?> refEndVerseId;
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<String?> importedFrom;
   const NotesCompanion({
     this.id = const Value.absent(),
     this.verseId = const Value.absent(),
+    this.title = const Value.absent(),
     this.body = const Value.absent(),
+    this.refEndVerseId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.importedFrom = const Value.absent(),
@@ -570,7 +660,9 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
   NotesCompanion.insert({
     this.id = const Value.absent(),
     required int verseId,
+    this.title = const Value.absent(),
     required String body,
+    this.refEndVerseId = const Value.absent(),
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.importedFrom = const Value.absent(),
@@ -579,7 +671,9 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
   static Insertable<NoteRow> custom({
     Expression<int>? id,
     Expression<int>? verseId,
+    Expression<String>? title,
     Expression<String>? body,
+    Expression<int>? refEndVerseId,
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<String>? importedFrom,
@@ -587,7 +681,9 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     return RawValuesInsertable({
       if (id != null) 'id': id,
       if (verseId != null) 'verse_id': verseId,
+      if (title != null) 'title': title,
       if (body != null) 'body': body,
+      if (refEndVerseId != null) 'ref_end_verse_id': refEndVerseId,
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (importedFrom != null) 'imported_from': importedFrom,
@@ -597,7 +693,9 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
   NotesCompanion copyWith({
     Value<int>? id,
     Value<int>? verseId,
+    Value<String>? title,
     Value<String>? body,
+    Value<int?>? refEndVerseId,
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<String?>? importedFrom,
@@ -605,7 +703,9 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     return NotesCompanion(
       id: id ?? this.id,
       verseId: verseId ?? this.verseId,
+      title: title ?? this.title,
       body: body ?? this.body,
+      refEndVerseId: refEndVerseId ?? this.refEndVerseId,
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       importedFrom: importedFrom ?? this.importedFrom,
@@ -621,8 +721,14 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     if (verseId.present) {
       map['verse_id'] = Variable<int>(verseId.value);
     }
+    if (title.present) {
+      map['title'] = Variable<String>(title.value);
+    }
     if (body.present) {
       map['body'] = Variable<String>(body.value);
+    }
+    if (refEndVerseId.present) {
+      map['ref_end_verse_id'] = Variable<int>(refEndVerseId.value);
     }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
@@ -641,7 +747,9 @@ class NotesCompanion extends UpdateCompanion<NoteRow> {
     return (StringBuffer('NotesCompanion(')
           ..write('id: $id, ')
           ..write('verseId: $verseId, ')
+          ..write('title: $title, ')
           ..write('body: $body, ')
+          ..write('refEndVerseId: $refEndVerseId, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('importedFrom: $importedFrom')
@@ -1316,6 +1424,17 @@ class $AttachmentsTable extends Attachments
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1324,6 +1443,7 @@ class $AttachmentsTable extends Attachments
     storageKey,
     bytesSize,
     durationMs,
+    position,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1376,6 +1496,12 @@ class $AttachmentsTable extends Attachments
         durationMs.isAcceptableOrUnknown(data['duration_ms']!, _durationMsMeta),
       );
     }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    }
     return context;
   }
 
@@ -1409,6 +1535,10 @@ class $AttachmentsTable extends Attachments
         DriftSqlType.int,
         data['${effectivePrefix}duration_ms'],
       )!,
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      ),
     );
   }
 
@@ -1425,6 +1555,9 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
   final String storageKey;
   final int bytesSize;
   final int durationMs;
+
+  /// Posisi (offset teks) tempat lampiran ditampilkan; null = di akhir.
+  final int? position;
   const AttachmentRow({
     required this.id,
     required this.noteId,
@@ -1432,6 +1565,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
     required this.storageKey,
     required this.bytesSize,
     required this.durationMs,
+    this.position,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1442,6 +1576,9 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
     map['storage_key'] = Variable<String>(storageKey);
     map['bytes_size'] = Variable<int>(bytesSize);
     map['duration_ms'] = Variable<int>(durationMs);
+    if (!nullToAbsent || position != null) {
+      map['position'] = Variable<int>(position);
+    }
     return map;
   }
 
@@ -1453,6 +1590,9 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
       storageKey: Value(storageKey),
       bytesSize: Value(bytesSize),
       durationMs: Value(durationMs),
+      position: position == null && nullToAbsent
+          ? const Value.absent()
+          : Value(position),
     );
   }
 
@@ -1468,6 +1608,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
       storageKey: serializer.fromJson<String>(json['storageKey']),
       bytesSize: serializer.fromJson<int>(json['bytesSize']),
       durationMs: serializer.fromJson<int>(json['durationMs']),
+      position: serializer.fromJson<int?>(json['position']),
     );
   }
   @override
@@ -1480,6 +1621,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
       'storageKey': serializer.toJson<String>(storageKey),
       'bytesSize': serializer.toJson<int>(bytesSize),
       'durationMs': serializer.toJson<int>(durationMs),
+      'position': serializer.toJson<int?>(position),
     };
   }
 
@@ -1490,6 +1632,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
     String? storageKey,
     int? bytesSize,
     int? durationMs,
+    Value<int?> position = const Value.absent(),
   }) => AttachmentRow(
     id: id ?? this.id,
     noteId: noteId ?? this.noteId,
@@ -1497,6 +1640,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
     storageKey: storageKey ?? this.storageKey,
     bytesSize: bytesSize ?? this.bytesSize,
     durationMs: durationMs ?? this.durationMs,
+    position: position.present ? position.value : this.position,
   );
   AttachmentRow copyWithCompanion(AttachmentsCompanion data) {
     return AttachmentRow(
@@ -1510,6 +1654,7 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
       durationMs: data.durationMs.present
           ? data.durationMs.value
           : this.durationMs,
+      position: data.position.present ? data.position.value : this.position,
     );
   }
 
@@ -1521,14 +1666,22 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
           ..write('kind: $kind, ')
           ..write('storageKey: $storageKey, ')
           ..write('bytesSize: $bytesSize, ')
-          ..write('durationMs: $durationMs')
+          ..write('durationMs: $durationMs, ')
+          ..write('position: $position')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, noteId, kind, storageKey, bytesSize, durationMs);
+  int get hashCode => Object.hash(
+    id,
+    noteId,
+    kind,
+    storageKey,
+    bytesSize,
+    durationMs,
+    position,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1538,7 +1691,8 @@ class AttachmentRow extends DataClass implements Insertable<AttachmentRow> {
           other.kind == this.kind &&
           other.storageKey == this.storageKey &&
           other.bytesSize == this.bytesSize &&
-          other.durationMs == this.durationMs);
+          other.durationMs == this.durationMs &&
+          other.position == this.position);
 }
 
 class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
@@ -1548,6 +1702,7 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
   final Value<String> storageKey;
   final Value<int> bytesSize;
   final Value<int> durationMs;
+  final Value<int?> position;
   const AttachmentsCompanion({
     this.id = const Value.absent(),
     this.noteId = const Value.absent(),
@@ -1555,6 +1710,7 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
     this.storageKey = const Value.absent(),
     this.bytesSize = const Value.absent(),
     this.durationMs = const Value.absent(),
+    this.position = const Value.absent(),
   });
   AttachmentsCompanion.insert({
     this.id = const Value.absent(),
@@ -1563,6 +1719,7 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
     required String storageKey,
     this.bytesSize = const Value.absent(),
     this.durationMs = const Value.absent(),
+    this.position = const Value.absent(),
   }) : noteId = Value(noteId),
        kind = Value(kind),
        storageKey = Value(storageKey);
@@ -1573,6 +1730,7 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
     Expression<String>? storageKey,
     Expression<int>? bytesSize,
     Expression<int>? durationMs,
+    Expression<int>? position,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -1581,6 +1739,7 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
       if (storageKey != null) 'storage_key': storageKey,
       if (bytesSize != null) 'bytes_size': bytesSize,
       if (durationMs != null) 'duration_ms': durationMs,
+      if (position != null) 'position': position,
     });
   }
 
@@ -1591,6 +1750,7 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
     Value<String>? storageKey,
     Value<int>? bytesSize,
     Value<int>? durationMs,
+    Value<int?>? position,
   }) {
     return AttachmentsCompanion(
       id: id ?? this.id,
@@ -1599,6 +1759,7 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
       storageKey: storageKey ?? this.storageKey,
       bytesSize: bytesSize ?? this.bytesSize,
       durationMs: durationMs ?? this.durationMs,
+      position: position ?? this.position,
     );
   }
 
@@ -1623,6 +1784,9 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
     if (durationMs.present) {
       map['duration_ms'] = Variable<int>(durationMs.value);
     }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
     return map;
   }
 
@@ -1634,7 +1798,8 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
           ..write('kind: $kind, ')
           ..write('storageKey: $storageKey, ')
           ..write('bytesSize: $bytesSize, ')
-          ..write('durationMs: $durationMs')
+          ..write('durationMs: $durationMs, ')
+          ..write('position: $position')
           ..write(')'))
         .toString();
   }
@@ -2438,7 +2603,9 @@ typedef $$NotesTableCreateCompanionBuilder =
     NotesCompanion Function({
       Value<int> id,
       required int verseId,
+      Value<String> title,
       required String body,
+      Value<int?> refEndVerseId,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<String?> importedFrom,
@@ -2447,7 +2614,9 @@ typedef $$NotesTableUpdateCompanionBuilder =
     NotesCompanion Function({
       Value<int> id,
       Value<int> verseId,
+      Value<String> title,
       Value<String> body,
+      Value<int?> refEndVerseId,
       Value<DateTime> createdAt,
       Value<DateTime> updatedAt,
       Value<String?> importedFrom,
@@ -2471,8 +2640,18 @@ class $$NotesTableFilterComposer extends Composer<_$UserDb, $NotesTable> {
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get body => $composableBuilder(
     column: $table.body,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get refEndVerseId => $composableBuilder(
+    column: $table.refEndVerseId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2510,8 +2689,18 @@ class $$NotesTableOrderingComposer extends Composer<_$UserDb, $NotesTable> {
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get title => $composableBuilder(
+    column: $table.title,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get body => $composableBuilder(
     column: $table.body,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get refEndVerseId => $composableBuilder(
+    column: $table.refEndVerseId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -2545,8 +2734,16 @@ class $$NotesTableAnnotationComposer extends Composer<_$UserDb, $NotesTable> {
   GeneratedColumn<int> get verseId =>
       $composableBuilder(column: $table.verseId, builder: (column) => column);
 
+  GeneratedColumn<String> get title =>
+      $composableBuilder(column: $table.title, builder: (column) => column);
+
   GeneratedColumn<String> get body =>
       $composableBuilder(column: $table.body, builder: (column) => column);
+
+  GeneratedColumn<int> get refEndVerseId => $composableBuilder(
+    column: $table.refEndVerseId,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -2590,14 +2787,18 @@ class $$NotesTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 Value<int> verseId = const Value.absent(),
+                Value<String> title = const Value.absent(),
                 Value<String> body = const Value.absent(),
+                Value<int?> refEndVerseId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<String?> importedFrom = const Value.absent(),
               }) => NotesCompanion(
                 id: id,
                 verseId: verseId,
+                title: title,
                 body: body,
+                refEndVerseId: refEndVerseId,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 importedFrom: importedFrom,
@@ -2606,14 +2807,18 @@ class $$NotesTableTableManager
               ({
                 Value<int> id = const Value.absent(),
                 required int verseId,
+                Value<String> title = const Value.absent(),
                 required String body,
+                Value<int?> refEndVerseId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<String?> importedFrom = const Value.absent(),
               }) => NotesCompanion.insert(
                 id: id,
                 verseId: verseId,
+                title: title,
                 body: body,
+                refEndVerseId: refEndVerseId,
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 importedFrom: importedFrom,
@@ -3023,6 +3228,7 @@ typedef $$AttachmentsTableCreateCompanionBuilder =
       required String storageKey,
       Value<int> bytesSize,
       Value<int> durationMs,
+      Value<int?> position,
     });
 typedef $$AttachmentsTableUpdateCompanionBuilder =
     AttachmentsCompanion Function({
@@ -3032,6 +3238,7 @@ typedef $$AttachmentsTableUpdateCompanionBuilder =
       Value<String> storageKey,
       Value<int> bytesSize,
       Value<int> durationMs,
+      Value<int?> position,
     });
 
 class $$AttachmentsTableFilterComposer
@@ -3070,6 +3277,11 @@ class $$AttachmentsTableFilterComposer
 
   ColumnFilters<int> get durationMs => $composableBuilder(
     column: $table.durationMs,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
     builder: (column) => ColumnFilters(column),
   );
 }
@@ -3112,6 +3324,11 @@ class $$AttachmentsTableOrderingComposer
     column: $table.durationMs,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$AttachmentsTableAnnotationComposer
@@ -3144,6 +3361,9 @@ class $$AttachmentsTableAnnotationComposer
     column: $table.durationMs,
     builder: (column) => column,
   );
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
 }
 
 class $$AttachmentsTableTableManager
@@ -3183,6 +3403,7 @@ class $$AttachmentsTableTableManager
                 Value<String> storageKey = const Value.absent(),
                 Value<int> bytesSize = const Value.absent(),
                 Value<int> durationMs = const Value.absent(),
+                Value<int?> position = const Value.absent(),
               }) => AttachmentsCompanion(
                 id: id,
                 noteId: noteId,
@@ -3190,6 +3411,7 @@ class $$AttachmentsTableTableManager
                 storageKey: storageKey,
                 bytesSize: bytesSize,
                 durationMs: durationMs,
+                position: position,
               ),
           createCompanionCallback:
               ({
@@ -3199,6 +3421,7 @@ class $$AttachmentsTableTableManager
                 required String storageKey,
                 Value<int> bytesSize = const Value.absent(),
                 Value<int> durationMs = const Value.absent(),
+                Value<int?> position = const Value.absent(),
               }) => AttachmentsCompanion.insert(
                 id: id,
                 noteId: noteId,
@@ -3206,6 +3429,7 @@ class $$AttachmentsTableTableManager
                 storageKey: storageKey,
                 bytesSize: bytesSize,
                 durationMs: durationMs,
+                position: position,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
