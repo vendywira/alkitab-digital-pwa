@@ -55,16 +55,6 @@ class VerseList extends StatefulWidget {
   State<VerseList> createState() => _VerseListState();
 }
 
-/// Penanda awal pasal: hanya jadi anchor untuk breadcrumb, tidak digambar.
-class _Section {
-  const _Section(this.bookId, this.chapter);
-
-  final int bookId;
-  final int chapter;
-
-  String get key => '$bookId:$chapter';
-}
-
 /// Judul perikop; ditampilkan di awal perikop, termasuk di tengah pasal.
 class _Pericope {
   const _Pericope(this.title);
@@ -75,7 +65,6 @@ class _Pericope {
 class _VerseListState extends State<VerseList> {
   final _keys = <int, GlobalKey>{};
 
-  final _chapterKeys = <String, GlobalKey>{};
   int _handledToken = 0;
   String? _visibleChapterKey;
   bool _requestingMore = false;
@@ -106,7 +95,6 @@ class _VerseListState extends State<VerseList> {
         widget.verses.isEmpty ||
         oldWidget.verses.first.id != widget.verses.first.id) {
       _visibleChapterKey = null;
-      _chapterKeys.clear();
     }
     if (widget.focusToken != _handledToken && widget.focusVerse > 0) {
       _handledToken = widget.focusToken;
@@ -160,24 +148,36 @@ class _VerseListState extends State<VerseList> {
     return false;
   }
 
-  /// Pasal yang judulnya sudah melewati bagian atas daftar. Judul pasal
-  /// sebelumnya bisa sudah tidak dibangun lagi, jadi hasil terakhir disimpan.
+  /// Pasal dari ayat yang berada di puncak layar. Memakai baris ayat, bukan
+  /// penanda pasal, karena baris di area terlihat selalu ter-mount sedangkan
+  /// penanda bisa sudah dilepas dari pohon widget.
   void _reportVisibleChapter() {
-    String? found;
-    for (final entry in _chapterKeys.entries) {
-      final context = entry.value.currentContext;
-      if (context == null) continue;
-      final box = context.findRenderObject();
+    int? bookId;
+    int? chapter;
+    int? fallbackBook;
+    int? fallbackChapter;
+    for (final verse in widget.verses) {
+      final element = _keys[verse.id]?.currentContext;
+      if (element == null) continue;
+      final box = element.findRenderObject();
       if (box is! RenderBox || !box.hasSize) continue;
-      if (box.localToGlobal(Offset.zero).dy <= 80) found = entry.key;
+      if (box.localToGlobal(Offset.zero).dy <= 80) {
+        bookId = verse.bookId;
+        chapter = verse.chapter;
+        continue;
+      }
+      // Baris pertama di bawah garis atas: dipakai kalau tidak ada yang di atas.
+      fallbackBook ??= verse.bookId;
+      fallbackChapter ??= verse.chapter;
+      break;
     }
-    if (found == null || found == _visibleChapterKey) return;
-    _visibleChapterKey = found;
-    final parts = found.split(':');
-    widget.onChapterVisible?.call(
-      int.parse(parts.first),
-      int.parse(parts.last),
-    );
+    bookId ??= fallbackBook;
+    chapter ??= fallbackChapter;
+    if (bookId == null || chapter == null) return;
+    final key = '$bookId:$chapter';
+    if (key == _visibleChapterKey) return;
+    _visibleChapterKey = key;
+    widget.onChapterVisible?.call(bookId, chapter);
   }
 
   Future<void> _requestMore() async {
@@ -192,15 +192,8 @@ class _VerseListState extends State<VerseList> {
 
   List<Object> _buildItems() {
     final items = <Object>[];
-    int? bookId;
-    int? chapter;
     String? previous;
     for (final verse in widget.verses) {
-      if (verse.bookId != bookId || verse.chapter != chapter) {
-        bookId = verse.bookId;
-        chapter = verse.chapter;
-        items.add(_Section(verse.bookId, verse.chapter));
-      }
       if (verse.pericope != null && verse.pericope != previous) {
         items.add(_Pericope(verse.pericope!));
       }
@@ -244,11 +237,6 @@ class _VerseListState extends State<VerseList> {
         itemBuilder: (context, i) {
           if (i == items.length) return _footer(context);
           final item = items[i];
-          if (item is _Section) {
-            return SizedBox.shrink(
-              key: _chapterKeys.putIfAbsent(item.key, GlobalKey.new),
-            );
-          }
           if (item is _Pericope) return _heading(context, item.title);
           final v = item as db.VerseRow;
           final color = widget.highlightColorOf(v.id);

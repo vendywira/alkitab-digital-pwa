@@ -300,6 +300,54 @@ void main() {
     expect(tester.widget<ui.VerseRow>(target).selected, isTrue);
   });
 
+  testWidgets('gulir naik kembali ke pasal sebelumnya memperbarui breadcrumb', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    Future<void> insert(int chapter, int n) => h.content
+        .into(h.content.verses)
+        .insert(
+          VersesCompanion.insert(
+            id: Value(verseId(1, chapter, n)),
+            bookId: 1,
+            chapter: chapter,
+            verse: n,
+            verseText: 'Pasal $chapter ayat $n. ' * 10,
+          ),
+        );
+    for (var n = 6; n <= 40; n++) {
+      await insert(1, n);
+    }
+    for (var n = 1; n <= 20; n++) {
+      await insert(2, n);
+    }
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+    expect(h.deps.bible.title, 'Kejadian 1');
+
+    final scrollable = find.byType(Scrollable).first;
+    final position = tester.state<ScrollableState>(scrollable).position;
+
+    // Turun sampai masuk area pasal 2.
+    var guard = 0;
+    while (h.deps.bible.chapter != 2 && guard++ < 40) {
+      await tester.drag(scrollable, const Offset(0, -300));
+      await tester.pumpAndSettle();
+    }
+    expect(h.deps.bible.title, 'Kejadian 2');
+
+    // Naik lagi sampai puncak layar kembali di area pasal 1.
+    guard = 0;
+    while (position.pixels > 200 && guard++ < 40) {
+      await tester.drag(scrollable, const Offset(0, 300));
+      await tester.pumpAndSettle();
+    }
+    expect(h.deps.bible.title, 'Kejadian 1');
+  });
+
   testWidgets('chip ukuran teks melayang dan meredup saat diam', (
     tester,
   ) async {
