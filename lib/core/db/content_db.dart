@@ -44,8 +44,12 @@ class Verses extends Table {
 class ContentDb extends _$ContentDb {
   ContentDb(super.e);
 
+  /// Naikkan angka ini (dan `PRAGMA user_version` di backend) kalau skema
+  /// berubah; klien menolak paket dengan versi skema lain.
+  static const int contentSchemaVersion = 1;
+
   @override
-  int get schemaVersion => 1;
+  int get schemaVersion => contentSchemaVersion;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(

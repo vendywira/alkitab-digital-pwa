@@ -12,3 +12,13 @@ Future<void> writePackageIfAbsent(String dbName, Uint8List bytes) async {
   if (await file.exists()) return;
   await file.writeAsBytes(bytes, flush: true);
 }
+
+/// Hapus file DB konten supaya paket yang ditolak tidak dipakai ulang saat
+/// pengguna menekan "Coba lagi".
+Future<void> deletePackageDb(String dbName) async {
+  final dir = await getApplicationDocumentsDirectory();
+  for (final suffix in const ['', '-wal', '-shm']) {
+    final file = File(p.join(dir.path, '$dbName.sqlite$suffix'));
+    if (await file.exists()) await file.delete();
+  }
+}

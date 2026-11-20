@@ -2,7 +2,6 @@ import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show QueryExecutor;
 import 'package:drift_flutter/drift_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../features/reader/highlight_store.dart';
 import 'content_db.dart';
@@ -21,15 +20,22 @@ class DbManager {
   /// tidak terpakai lagi.
   static String contentDbName(int version) => 'alkitab_content_pkg$version';
 
-  static Future<DbManager> open(
-    SharedPreferences prefs, {
+  /// DB konten saja — dipakai untuk memvalidasi paket kandidat tanpa menyentuh
+  /// DB pengguna yang sedang terbuka.
+  static Future<ContentDb> openContent({
     required int version,
     Uint8List? package,
   }) async {
     final name = contentDbName(version);
     if (package != null) await writePackageIfAbsent(name, package);
+    return ContentDb(_open(name, package: package));
+  }
 
-    final content = ContentDb(_open(name, package: package));
+  static Future<DbManager> open({
+    required int version,
+    Uint8List? package,
+  }) async {
+    final content = await openContent(version: version, package: package);
     final user = UserDb(_open('user_data', package: null));
 
     final manager = DbManager._(content, user, version);

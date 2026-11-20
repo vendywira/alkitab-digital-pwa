@@ -1,5 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../db/content_db.dart';
+import '../db/db_manager.dart';
+import '../db/package_file.dart';
 import '../db/user_db.dart';
 import '../network/api_client.dart';
 import 'content_package.dart';
@@ -45,31 +50,58 @@ class SyncService {
     final local = await activeContentVersion(prefs);
     try {
       final manifest = await api.manifest();
+      if (manifest.dbSchemaVersion != ContentDb.contentSchemaVersion) {
+        await userDb.logSync(local, manifest.version, 'failed',
+            'schema ${manifest.dbSchemaVersion} tidak didukung');
+        return SyncOutcome.failed;
+      }
       if (manifest.version == local) return SyncOutcome.upToDate;
       if (manifest.version < local) return SyncOutcome.serverOlder;
 
       final ok = await download.downloadContent(manifest, onProgress: onProgress);
+      final bytes =
+          ok ? await storage.readFile(packageKey(manifest.version)) : null;
 
-      // `downloadContent` sudah menyimpan byte saat checksum cocok; pointer baru
-      // naik setelah kandidat terbukti ada. Paket hilang tanpa versi baru
-      // ditangani saat boot berikutnya (`bootstrap` mengunduh ulang).
-      final swapped = ok &&
-          await swapContentVersion(
-            prefs,
-            candidate: manifest.version,
-            validate: (v) async => await storage.readFile(packageKey(v)) != null,
-          );
+      // Checksum hanya membuktikan byte utuh, bukan isi DB. Paket yang tidak
+      // bisa dipakai dibuang sebelum pointer bergerak.
+      if (bytes == null || !await _usable(manifest.version, bytes)) {
+        if (bytes != null) await deletePackage(storage, manifest.version);
+        await deletePackageDb(DbManager.contentDbName(manifest.version));
+        await userDb.logSync(local, manifest.version, 'failed',
+            'checksum/isi paket tidak valid');
+        return SyncOutcome.failed;
+      }
+
+      final swapped = await swapContentVersion(
+        prefs,
+        candidate: manifest.version,
+        validate: (v) async => await storage.readFile(packageKey(v)) != null,
+      );
 
       await userDb.logSync(
         local,
         manifest.version,
         swapped ? 'downloaded' : 'failed',
-        swapped ? 'paket tersimpan + checksum cocok' : 'checksum/unduhan gagal',
+        swapped ? 'paket tersimpan + isi valid' : 'gagal memindah pointer',
       );
       return swapped ? SyncOutcome.downloaded : SyncOutcome.failed;
     } catch (e) {
       await userDb.logSync(local, -1, 'failed', e.toString());
       return SyncOutcome.failed;
+    }
+  }
+
+  Future<bool> _usable(int version, Uint8List bytes) async {
+    ContentDb? db;
+    try {
+      db = await DbManager.openContent(version: version, package: bytes);
+      final books = (await db.allBooks()).length;
+      final verses = await db.verseCount();
+      return books >= minContentBooks && verses >= minContentVerses;
+    } catch (_) {
+      return false;
+    } finally {
+      await db?.close();
     }
   }
 }

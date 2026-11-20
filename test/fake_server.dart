@@ -1,0 +1,67 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:archive/archive.dart';
+import 'package:crypto/crypto.dart';
+import 'package:dio/dio.dart';
+
+/// Server palsu: manifest + ZIP. Field bisa diubah antar panggilan untuk
+/// mensimulasikan server yang diperbaiki.
+class FakeServer implements HttpClientAdapter {
+  FakeServer({
+    required this.zip,
+    required this.checksum,
+    this.version = 2,
+    this.schemaVersion = 1,
+  });
+
+  Uint8List zip;
+  String checksum;
+  int version;
+  int schemaVersion;
+  int manifestCalls = 0;
+
+  @override
+  Future<ResponseBody> fetch(
+    RequestOptions options,
+    Stream<Uint8List>? requestStream,
+    Future<void>? cancelFuture,
+  ) async {
+    if (options.path.endsWith('/api/manifest')) {
+      manifestCalls++;
+      return ResponseBody.fromString(
+        jsonEncode({
+          'translation': {
+            'id': 'tb',
+            'name': 'Terjemahan Baru',
+            'abbreviation': 'TB',
+          },
+          'content': {
+            'version': version,
+            'zip_url': '/api/download/alkitab_tb_v$version.zip',
+            'zip_size': zip.length,
+            'zip_checksum': checksum,
+            'db_schema_version': schemaVersion,
+          },
+          'audio_packages': [],
+        }),
+        200,
+        headers: {
+          Headers.contentTypeHeader: [Headers.jsonContentType],
+        },
+      );
+    }
+    return ResponseBody.fromBytes(zip, 200);
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
+Uint8List buildZip(List<int> dbBytes) {
+  final archive = Archive()
+    ..addFile(ArchiveFile('alkitab_content.db', dbBytes.length, dbBytes));
+  return Uint8List.fromList(ZipEncoder().encode(archive));
+}
+
+String checksumOf(Uint8List bytes) => 'sha256:${sha256.convert(bytes)}';
