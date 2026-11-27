@@ -32,8 +32,101 @@
 
   <title>Alkitab Digital</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    html, body { margin: 0; background: #0D47A1; }
+    #boot-splash {
+      position: fixed; inset: 0; z-index: 9999; display: flex;
+      align-items: center; justify-content: center; padding: 24px;
+      background: radial-gradient(circle at 30% 12%, #1E60C8, #0D47A1 55%, #051E48 100%);
+      color: #fff; text-align: center; transition: opacity .35s ease;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+    #boot-splash.hide { opacity: 0; pointer-events: none; }
+    .bs-inner { width: 100%; max-width: 360px; }
+    .bs-logo { width: 88px; height: 88px; border-radius: 20px; box-shadow: 0 12px 28px rgba(0,0,0,.35); }
+    .bs-title { margin: 18px 0 0; font-size: 18px; font-weight: 600; }
+    .bs-verse {
+      margin: 28px 0 0; font-family: Georgia, "Times New Roman", serif;
+      font-style: italic; font-size: 15px; line-height: 1.55;
+      color: #EAF1FB; transition: opacity .3s ease;
+    }
+    .bs-ref {
+      margin-top: 8px; font-size: 11px; font-weight: 700; letter-spacing: .12em;
+      text-transform: uppercase; color: #FFC53D; transition: opacity .3s ease;
+    }
+    .bs-bar { margin: 28px auto 0; width: 180px; height: 4px; border-radius: 2px; background: rgba(255,255,255,.18); overflow: hidden; }
+    .bs-bar span { display: block; width: 40%; height: 100%; border-radius: 2px; background: #FFC53D; animation: bs-slide 1.2s ease-in-out infinite; }
+    @keyframes bs-slide { 0% { transform: translateX(-110%); } 100% { transform: translateX(320%); } }
+    .bs-status { margin-top: 12px; font-size: 12px; color: rgba(255,255,255,.72); }
+    @media (prefers-reduced-motion: reduce) {
+      .bs-bar span { animation: none; width: 100%; opacity: .6; }
+    }
+  </style>
 </head>
 <body>
+  <div id="boot-splash" role="status" aria-live="polite">
+    <div class="bs-inner">
+      <img class="bs-logo" src="icons/Icon-192.png" alt="">
+      <h1 class="bs-title">Alkitab Digital</h1>
+      <p class="bs-verse" id="bs-verse"></p>
+      <div class="bs-ref" id="bs-ref"></div>
+      <div class="bs-bar"><span></span></div>
+      <div class="bs-status" id="bs-status">Menyiapkan Alkitab…</div>
+    </div>
+  </div>
+  <script>
+    // Daftar ayat harus sama dengan lib/app/loading_verses.dart.
+    (function () {
+      var verses = [
+        ['Firman-Mu itu pelita bagi kakiku dan terang bagi jalanku.', 'Mazmur 119:105'],
+        ['Segala perkara dapat kutanggung di dalam Dia yang memberi kekuatan kepadaku.', 'Filipi 4:13'],
+        ['TUHAN adalah gembalaku, takkan kekurangan aku.', 'Mazmur 23:1'],
+        ['Percayalah kepada TUHAN dengan segenap hatimu, dan janganlah bersandar kepada pengertianmu sendiri.', 'Amsal 3:5'],
+        ['Allah itu bagi kita tempat perlindungan dan kekuatan, sebagai penolong dalam kesesakan sangat terbukti.', 'Mazmur 46:2'],
+        ['Karena begitu besar kasih Allah akan dunia ini, sehingga Ia telah mengaruniakan Anak-Nya yang tunggal.', 'Yohanes 3:16']
+      ];
+      var i = Math.floor(Math.random() * verses.length);
+      var verseEl = document.getElementById('bs-verse');
+      var refEl = document.getElementById('bs-ref');
+      var splash = document.getElementById('boot-splash');
+
+      function paint() {
+        verseEl.textContent = '\u201C' + verses[i][0] + '\u201D';
+        refEl.textContent = verses[i][1].toUpperCase();
+      }
+      function next() {
+        i = (i + 1) % verses.length;
+        verseEl.style.opacity = 0;
+        refEl.style.opacity = 0;
+        setTimeout(function () {
+          paint();
+          verseEl.style.opacity = 1;
+          refEl.style.opacity = 1;
+        }, 300);
+      }
+      paint();
+      setInterval(next, 7000);
+
+      var hidden = false;
+      function hideSplash() {
+        if (hidden || !splash) return;
+        hidden = true;
+        splash.classList.add('hide');
+        setTimeout(function () { splash.remove(); }, 400);
+      }
+      window.addEventListener('flutter-first-frame', hideSplash);
+      var watch = new MutationObserver(function () {
+        if (document.querySelector('flt-glass-pane, flutter-view')) hideSplash();
+      });
+      watch.observe(document.body, { childList: true, subtree: true });
+      setTimeout(function () {
+        var status = document.getElementById('bs-status');
+        if (status && !hidden) {
+          status.textContent = 'Masih menyiapkan… periksa koneksi bila lama.';
+        }
+      }, 15000);
+    })();
+  </script>
   <!--
     Auto-perbarui cache PWA saat ada versi fitur baru di server.
 
@@ -116,7 +209,15 @@
       var timeout = new Promise(function (resolve) {
         setTimeout(resolve, 2000);
       });
-      Promise.race([checkVersion(), timeout]).then(startApp, startApp);
+      // Kunjungan pertama: belum ada cache yang perlu dibatalkan, jadi jangan
+      // tahan start menunggu jaringan. checkVersion() tetap jalan untuk
+      // menyimpan hash pembanding kunjungan berikutnya.
+      if (!readHash()) {
+        startApp();
+        checkVersion();
+      } else {
+        Promise.race([checkVersion(), timeout]).then(startApp, startApp);
+      }
 
       // Saat aplikasi dibuka lagi / kembali ke depan, pakai versi terbaru.
       function refreshIfStale() {
