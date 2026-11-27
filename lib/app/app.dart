@@ -15,7 +15,7 @@ class AlkitabApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return Observer(
       builder: (_) => MaterialApp.router(
-        title: 'Alkitab',
+        title: 'Alkitab Digital',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light(),
         darkTheme: AppTheme.dark(),
