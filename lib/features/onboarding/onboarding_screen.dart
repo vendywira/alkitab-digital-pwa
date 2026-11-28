@@ -4,6 +4,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../app/loading_view.dart';
 import '../../app/theme/tokens.dart';
+import '../../core/services/pwa_install.dart';
+import 'install_guide_sheet.dart';
 
 /// Layar sambutan pertama (mockup 1). Teks persis mockup.
 ///
@@ -30,7 +32,7 @@ class OnboardingScreen extends StatelessWidget {
       icon: Icons.menu_book_outlined,
       text: 'Baca per pasal dan ayat, tanpa bingung',
     ),
-    (icon: Icons.text_fields, text: 'Cubit layar untuk mengubah ukuran huruf'),
+    (icon: Icons.pinch, text: 'Cubit layar untuk mengubah ukuran huruf'),
     (
       icon: Icons.touch_app_outlined,
       text: 'Ketuk ayat untuk highlight, catatan, dan bagikan',
@@ -103,28 +105,7 @@ class OnboardingScreen extends StatelessWidget {
               const SizedBox(height: AppTokens.space8),
             ],
             const SizedBox(height: AppTokens.space8),
-            if (!blocked)
-              SizedBox(
-                height: 52,
-                child: TextButton(
-                  onPressed: () async {
-                    final prefs = await SharedPreferences.getInstance();
-                    await prefs.setBool('onboarding_done', true);
-                    if (context.mounted) context.go('/baca');
-                  },
-                  style: TextButton.styleFrom(
-                    backgroundColor: AppTokens.primary,
-                    foregroundColor: Colors.white,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-                    ),
-                    textStyle: AppText.button.copyWith(
-                      fontSize: AppTokens.fs16,
-                    ),
-                  ),
-                  child: const Text('Mulai Membaca'),
-                ),
-              ),
+            if (!blocked) _choices(context),
             const SizedBox(height: AppTokens.space12),
             Text(
               'Tanpa daftar akun. Langsung baca.',
@@ -138,6 +119,53 @@ class OnboardingScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Tiga cara membuka: web, pasang di Android, atau panduan iOS.
+  Widget _choices(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: _ChoiceTile(
+            key: const Key('open-web'),
+            icon: Icons.language,
+            label: 'Web',
+            onTap: () => _finish(context),
+          ),
+        ),
+        const SizedBox(width: AppTokens.space8),
+        Expanded(
+          child: _ChoiceTile(
+            key: const Key('install-android'),
+            icon: Icons.android,
+            label: 'Android',
+            onTap: () => _installAndroid(context),
+          ),
+        ),
+        const SizedBox(width: AppTokens.space8),
+        Expanded(
+          child: _ChoiceTile(
+            key: const Key('install-ios'),
+            icon: Icons.apple,
+            label: 'iPhone',
+            onTap: () => showInstallGuide(context, ios: true),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _finish(BuildContext context) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('onboarding_done', true);
+    if (context.mounted) context.go('/baca');
+  }
+
+  Future<void> _installAndroid(BuildContext context) async {
+    // Prompt asli Chrome/Edge; bila tidak tersedia tampilkan panduan manual.
+    if (await promptInstall()) return;
+    if (!context.mounted) return;
+    await showInstallGuide(context, ios: false);
   }
 
   /// Kartu progres: unduhan paket Alkitab + status/kesalahan.
@@ -208,6 +236,64 @@ class OnboardingScreen extends StatelessWidget {
             referenceColor: AppTokens.primary,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Kartu platform: ikon bulat + label pendek.
+class _ChoiceTile extends StatelessWidget {
+  const _ChoiceTile({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+    super.key,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final dark = AppTokens.isDark(context);
+    return GestureDetector(
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: Container(
+        height: 88,
+        decoration: BoxDecoration(
+          color: AppTokens.surfaceOf(context),
+          borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+          border: Border.all(color: AppTokens.borderOf(context)),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: dark ? AppTokens.darkSelected : AppTokens.primarySoft,
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                icon,
+                size: 21,
+                color: dark ? AppTokens.accent : AppTokens.primary,
+              ),
+            ),
+            const SizedBox(height: AppTokens.space8),
+            Text(
+              label,
+              style: AppText.meta11.copyWith(
+                fontSize: AppTokens.fs12,
+                fontWeight: FontWeight.w600,
+                color: AppTokens.textOf(context),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

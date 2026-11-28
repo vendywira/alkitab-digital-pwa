@@ -5,11 +5,13 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'app/app.dart';
 import 'app/boot_gate.dart';
 import 'app/routes/router.dart';
+import 'core/services/pwa_install.dart';
 import 'core/services/storage_factory.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   GoogleFonts.config.allowRuntimeFetching = false;
+  initPwaInstall();
 
   final prefs = await SharedPreferences.getInstance();
   final storage = DbStorageService();
