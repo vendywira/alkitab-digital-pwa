@@ -373,11 +373,17 @@ class _Breadcrumb extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.breadcrumb,
+              // Nama kitab panjang / layar sempit: perkecil huruf, jangan
+              // dipotong dengan elipsis.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: AppText.breadcrumb,
+                ),
               ),
             ),
             const SizedBox(width: AppTokens.space6),

@@ -433,6 +433,26 @@ void main() {
     expect(chip.left, closeTo(16, 2));
   });
 
+  testWidgets('nama kitab tidak terpotong di layar sempit', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), null);
+    expect(find.text('Kejadian 1'), findsOneWidget);
+    final chip = tester.getRect(find.byKey(const Key('open-picker')));
+    expect(chip.right, lessThanOrEqualTo(320));
+    expect(chip.width, greaterThan(80));
+  });
+
   testWidgets('gulir sampai habis memuat pasal berikutnya', (tester) async {
     final h = await makeHarness();
     addTearDown(h.close);

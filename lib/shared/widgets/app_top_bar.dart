@@ -56,7 +56,7 @@ class AppTopBar extends StatelessWidget implements PreferredSizeWidget {
             ),
           if (title.isNotEmpty)
             Expanded(child: Text(title, style: AppText.appBar))
-          else
+          else if (leading == null)
             const Spacer(),
           ...actions,
         ],
