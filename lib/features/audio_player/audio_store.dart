@@ -52,32 +52,42 @@ abstract class _AudioStore with Store {
   @observable
   String? currentKey;
 
-  /// Putar audio dari storage lokal (paket audio pasal atau rekaman catatan).
+  /// Muat media tanpa memutar; dipakai saat pengguna menggeser timeline.
+  /// Durasi asli baru terisi dari `durationStream` setelah ini selesai.
   @action
-  Future<void> playKey(String key, {String mime = 'audio/mpeg'}) async {
+  Future<void> loadKey(String key, {String mime = 'audio/mpeg'}) async {
     error = null;
-    if (currentKey != key) {
-      position = Duration.zero;
-      duration = Duration.zero;
-    }
+    if (currentKey == key) return;
+    position = Duration.zero;
+    duration = Duration.zero;
     try {
       final url = await service.storage.getMediaUrl(key, mime: mime);
       if (url.isEmpty) {
         error = 'Audio belum ada di perangkat ini.';
         return;
       }
-      await service.playUrl(url);
+      await service.loadUrl(url);
       currentKey = key;
     } catch (e) {
       error = 'Audio tidak bisa dimuat.';
     }
   }
 
+  /// Putar audio dari storage lokal (paket audio pasal atau rekaman catatan).
+  @action
+  Future<void> playKey(String key, {String mime = 'audio/mpeg'}) async {
+    await loadKey(key, mime: mime);
+    if (error != null || currentKey != key) return;
+    await service.resume();
+  }
+
   /// Putar/jeda satu media; media lain otomatis diganti.
   @action
   Future<void> toggleKey(String key, {required String mime}) async {
     if (currentKey != key) {
-      await playKey(key, mime: mime);
+      await loadKey(key, mime: mime);
+      if (error != null || currentKey != key) return;
+      await service.resume();
       return;
     }
     if (duration > Duration.zero && position >= duration) {
@@ -87,7 +97,10 @@ abstract class _AudioStore with Store {
   }
 
   @action
-  Future<void> seekTo(Duration target) => service.seek(target);
+  Future<void> seekTo(Duration target) async {
+    if (currentKey == null) return;
+    await service.seek(target < Duration.zero ? Duration.zero : target);
+  }
 
   /// Audio pasal hanya ada bila paket audio diunduh lebih dulu.
   @action

@@ -83,6 +83,9 @@ class _RecorderSession implements CaptureSession {
   Future<CapturedMedia?> stop() async {
     if (_finished) return null;
     _finished = true;
+    // Hitung durasi sebelum menunggu `stop()` browser: proses stop bisa makan
+    // waktu dan membuat durasi rekaman tampak lebih panjang.
+    final elapsed = DateTime.now().difference(startedAt);
     final stopped = Completer<void>();
     recorder.onstop = ((web.Event _) {
       if (!stopped.isCompleted) stopped.complete();
@@ -111,7 +114,7 @@ class _RecorderSession implements CaptureSession {
       bytes: bytes,
       name: '${kind.name}-${startedAt.millisecondsSinceEpoch}$_extension',
       mime: mime,
-      durationMs: DateTime.now().difference(startedAt).inMilliseconds,
+      durationMs: elapsed.inMilliseconds,
     );
   }
 

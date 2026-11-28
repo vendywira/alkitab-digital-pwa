@@ -9,12 +9,19 @@ class AudioService {
   final StorageService storage;
   late final AudioPlayer player = AudioPlayer();
 
+  /// Muat media tanpa memutar, supaya durasi asli diketahui lebih dulu.
+  Future<Duration?> loadUrl(String url) async {
+    if (url.isEmpty) throw StateError('media tidak ditemukan');
+    return player.setAudioSource(AudioSource.uri(Uri.parse(url)));
+  }
+
   /// Putar media yang sudah tersimpan (blob URL web / file URI mobile).
   Future<void> playUrl(String url) async {
-    if (url.isEmpty) throw StateError('media tidak ditemukan');
-    await player.setAudioSource(AudioSource.uri(Uri.parse(url)));
+    await loadUrl(url);
     await player.play();
   }
+
+  Future<void> resume() => player.play();
 
   Future<void> toggle() async {
     if (player.playing) {

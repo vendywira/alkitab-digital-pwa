@@ -2233,29 +2233,42 @@ class _VoicePlayer extends StatefulWidget {
 
 class _VoicePlayerState extends State<_VoicePlayer> {
   double? _dragMs;
+  bool _loading = false;
 
-  Future<void> _toggle(BuildContext context) async {
-    final scope = AppScope.of(context);
-    final messenger = ScaffoldMessenger.of(context);
-    await scope.audio.toggleKey(
-      widget.storageKey,
-      mime: _mediaMime(widget.storageKey, video: false),
-    );
-    final error = scope.audio.error;
-    if (error != null && mounted) {
-      messenger.showSnackBar(SnackBar(content: Text(error)));
+  String get _mime => _mediaMime(widget.storageKey, video: false);
+
+  Future<void> _run(Future<void> Function() action) async {
+    if (_loading) return;
+    setState(() => _loading = true);
+    try {
+      await action();
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
-  Future<void> _seek(BuildContext context, double ms) async {
+  Future<void> _toggle(BuildContext context) {
+    final scope = AppScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    return _run(() async {
+      await scope.audio.toggleKey(widget.storageKey, mime: _mime);
+      final error = scope.audio.error;
+      if (error != null && mounted) {
+        messenger.showSnackBar(SnackBar(content: Text(error)));
+      }
+    });
+  }
+
+  Future<void> _seek(BuildContext context, double ms) {
     final store = AppScope.of(context).audio;
-    if (store.currentKey != widget.storageKey) {
-      await store.toggleKey(
-        widget.storageKey,
-        mime: _mediaMime(widget.storageKey, video: false),
-      );
-    }
-    await store.seekTo(Duration(milliseconds: ms.round()));
+    return _run(() async {
+      // Geser saat belum dimuat: muat dulu tanpa memutar, lalu posisikan.
+      if (store.currentKey != widget.storageKey) {
+        await store.loadKey(widget.storageKey, mime: _mime);
+        if (store.error != null) return;
+      }
+      await store.seekTo(Duration(milliseconds: ms.round()));
+    });
   }
 
   @override
@@ -2264,16 +2277,19 @@ class _VoicePlayerState extends State<_VoicePlayer> {
     return Observer(
       builder: (_) {
         final active = store.currentKey == widget.storageKey;
-        final total = active && store.duration > Duration.zero
+        final recorded = Duration(milliseconds: widget.fallbackMs);
+        // Durasi dari pemutar lebih akurat; rekaman wall-clock hanya cadangan
+        // saat format (mis. WebM) tidak menyimpan metadata durasi.
+        final realTotal = active && store.duration > Duration.zero
             ? store.duration
-            : Duration(milliseconds: widget.fallbackMs);
-        final maxMs = total.inMilliseconds <= 0
-            ? 1.0
-            : total.inMilliseconds.toDouble();
+            : Duration.zero;
+        final total = realTotal > Duration.zero ? realTotal : recorded;
+        final known = total > Duration.zero;
+        final maxMs = known ? total.inMilliseconds.toDouble() : 1.0;
         final posMs =
             _dragMs ??
             (active ? store.position.inMilliseconds.toDouble() : 0.0);
-        final value = posMs.clamp(0.0, maxMs);
+        final value = posMs.clamp(0.0, known ? maxMs : 0.0);
         final playing = active && store.playing;
         return Container(
           padding: const EdgeInsets.symmetric(
@@ -2291,7 +2307,7 @@ class _VoicePlayerState extends State<_VoicePlayer> {
               Row(
                 children: [
                   GestureDetector(
-                    onTap: () => _toggle(context),
+                    onTap: _loading ? null : () => _toggle(context),
                     child: Container(
                       width: 40,
                       height: 40,
@@ -2299,11 +2315,21 @@ class _VoicePlayerState extends State<_VoicePlayer> {
                         shape: BoxShape.circle,
                         color: AppTokens.primary,
                       ),
-                      child: Icon(
-                        playing ? Icons.pause : Icons.play_arrow,
-                        size: 24,
-                        color: Colors.white,
-                      ),
+                      alignment: Alignment.center,
+                      child: _loading
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Icon(
+                              playing ? Icons.pause : Icons.play_arrow,
+                              size: 24,
+                              color: Colors.white,
+                            ),
                     ),
                   ),
                   const SizedBox(width: AppTokens.space10),
@@ -2320,7 +2346,8 @@ class _VoicePlayerState extends State<_VoicePlayer> {
                         ),
                         const SizedBox(height: AppTokens.space2),
                         Text(
-                          '${_clock(value.round())} / ${_clock(total.inMilliseconds)}',
+                          '${_clock(value.round())} / '
+                          '${known ? _clock(total.inMilliseconds) : '—'}',
                           style: AppText.meta11,
                         ),
                       ],
@@ -2343,13 +2370,18 @@ class _VoicePlayerState extends State<_VoicePlayer> {
                   ),
                 ),
                 child: Slider(
+                  key: const Key('voice-slider'),
                   value: value,
                   max: maxMs,
-                  onChanged: (v) => setState(() => _dragMs = v),
-                  onChangeEnd: (v) {
-                    setState(() => _dragMs = null);
-                    _seek(context, v);
-                  },
+                  onChanged: known && !_loading
+                      ? (v) => setState(() => _dragMs = v)
+                      : null,
+                  onChangeEnd: known
+                      ? (v) {
+                          setState(() => _dragMs = null);
+                          _seek(context, v);
+                        }
+                      : null,
                 ),
               ),
             ],

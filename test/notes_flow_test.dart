@@ -431,7 +431,33 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Rekaman suara'), findsOneWidget);
-    expect(find.byType(Slider), findsOneWidget);
+    final slider = tester.widget<Slider>(find.byKey(const Key('voice-slider')));
+    expect(slider.max, 4200);
+    expect(slider.value, 0);
     expect(find.text('0:00 / 0:04'), findsOneWidget);
+  });
+
+  testWidgets('lampiran suara tanpa durasi menampilkan timeline kosong', (
+    tester,
+  ) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+
+    final id = await h.user.saveNote(verseId: 1001001, body: 'Tanpa durasi');
+    await h.user.saveAttachments(id, [
+      AttachmentsCompanion.insert(
+        noteId: id,
+        kind: 'voice',
+        storageKey: 'attach_2_voice-2.webm',
+      ),
+    ]);
+    await h.deps.highlights.load();
+
+    await tester.pumpWidget(h.app('/catatan/$id'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('0:00 / —'), findsOneWidget);
+    final slider = tester.widget<Slider>(find.byKey(const Key('voice-slider')));
+    expect(slider.onChanged, null);
   });
 }

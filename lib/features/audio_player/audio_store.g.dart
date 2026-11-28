@@ -111,6 +111,16 @@ mixin _$AudioStore on _AudioStore, Store {
     });
   }
 
+  late final _$loadKeyAsyncAction = AsyncAction(
+    '_AudioStore.loadKey',
+    context: context,
+  );
+
+  @override
+  Future<void> loadKey(String key, {String mime = 'audio/mpeg'}) {
+    return _$loadKeyAsyncAction.run(() => super.loadKey(key, mime: mime));
+  }
+
   late final _$playKeyAsyncAction = AsyncAction(
     '_AudioStore.playKey',
     context: context,
@@ -129,6 +139,16 @@ mixin _$AudioStore on _AudioStore, Store {
   @override
   Future<void> toggleKey(String key, {required String mime}) {
     return _$toggleKeyAsyncAction.run(() => super.toggleKey(key, mime: mime));
+  }
+
+  late final _$seekToAsyncAction = AsyncAction(
+    '_AudioStore.seekTo',
+    context: context,
+  );
+
+  @override
+  Future<void> seekTo(Duration target) {
+    return _$seekToAsyncAction.run(() => super.seekTo(target));
   }
 
   late final _$seekByAsyncAction = AsyncAction(
@@ -155,18 +175,6 @@ mixin _$AudioStore on _AudioStore, Store {
     name: '_AudioStore',
     context: context,
   );
-
-  @override
-  Future<void> seekTo(Duration target) {
-    final _$actionInfo = _$_AudioStoreActionController.startAction(
-      name: '_AudioStore.seekTo',
-    );
-    try {
-      return super.seekTo(target);
-    } finally {
-      _$_AudioStoreActionController.endAction(_$actionInfo);
-    }
-  }
 
   @override
   Future<void> playChapter({required int bookId, required int chapter}) {
