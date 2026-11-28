@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/routes/app_shell.dart' show tabSwipeEdge;
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/db/content_db.dart';
@@ -62,6 +63,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
   /// Geser satu jari setelah cubit tidak boleh membalik pasal.
   bool _suppressSwipe = false;
 
+  /// Titik awal geser: geseran dari tepi layar dipakai untuk pindah tab.
+  double _swipeStartX = 0;
+
   /// Chip ukuran teks melayang: redup kalau tidak ada gerakan.
   static const _fadedOpacity = 0.2;
   double _zoomOpacity = 1;
@@ -90,6 +94,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
 
   void _onPointerDown(PointerDownEvent event) {
     _pokeZoom();
+    if (_pointers.isEmpty) _swipeStartX = event.position.dx;
     _pointers[event.pointer] = event.position;
     if (_pointers.length != 2) return;
     final points = _pointers.values.toList();
@@ -168,6 +173,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   return;
                                 }
                                 if (_pinching) return;
+                                // Geseran dari tepi = pindah tab, bukan pasal.
+                                final width = MediaQuery.sizeOf(context).width;
+                                if (_swipeStartX < tabSwipeEdge ||
+                                    _swipeStartX > width - tabSwipeEdge) {
+                                  return;
+                                }
                                 final v = d.primaryVelocity ?? 0;
                                 if (v < -200) bible.openChapter(1);
                                 if (v > 200) bible.openChapter(-1);

@@ -5,8 +5,12 @@ import '../../shared/widgets/bottom_nav.dart';
 
 const tabRoutes = ['/baca', '/cari', '/koleksi', '/setelan'];
 
+/// Area tepi layar untuk geser antar tab. Tengah layar dibiarkan bebas agar
+/// gestur konten (mis. geser pasal di Baca) tetap jalan.
+const double tabSwipeEdge = 32;
+
 /// Kerangka 4 tab: konten + bottom nav 80px.
-class AppShell extends StatelessWidget {
+class AppShell extends StatefulWidget {
   const AppShell({required this.location, required this.child, super.key});
 
   final String location;
@@ -18,11 +22,41 @@ class AppShell extends StatelessWidget {
   }
 
   @override
+  State<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends State<AppShell> {
+  Offset? _down;
+
+  void _onDown(PointerDownEvent event) => _down = event.position;
+
+  void _onUp(PointerUpEvent event) {
+    final start = _down;
+    _down = null;
+    if (start == null || !mounted) return;
+    final dx = event.position.dx - start.dx;
+    final dy = event.position.dy - start.dy;
+    if (dx.abs() < 60 || dx.abs() < dy.abs() * 2) return;
+    final width = MediaQuery.sizeOf(context).width;
+    if (start.dx > tabSwipeEdge && start.dx < width - tabSwipeEdge) return;
+    final i = AppShell.indexOf(widget.location);
+    final next = dx < 0 ? i + 1 : i - 1;
+    if (next < 0 || next >= tabRoutes.length) return;
+    context.go(tabRoutes[next]);
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: child,
+      body: Listener(
+        behavior: HitTestBehavior.translucent,
+        onPointerDown: _onDown,
+        onPointerUp: _onUp,
+        onPointerCancel: (_) => _down = null,
+        child: widget.child,
+      ),
       bottomNavigationBar: AppBottomNav(
-        currentIndex: indexOf(location),
+        currentIndex: AppShell.indexOf(widget.location),
         onTap: (i) => context.go(tabRoutes[i]),
       ),
     );

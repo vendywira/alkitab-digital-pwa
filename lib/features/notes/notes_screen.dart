@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../app/routes/app_shell.dart' show tabSwipeEdge;
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../shared/widgets/app_top_bar.dart';
@@ -28,6 +29,10 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
   String? colorFilter;
   int tab = 0;
 
+  /// Geser horizontal di area daftar untuk pindah sub-tab.
+  double _dragDx = 0;
+  bool _ignoreDrag = false;
+
   static const _titles = ['Catatan Saya', 'Bookmark', 'Sorotan'];
   static const _hints = [
     'Cari catatan & tag',
@@ -45,6 +50,17 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
   void dispose() {
     controller.dispose();
     super.dispose();
+  }
+
+  void _selectTab(int i) {
+    if (i < 0 || i >= _titles.length || i == tab) return;
+    setState(() {
+      tab = i;
+      query = '';
+      controller.clear();
+      tagFilter = null;
+      colorFilter = null;
+    });
   }
 
   @override
@@ -92,13 +108,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                       ModeTabs(
                         labels: const ['Catatan', 'Bookmark', 'Sorotan'],
                         index: tab,
-                        onChanged: (i) => setState(() {
-                          tab = i;
-                          query = '';
-                          controller.clear();
-                          tagFilter = null;
-                          colorFilter = null;
-                        }),
+                        onChanged: _selectTab,
                       ),
                       const SizedBox(height: AppTokens.space12),
                       SearchField(
@@ -163,11 +173,28 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                       ),
                       const SizedBox(height: AppTokens.space12),
                       Expanded(
-                        child: switch (tab) {
-                          0 => _notes(),
-                          1 => _bookmarks(),
-                          _ => _highlights(),
-                        },
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onHorizontalDragStart: (d) {
+                            final width = MediaQuery.sizeOf(context).width;
+                            _ignoreDrag =
+                                d.globalPosition.dx < tabSwipeEdge ||
+                                d.globalPosition.dx > width - tabSwipeEdge;
+                            _dragDx = 0;
+                          },
+                          onHorizontalDragUpdate: (d) {
+                            if (!_ignoreDrag) _dragDx += d.delta.dx;
+                          },
+                          onHorizontalDragEnd: (_) {
+                            if (_ignoreDrag || _dragDx.abs() < 60) return;
+                            _selectTab(_dragDx < 0 ? tab + 1 : tab - 1);
+                          },
+                          child: switch (tab) {
+                            0 => _notes(),
+                            1 => _bookmarks(),
+                            _ => _highlights(),
+                          },
+                        ),
                       ),
                     ],
                   ),
