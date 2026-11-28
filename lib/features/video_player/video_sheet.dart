@@ -17,15 +17,27 @@ Future<void> showVideoSheet(
   return showAppSheet<void>(
     context,
     title: 'Video Catatan',
-    child: _VideoBody(storageKey: storageKey, mime: mime),
+    child: _VideoBody(
+      storageKey: storageKey,
+      mime: mime,
+      fallbackMs: durationMs ?? 0,
+    ),
   );
 }
 
 class _VideoBody extends StatefulWidget {
-  const _VideoBody({required this.storageKey, required this.mime});
+  const _VideoBody({
+    required this.storageKey,
+    required this.mime,
+    required this.fallbackMs,
+  });
 
   final String storageKey;
   final String mime;
+
+  /// Durasi rekaman sebenarnya (wall-clock). MediaRecorder WebM tidak
+  /// menyimpan metadata durasi, jadi pemutar bisa melaporkan 0/negatif.
+  final int fallbackMs;
 
   @override
   State<_VideoBody> createState() => _VideoBodyState();
@@ -113,7 +125,11 @@ class _VideoBodyState extends State<_VideoBody> {
           children: [
             _VideoStage(controller: controller, store: store),
             const SizedBox(height: AppTokens.space8),
-            _VideoControls(controller: controller, store: store),
+            _VideoControls(
+              controller: controller,
+              store: store,
+              fallbackMs: widget.fallbackMs,
+            ),
           ],
         );
       },
@@ -195,10 +211,15 @@ class _VideoStage extends StatelessWidget {
 
 /// Timeline + tombol putar/jeda + kecepatan.
 class _VideoControls extends StatefulWidget {
-  const _VideoControls({required this.controller, required this.store});
+  const _VideoControls({
+    required this.controller,
+    required this.store,
+    required this.fallbackMs,
+  });
 
   final VideoPlayerController controller;
   final VideoStore store;
+  final int fallbackMs;
 
   @override
   State<_VideoControls> createState() => _VideoControlsState();
@@ -214,10 +235,14 @@ class _VideoControlsState extends State<_VideoControls> {
     return ValueListenableBuilder<VideoPlayerValue>(
       valueListenable: controller,
       builder: (context, value, _) {
-        final total = value.duration.inMilliseconds.toDouble();
-        final max = total <= 0 ? 1.0 : total;
+        // Durasi dari pemutar dipakai bila valid; rekaman WebM hanya punya
+        // durasi wall-clock, jadi pakai itu sebagai cadangan.
+        final reported = value.duration.inMilliseconds;
+        final totalMs = reported > 0 ? reported : widget.fallbackMs;
+        final known = totalMs > 0;
+        final max = known ? totalMs.toDouble() : 1.0;
         final position = (_dragging ?? value.position.inMilliseconds.toDouble())
-            .clamp(0.0, max);
+            .clamp(0.0, known ? max : 0.0);
         return Column(
           children: [
             SliderTheme(
@@ -232,11 +257,15 @@ class _VideoControlsState extends State<_VideoControls> {
               child: Slider(
                 value: position,
                 max: max,
-                onChanged: (v) => setState(() => _dragging = v),
-                onChangeEnd: (v) async {
-                  await store.seekTo(Duration(milliseconds: v.round()));
-                  if (mounted) setState(() => _dragging = null);
-                },
+                onChanged: known
+                    ? (v) => setState(() => _dragging = v)
+                    : null,
+                onChangeEnd: known
+                    ? (v) async {
+                        await store.seekTo(Duration(milliseconds: v.round()));
+                        if (mounted) setState(() => _dragging = null);
+                      }
+                    : null,
               ),
             ),
             Row(
@@ -246,7 +275,7 @@ class _VideoControlsState extends State<_VideoControls> {
                   style: AppText.meta11,
                 ),
                 Text(
-                  ' / ${_clock(value.duration)}',
+                  ' / ${known ? _clock(Duration(milliseconds: totalMs)) : '—'}',
                   style: AppText.meta11.copyWith(color: AppTokens.textFaint),
                 ),
                 const Spacer(),

@@ -27,6 +27,24 @@ mixin _$AudioStore on _AudioStore, Store {
     });
   }
 
+  late final _$completedAtom = Atom(
+    name: '_AudioStore.completed',
+    context: context,
+  );
+
+  @override
+  bool get completed {
+    _$completedAtom.reportRead();
+    return super.completed;
+  }
+
+  @override
+  set completed(bool value) {
+    _$completedAtom.reportWrite(value, super.completed, () {
+      super.completed = value;
+    });
+  }
+
   late final _$positionAtom = Atom(
     name: '_AudioStore.position',
     context: context,
@@ -117,8 +135,14 @@ mixin _$AudioStore on _AudioStore, Store {
   );
 
   @override
-  Future<void> loadKey(String key, {String mime = 'audio/mpeg'}) {
-    return _$loadKeyAsyncAction.run(() => super.loadKey(key, mime: mime));
+  Future<void> loadKey(
+    String key, {
+    String mime = 'audio/mpeg',
+    Duration? duration,
+  }) {
+    return _$loadKeyAsyncAction.run(
+      () => super.loadKey(key, mime: mime, duration: duration),
+    );
   }
 
   late final _$playKeyAsyncAction = AsyncAction(
@@ -127,8 +151,14 @@ mixin _$AudioStore on _AudioStore, Store {
   );
 
   @override
-  Future<void> playKey(String key, {String mime = 'audio/mpeg'}) {
-    return _$playKeyAsyncAction.run(() => super.playKey(key, mime: mime));
+  Future<void> playKey(
+    String key, {
+    String mime = 'audio/mpeg',
+    Duration? duration,
+  }) {
+    return _$playKeyAsyncAction.run(
+      () => super.playKey(key, mime: mime, duration: duration),
+    );
   }
 
   late final _$toggleKeyAsyncAction = AsyncAction(
@@ -137,8 +167,14 @@ mixin _$AudioStore on _AudioStore, Store {
   );
 
   @override
-  Future<void> toggleKey(String key, {required String mime}) {
-    return _$toggleKeyAsyncAction.run(() => super.toggleKey(key, mime: mime));
+  Future<void> toggleKey(
+    String key, {
+    required String mime,
+    Duration? duration,
+  }) {
+    return _$toggleKeyAsyncAction.run(
+      () => super.toggleKey(key, mime: mime, duration: duration),
+    );
   }
 
   late final _$seekToAsyncAction = AsyncAction(
@@ -204,6 +240,7 @@ mixin _$AudioStore on _AudioStore, Store {
   String toString() {
     return '''
 playing: ${playing},
+completed: ${completed},
 position: ${position},
 duration: ${duration},
 speed: ${speed},

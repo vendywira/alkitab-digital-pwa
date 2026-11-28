@@ -39,7 +39,11 @@ class MemoryStorage implements StorageService {
   Future<void> deleteFile(String key) async => files.remove(key);
 
   @override
-  Future<String> getMediaUrl(String key, {String mime = 'audio/mpeg'}) async =>
+  Future<String> getMediaUrl(
+    String key, {
+    String mime = 'audio/mpeg',
+    Duration? duration,
+  }) async =>
       files.containsKey(key) ? 'blob:demo/$key' : '';
 
   @override

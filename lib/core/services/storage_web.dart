@@ -5,6 +5,7 @@ import 'package:idb_shim/idb_browser.dart';
 import 'package:web/web.dart' as web;
 
 import 'storage_service.dart';
+import 'webm_duration.dart';
 
 /// Web: IndexedDB lewat idb_shim. Media dikembalikan sebagai Blob URL.
 class DbStorageService implements StorageService {
@@ -48,9 +49,18 @@ class DbStorageService implements StorageService {
   }
 
   @override
-  Future<String> getMediaUrl(String key, {String mime = 'audio/mpeg'}) async {
-    final bytes = await readFile(key);
+  Future<String> getMediaUrl(
+    String key, {
+    String mime = 'audio/mpeg',
+    Duration? duration,
+  }) async {
+    var bytes = await readFile(key);
     if (bytes == null) return '';
+    // Rekaman MediaRecorder tak menyimpan durasi; tambal di salinan sementara
+    // agar just_audio bisa seek & menggerakkan timeline (file asli utuh).
+    if (duration != null && mime.contains('webm')) {
+      bytes = patchWebmDuration(bytes, duration);
+    }
     final blob = web.Blob([bytes.toJS].toJS, web.BlobPropertyBag(type: mime));
     return web.URL.createObjectURL(blob);
   }

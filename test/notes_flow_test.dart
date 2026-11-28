@@ -412,6 +412,30 @@ void main() {
     expect(restored, bytes);
   });
 
+  testWidgets('lampiran tanpa teks tetap tampil saat membaca catatan', (
+    tester,
+  ) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+
+    final id = await h.user.saveNote(verseId: 1001001, body: '');
+    await h.user.saveAttachments(id, [
+      AttachmentsCompanion.insert(
+        noteId: id,
+        kind: 'voice',
+        storageKey: 'attach_1_voice-1.webm',
+        durationMs: const Value(4200),
+      ),
+    ]);
+    await h.deps.highlights.load();
+
+    await tester.pumpWidget(h.app('/catatan/$id'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rekaman suara'), findsOneWidget);
+    expect(find.text('Belum ada isi catatan.'), findsNothing);
+  });
+
   testWidgets('lampiran suara punya timeline dan tombol putar', (tester) async {
     final h = await makeHarness(demo: false);
     addTearDown(h.close);

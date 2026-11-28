@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:just_audio/just_audio.dart' show ProcessingState;
 import 'package:mobx/mobx.dart';
 
 import '../../core/services/audio_service.dart';
@@ -25,7 +26,12 @@ abstract class _AudioStore with Store {
     );
     _subs.add(
       service.player.playerStateStream.listen((s) {
-        runInAction(() => playing = s.playing);
+        runInAction(() {
+          // just_audio tetap melaporkan `playing` setelah audio habis; UI
+          // perlu tahu bahwa sebenarnya sudah selesai.
+          completed = s.processingState == ProcessingState.completed;
+          playing = s.playing && !completed;
+        });
       }),
     );
   }
@@ -35,6 +41,10 @@ abstract class _AudioStore with Store {
 
   @observable
   bool playing = false;
+
+  /// Pemutaran sudah mencapai akhir; menekan putar harus mengulang dari awal.
+  @observable
+  bool completed = false;
 
   @observable
   Duration position = Duration.zero;
@@ -55,13 +65,22 @@ abstract class _AudioStore with Store {
   /// Muat media tanpa memutar; dipakai saat pengguna menggeser timeline.
   /// Durasi asli baru terisi dari `durationStream` setelah ini selesai.
   @action
-  Future<void> loadKey(String key, {String mime = 'audio/mpeg'}) async {
+  Future<void> loadKey(
+    String key, {
+    String mime = 'audio/mpeg',
+    Duration? duration,
+  }) async {
     error = null;
     if (currentKey == key) return;
     position = Duration.zero;
-    duration = Duration.zero;
+    this.duration = Duration.zero;
+    completed = false;
     try {
-      final url = await service.storage.getMediaUrl(key, mime: mime);
+      final url = await service.storage.getMediaUrl(
+        key,
+        mime: mime,
+        duration: duration,
+      );
       if (url.isEmpty) {
         error = 'Audio belum ada di perangkat ini.';
         return;
@@ -75,25 +94,38 @@ abstract class _AudioStore with Store {
 
   /// Putar audio dari storage lokal (paket audio pasal atau rekaman catatan).
   @action
-  Future<void> playKey(String key, {String mime = 'audio/mpeg'}) async {
-    await loadKey(key, mime: mime);
+  Future<void> playKey(
+    String key, {
+    String mime = 'audio/mpeg',
+    Duration? duration,
+  }) async {
+    await loadKey(key, mime: mime, duration: duration);
     if (error != null || currentKey != key) return;
-    await service.resume();
+    // `play()` baru selesai saat audio berhenti; jangan tunggu.
+    unawaited(service.resume());
   }
 
   /// Putar/jeda satu media; media lain otomatis diganti.
   @action
-  Future<void> toggleKey(String key, {required String mime}) async {
+  Future<void> toggleKey(
+    String key, {
+    required String mime,
+    Duration? duration,
+  }) async {
     if (currentKey != key) {
-      await loadKey(key, mime: mime);
+      await loadKey(key, mime: mime, duration: duration);
       if (error != null || currentKey != key) return;
-      await service.resume();
+      unawaited(service.resume());
       return;
     }
-    if (duration > Duration.zero && position >= duration) {
-      await service.seek(Duration.zero);
+    // WebM hasil rekaman tidak punya durasi, jadi akhir pemutaran hanya bisa
+    // diketahui dari status pemutar, bukan dari `position >= duration`.
+    if (completed ||
+        (this.duration > Duration.zero && position >= this.duration)) {
+      await service.replay();
+      return;
     }
-    await service.toggle();
+    unawaited(service.toggle());
   }
 
   @action

@@ -8,7 +8,14 @@ abstract class StorageService {
   Future<void> deleteFile(String key);
 
   /// Web: Blob URL. Native: `file://` path.
-  Future<String> getMediaUrl(String key, {String mime = 'audio/mpeg'});
+  ///
+  /// [duration], bila diketahui, dipakai web untuk menambal header WebM yang
+  /// tak menyimpan durasi (agar timeline & seek berfungsi). File asli utuh.
+  Future<String> getMediaUrl(
+    String key, {
+    String mime = 'audio/mpeg',
+    Duration? duration,
+  });
 
   Future<void> rename(String oldKey, String newKey);
 }

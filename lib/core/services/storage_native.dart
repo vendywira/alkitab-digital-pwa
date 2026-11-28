@@ -37,7 +37,11 @@ class DbStorageService implements StorageService {
   }
 
   @override
-  Future<String> getMediaUrl(String key, {String mime = 'audio/mpeg'}) async {
+  Future<String> getMediaUrl(
+    String key, {
+    String mime = 'audio/mpeg',
+    Duration? duration,
+  }) async {
     final f = await _file(key);
     return f.uri.toString();
   }

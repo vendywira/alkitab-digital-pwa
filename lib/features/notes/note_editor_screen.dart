@@ -330,14 +330,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                               const SizedBox(height: AppTokens.space12),
                             if (editing)
                               ..._editBody(context)
-                            else if (body.text.trim().isEmpty)
-                              Text(
-                                'Belum ada isi catatan.',
-                                style: AppText.body14.copyWith(
-                                  height: 1.5,
-                                  color: AppTokens.textFaint,
-                                ),
-                              )
                             else
                               _readOnlyBody(context),
                             const SizedBox(height: AppTokens.space6),
@@ -2237,6 +2229,10 @@ class _VoicePlayerState extends State<_VoicePlayer> {
 
   String get _mime => _mediaMime(widget.storageKey, video: false);
 
+  /// Durasi wall-clock hasil rekaman; dipakai menambal header WebM yang tak
+  /// menyimpan durasi agar timeline & seek berfungsi.
+  Duration get _duration => Duration(milliseconds: widget.fallbackMs);
+
   Future<void> _run(Future<void> Function() action) async {
     if (_loading) return;
     setState(() => _loading = true);
@@ -2251,7 +2247,11 @@ class _VoicePlayerState extends State<_VoicePlayer> {
     final scope = AppScope.of(context);
     final messenger = ScaffoldMessenger.of(context);
     return _run(() async {
-      await scope.audio.toggleKey(widget.storageKey, mime: _mime);
+      await scope.audio.toggleKey(
+        widget.storageKey,
+        mime: _mime,
+        duration: _duration,
+      );
       final error = scope.audio.error;
       if (error != null && mounted) {
         messenger.showSnackBar(SnackBar(content: Text(error)));
@@ -2264,7 +2264,7 @@ class _VoicePlayerState extends State<_VoicePlayer> {
     return _run(() async {
       // Geser saat belum dimuat: muat dulu tanpa memutar, lalu posisikan.
       if (store.currentKey != widget.storageKey) {
-        await store.loadKey(widget.storageKey, mime: _mime);
+        await store.loadKey(widget.storageKey, mime: _mime, duration: _duration);
         if (store.error != null) return;
       }
       await store.seekTo(Duration(milliseconds: ms.round()));

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:just_audio/just_audio.dart';
 
 import 'storage_factory.dart';
@@ -10,9 +12,22 @@ class AudioService {
   late final AudioPlayer player = AudioPlayer();
 
   /// Muat media tanpa memutar, supaya durasi asli diketahui lebih dulu.
+  ///
+  /// WebM hasil rekaman kadang tidak pernah memicu `durationchange`, sehingga
+  /// `setAudioSource` menggantung. Jangan blokir pemutaran karenanya.
   Future<Duration?> loadUrl(String url) async {
     if (url.isEmpty) throw StateError('media tidak ditemukan');
-    return player.setAudioSource(AudioSource.uri(Uri.parse(url)));
+    return player
+        .setAudioSource(AudioSource.uri(Uri.parse(url)))
+        .timeout(const Duration(seconds: 5), onTimeout: () => null);
+  }
+
+  /// Putar ulang dari awal, termasuk setelah pemutaran selesai. `play()`
+  /// sengaja tidak ditunggu: future-nya baru selesai saat audio berhenti.
+  Future<void> replay() async {
+    await player.pause();
+    await player.seek(Duration.zero);
+    unawaited(player.play());
   }
 
   /// Putar media yang sudah tersimpan (blob URL web / file URI mobile).
