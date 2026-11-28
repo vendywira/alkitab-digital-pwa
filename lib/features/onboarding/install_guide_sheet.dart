@@ -267,21 +267,14 @@ class _HomeMock extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [Color(0xFF1E60C8), AppTokens.primary],
-              ),
-              borderRadius: BorderRadius.circular(AppTokens.radius10),
-            ),
-            child: const Icon(
-              Icons.auto_stories_outlined,
-              size: 22,
-              color: Colors.white,
+          ClipRRect(
+            borderRadius: BorderRadius.circular(AppTokens.radius10),
+            child: Image.asset(
+              'assets/branding/app_icon.png',
+              width: 40,
+              height: 40,
+              fit: BoxFit.cover,
+              semanticLabel: 'Ikon Alkitab',
             ),
           ),
           const SizedBox(height: AppTokens.space4),
