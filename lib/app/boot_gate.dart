@@ -2,10 +2,26 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/bootstrap.dart';
+import '../core/services/content_package.dart';
 import '../core/services/storage_service.dart';
 import '../features/onboarding/onboarding_screen.dart';
 import 'loading_view.dart';
 import 'scope.dart';
+
+/// Onboarding hanya untuk instalasi baru: belum pernah selesai onboarding DAN
+/// paket Alkitab belum tersimpan di perangkat.
+Future<bool> shouldShowOnboarding(
+  SharedPreferences prefs,
+  StorageService storage,
+) async {
+  if (prefs.getBool('onboarding_done') ?? false) return false;
+  try {
+    return await activePackage(prefs, storage) == null;
+  } catch (_) {
+    // Gagal membaca storage: anggap belum terpasang, bootstrap akan mengunduh.
+    return true;
+  }
+}
 
 /// Menahan aplikasi sampai paket konten terbuka. Tanpa tombol lewati: tanpa
 /// paket, aplikasi tidak punya ayat untuk ditampilkan.
@@ -32,13 +48,27 @@ class _BootGateState extends State<BootGate> {
   double _progress = 0;
   String _message = 'Sedang memuat Alkitab…';
   String? _error;
-  late final bool _firstRun =
-      !(widget.prefs.getBool('onboarding_done') ?? false);
+
+  /// Onboarding hanya untuk instalasi baru: belum pernah selesai onboarding
+  /// DAN paket Alkitab belum tersimpan di perangkat.
+  bool _firstRun = false;
 
   @override
   void initState() {
     super.initState();
-    _run();
+    _decide();
+  }
+
+  Future<void> _decide() async {
+    final firstRun = await shouldShowOnboarding(widget.prefs, widget.storage);
+    if (!mounted) return;
+    if (firstRun != _firstRun) setState(() => _firstRun = firstRun);
+    if (!firstRun && !(widget.prefs.getBool('onboarding_done') ?? false)) {
+      // Paket sudah ada di storage: pengguna lama, jangan tampilkan onboarding
+      // lagi dan pastikan route awal langsung ke Baca.
+      await widget.prefs.setBool('onboarding_done', true);
+    }
+    await _run();
   }
 
   Future<void> _run() async {
