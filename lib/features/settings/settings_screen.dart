@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/scope.dart';
@@ -17,65 +18,67 @@ class SettingsScreen extends StatelessWidget {
     final scope = AppScope.of(context);
     return Scaffold(
       appBar: const AppTopBar(title: 'Setelan'),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(
-          AppTokens.space16,
-          AppTokens.space16,
-          AppTokens.space16,
-          0,
-        ),
-        children: [
-          Container(
-            decoration: BoxDecoration(
-              color: AppTokens.surfaceOf(context),
-              borderRadius: BorderRadius.circular(AppTokens.radiusMd),
-              border: Border.all(color: AppTokens.borderOf(context)),
-            ),
-            child: Column(
-              children: [
-                _row(
-                  context,
-                  label: 'Terjemahan default',
-                  value: scope.settings.translation,
-                  onTap: () => showTranslationSheet(context),
-                ),
-                _row(
-                  context,
-                  label: 'Unduhan offline',
-                  value: '${scope.settings.translation} · tersimpan',
-                  onTap: () => context.push('/unduhan'),
-                ),
-                _row(
-                  context,
-                  label: 'Sinkron konten',
-                  value: 'Otomatis',
-                  onTap: () => context.push('/sinkron'),
-                ),
-                _row(
-                  context,
-                  label: 'Tentang Alkitab',
-                  value: 'Versi 1.0',
-                  onTap: () => showAboutSheet(context),
-                ),
-                _darkRow(
-                  context,
-                  scope.settings.darkMode,
-                  scope.settings.setDarkMode,
-                ),
-                _row(
-                  context,
-                  label: 'Kelola tag',
-                  value: '',
-                  onTap: () => showManageTagsSheet(context),
-                ),
-                _sizeRow(context),
-              ],
-            ),
+      body: Observer(
+        builder: (_) => ListView(
+          padding: const EdgeInsets.fromLTRB(
+            AppTokens.space16,
+            AppTokens.space16,
+            AppTokens.space16,
+            0,
           ),
-          const SizedBox(height: AppTokens.space12),
-          Text('Tersimpan offline · tanpa akun', style: AppText.meta11),
-          const SizedBox(height: AppTokens.space24),
-        ],
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                color: AppTokens.surfaceOf(context),
+                borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                border: Border.all(color: AppTokens.borderOf(context)),
+              ),
+              child: Column(
+                children: [
+                  _row(
+                    context,
+                    label: 'Terjemahan default',
+                    value: scope.settings.translation,
+                    onTap: () => showTranslationSheet(context),
+                  ),
+                  _row(
+                    context,
+                    label: 'Unduhan offline',
+                    value: '${scope.settings.translation} · tersimpan',
+                    onTap: () => context.push('/unduhan'),
+                  ),
+                  _row(
+                    context,
+                    label: 'Sinkron konten',
+                    value: 'Otomatis',
+                    onTap: () => context.push('/sinkron'),
+                  ),
+                  _row(
+                    context,
+                    label: 'Tentang Alkitab',
+                    value: 'Versi 1.0',
+                    onTap: () => showAboutSheet(context),
+                  ),
+                  _darkRow(
+                    context,
+                    scope.settings.darkMode,
+                    scope.settings.setDarkMode,
+                  ),
+                  _row(
+                    context,
+                    label: 'Kelola tag',
+                    value: '',
+                    onTap: () => showManageTagsSheet(context),
+                  ),
+                  _sizeRow(context),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppTokens.space12),
+            Text('Tersimpan offline · tanpa akun', style: AppText.meta11),
+            const SizedBox(height: AppTokens.space24),
+          ],
+        ),
       ),
     );
   }
@@ -183,60 +186,105 @@ class SettingsScreen extends StatelessWidget {
 
   Widget _sizeRow(BuildContext context) {
     final scope = AppScope.of(context);
+    final settings = scope.settings;
+    final scale = settings.textScale;
     return Container(
-      height: 55,
-      padding: const EdgeInsets.symmetric(horizontal: AppTokens.space14),
+      padding: const EdgeInsets.fromLTRB(
+        AppTokens.space14,
+        AppTokens.space10,
+        AppTokens.space10,
+        AppTokens.space12,
+      ),
       child: Row(
         children: [
           Expanded(
-            child: Text(
-              'Ukuran teks',
-              style: AppText.body13.copyWith(color: AppTokens.textOf(context)),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'Ukuran teks',
+                  style: AppText.body13.copyWith(
+                    color: AppTokens.textOf(context),
+                  ),
+                ),
+                const SizedBox(height: AppTokens.space6),
+                Text(
+                  'Contoh teks ayat',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.body13.copyWith(
+                    // Pratinjau ikut membesar, dibatasi agar tidak meluber.
+                    fontSize: AppTokens.fs13 * (scale > 1.4 ? 1.4 : scale),
+                    color: AppTokens.textSoft,
+                  ),
+                ),
+              ],
             ),
           ),
-          for (final (i, scale) in SettingsScales.values.indexed) ...[
-            if (i > 0) const SizedBox(width: AppTokens.space4),
-            GestureDetector(
-              onTap: () => scope.settings.setTextScale(scale),
-              child: Container(
-                height: 27,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: AppTokens.space10,
-                  vertical: AppTokens.space6,
-                ),
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: scope.settings.textScale == scale
-                      ? AppTokens.primary
-                      : (AppTokens.isDark(context)
-                            ? AppTokens.darkSurface
-                            : AppTokens.bg),
-                  borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-                  border: Border.all(
-                    color: scope.settings.textScale == scale
-                        ? AppTokens.primary
-                        : AppTokens.borderOf(context),
-                  ),
-                ),
-                child: Text(
-                  '${(scale * 100).round()}',
-                  style: AppText.meta11.copyWith(
-                    color: scope.settings.textScale == scale
-                        ? Colors.white
-                        : AppTokens.textSoft,
-                  ),
-                ),
+          _sizeButton(
+            context,
+            key: const Key('text-smaller'),
+            icon: Icons.text_decrease,
+            // Batas sama dengan SettingsStore.textScale (0.8–2.0).
+            enabled: scale > 0.81,
+            onTap: () => settings.setTextScale(scale - 0.05),
+          ),
+          SizedBox(
+            width: 52,
+            child: Text(
+              '${settings.zoomPercent}%',
+              key: const Key('text-scale-value'),
+              textAlign: TextAlign.center,
+              style: AppText.meta11.copyWith(
+                fontSize: AppTokens.fs12,
+                fontWeight: FontWeight.w600,
+                color: AppTokens.textOf(context),
               ),
             ),
-          ],
+          ),
+          _sizeButton(
+            context,
+            key: const Key('text-larger'),
+            icon: Icons.text_increase,
+            enabled: scale < 1.99,
+            onTap: () => settings.setTextScale(scale + 0.05),
+          ),
         ],
       ),
     );
   }
-}
 
-abstract final class SettingsScales {
-  static const values = [1.0, 1.25, 1.5];
+  Widget _sizeButton(
+    BuildContext context, {
+    required Key key,
+    required IconData icon,
+    required bool enabled,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      key: key,
+      behavior: HitTestBehavior.opaque,
+      onTap: enabled ? onTap : null,
+      child: Container(
+        width: 36,
+        height: 36,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: AppTokens.isDark(context)
+              ? AppTokens.darkSurface
+              : AppTokens.bg,
+          borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+          border: Border.all(color: AppTokens.borderOf(context)),
+        ),
+        child: Icon(
+          icon,
+          size: 18,
+          color: enabled ? AppTokens.primary : AppTokens.textFaint,
+        ),
+      ),
+    );
+  }
 }
 
 Future<void> showAboutSheet(BuildContext context) => showAppSheet<void>(

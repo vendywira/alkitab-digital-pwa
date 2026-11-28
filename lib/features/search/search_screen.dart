@@ -180,9 +180,20 @@ class _SearchScreenState extends State<SearchScreen> {
                                       selection: TextSelection.collapsed(
                                         offset: next.length,
                                       ),
+                                      composing: TextRange.empty,
                                     );
                                     setState(() => query = next);
                                     bible.search(next);
+                                    // Fokus kembali tidak boleh menyeleksi
+                                    // semua teks; kursor tetap di akhir.
+                                    WidgetsBinding.instance
+                                        .addPostFrameCallback((_) {
+                                          if (!mounted) return;
+                                          controller.selection =
+                                              TextSelection.collapsed(
+                                                offset: controller.text.length,
+                                              );
+                                        });
                                   },
                                   child: _RefRow(
                                     title: hit.book.name,

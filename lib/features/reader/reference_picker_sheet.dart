@@ -95,9 +95,18 @@ class _ReferencePickerState extends State<_ReferencePicker> {
     controller.value = TextEditingValue(
       text: next,
       selection: TextSelection.collapsed(offset: next.length),
+      composing: TextRange.empty,
     );
     focus.requestFocus();
     setState(() => typed = parseReferenceOrBook(next));
+    // Kembalinya fokus bisa membuat teks terseleksi semua; pastikan kursor
+    // tetap di akhir agar ketikan berikutnya menambah, bukan menghapus.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      controller.selection = TextSelection.collapsed(
+        offset: controller.text.length,
+      );
+    });
   }
 
   Future<void> _loadVerses() async {

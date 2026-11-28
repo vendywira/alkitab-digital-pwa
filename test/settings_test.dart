@@ -17,9 +17,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(h.deps.settings.darkMode, isTrue);
 
-    await tester.tap(find.text('150'));
+    expect(find.text('100%'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('text-larger')));
     await tester.pumpAndSettle();
-    expect(h.deps.settings.textScale, 1.5);
+    expect(h.deps.settings.textScale, closeTo(1.05, 0.001));
+    // UI setelan ikut berubah tanpa pindah layar.
+    expect(find.text('105%'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('text-smaller')));
+    await tester.pumpAndSettle();
+    expect(h.deps.settings.textScale, closeTo(1.0, 0.001));
+    expect(find.text('100%'), findsOneWidget);
   });
 
   testWidgets('undo delete mengembalikan tag', (tester) async {

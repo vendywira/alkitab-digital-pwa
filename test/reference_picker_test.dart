@@ -52,6 +52,9 @@ void main() {
 
     final field = tester.widget<TextField>(find.byKey(const Key('pick-input')));
     expect(field.controller!.text, '2 Samuel ');
+    // Tidak ada teks terseleksi: kursor di akhir supaya ketikan menambah.
+    expect(field.controller!.selection.isCollapsed, isTrue);
+    expect(field.controller!.selection.baseOffset, '2 Samuel '.length);
     // Nama kitab saja default ke pasal 1 ayat 1.
     expect(find.text('Buka 2 Samuel 1:1'), findsOneWidget);
 
@@ -79,6 +82,8 @@ void main() {
 
     final field = tester.widget<TextField>(find.byKey(const Key('pick-input')));
     expect(field.controller!.text, '1 Samuel 2');
+    expect(field.controller!.selection.isCollapsed, isTrue);
+    expect(field.controller!.selection.baseOffset, '1 Samuel 2'.length);
     expect(find.text('Buka 1 Samuel 2'), findsOneWidget);
   });
 }
