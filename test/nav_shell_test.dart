@@ -17,7 +17,7 @@ void main() {
     await tester.tap(find.text('Cari'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Cari ayat, perikop, catatan, bookmark'), findsOneWidget);
+    expect(find.text('Cari ayat, pasal, catatan, bookmark'), findsOneWidget);
   });
 
   testWidgets('geser dari tepi kanan membuka tab berikutnya', (tester) async {
@@ -26,12 +26,12 @@ void main() {
 
     await tester.pumpWidget(h.app());
     await tester.pumpAndSettle();
-    expect(find.text('Cari ayat, perikop, catatan, bookmark'), findsNothing);
+    expect(find.text('Cari ayat, pasal, catatan, bookmark'), findsNothing);
 
     await tester.dragFrom(const Offset(790, 300), const Offset(-200, 0));
     await tester.pumpAndSettle();
 
-    expect(find.text('Cari ayat, perikop, catatan, bookmark'), findsOneWidget);
+    expect(find.text('Cari ayat, pasal, catatan, bookmark'), findsOneWidget);
   });
 
   testWidgets('geser di tengah layar tidak pindah tab', (tester) async {
@@ -44,7 +44,7 @@ void main() {
     await tester.dragFrom(const Offset(400, 400), const Offset(-200, 0));
     await tester.pumpAndSettle();
 
-    expect(find.text('Cari ayat, perikop, catatan, bookmark'), findsOneWidget);
+    expect(find.text('Cari ayat, pasal, catatan, bookmark'), findsOneWidget);
   });
 
   testWidgets('geser di Koleksi pindah sub-tab', (tester) async {

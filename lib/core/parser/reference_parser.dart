@@ -49,6 +49,22 @@ VerseRef? parseReference(String input) {
   );
 }
 
+/// Seperti [parseReference], tetapi nama kitab saja ("Yohanes") dianggap
+/// pasal 1 ayat 1 — default saat pengguna hanya memilih kitab.
+VerseRef? parseReferenceOrBook(String input) {
+  final ref = parseReference(input);
+  if (ref != null) return ref;
+  final s = input.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+  if (s.isEmpty) return null;
+  if (resolveBookName(s.replaceAll(' ', '')) == null) return null;
+  return VerseRef(
+    bookQuery: s.replaceAll(' ', ''),
+    chapter: 1,
+    startVerse: 1,
+    endVerse: 1,
+  );
+}
+
 String? resolveBookName(String query) {
   final k = query.toLowerCase().replaceAll(RegExp(r'[\s.]'), '');
   final alias = bookAliases[k];

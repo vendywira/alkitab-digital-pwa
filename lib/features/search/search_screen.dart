@@ -4,6 +4,9 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
+import '../../core/db/content_db.dart' show BookRow;
+import '../../core/parser/book_aliases.dart';
+import '../../core/parser/reference_parser.dart';
 import '../../shared/note_markup.dart';
 import '../../shared/widgets/app_top_bar.dart';
 import '../../shared/widgets/collection_cards.dart';
@@ -53,8 +56,29 @@ class _SearchScreenState extends State<SearchScreen> {
                           .contains(q),
                     )
                     .toList();
+          // Ketikan yang berbentuk referensi ("Yoh 3:16", "Kej 1") juga
+          // dianggap hasil: langsung bisa dibuka di layar Baca.
+          // Nama kitab saja ("Yohanes") = pasal 1 ayat 1.
+          final ref = q.length >= 2 ? parseReferenceOrBook(query) : null;
+          final refLabel = ref == null
+              ? null
+              : formatReference(
+                  resolveBookName(ref.bookQuery) ?? '',
+                  ref.chapter,
+                  ref.startVerse,
+                  ref.endVerse,
+                );
+          // Referensi tidak persis ("samuel", "samuel 2") tetap memberi
+          // saran nama kitab.
+          final bookHits = ref == null
+              ? _bookHits(bible.books, query)
+              : const <BookHit>[];
           final total =
-              bible.searchResults.length + notes.length + bookmarks.length;
+              bible.searchResults.length +
+              notes.length +
+              bookmarks.length +
+              (ref == null ? 0 : 1) +
+              bookHits.length;
 
           return Padding(
             padding: const EdgeInsets.fromLTRB(
@@ -68,7 +92,7 @@ class _SearchScreenState extends State<SearchScreen> {
               children: [
                 SearchField(
                   controller: controller,
-                  hint: 'Cari ayat, perikop, catatan, bookmark',
+                  hint: 'Cari ayat, pasal, catatan, bookmark',
                   height: 44,
                   onChanged: (v) {
                     setState(() => query = v);
@@ -102,18 +126,83 @@ class _SearchScreenState extends State<SearchScreen> {
                           icon: Icons.search,
                           title: 'Mulai mengetik',
                           message:
-                              'Cari ayat, perikop, catatan, atau bookmark.',
+                              'Cari ayat, pasal (mis. Yohanes 3:16), catatan, '
+                              'atau bookmark.',
                         )
                       : ListView(
                           padding: const EdgeInsets.only(
                             bottom: AppTokens.space16,
                           ),
                           children: [
+                            if ((ref != null && refLabel != null) ||
+                                bookHits.isNotEmpty) ...[
+                              const SectionLabel('Referensi'),
+                              const SizedBox(height: AppTokens.space8),
+                              if (ref != null && refLabel != null) ...[
+                                SurfaceCard(
+                                  key: const Key('search-reference'),
+                                  onTap: () async {
+                                    await bible.openReference(ref);
+                                    if (context.mounted) context.go('/baca');
+                                  },
+                                  child: _RefRow(
+                                    title: refLabel,
+                                    sub: ref.wholeChapter
+                                        ? 'Buka seluruh pasal'
+                                        : 'Buka ayat di layar Baca',
+                                  ),
+                                ),
+                                const SizedBox(height: AppTokens.space8),
+                              ],
+                              for (final hit in bookHits) ...[
+                                SurfaceCard(
+                                  key: Key('search-book-${hit.book.id}'),
+                                  onTap: () async {
+                                    final typedChapter = RegExp(
+                                      r'\s\d+\s*$',
+                                    ).hasMatch(query.trim());
+                                    if (!typedChapter) {
+                                      // Nama kitab saja: buka pasal 1 ayat 1.
+                                      await bible.openVerse(hit.book.id, 1, 1);
+                                      if (context.mounted) {
+                                        context.go('/baca');
+                                      }
+                                      return;
+                                    }
+                                    // Sudah ada pasal: lengkapi kolom cari
+                                    // agar pengguna bisa lanjut ketik ayat.
+                                    final next = completeBookQuery(
+                                      query,
+                                      hit.book.name,
+                                    );
+                                    controller.value = TextEditingValue(
+                                      text: next,
+                                      selection: TextSelection.collapsed(
+                                        offset: next.length,
+                                      ),
+                                    );
+                                    setState(() => query = next);
+                                    bible.search(next);
+                                  },
+                                  child: _RefRow(
+                                    title: hit.book.name,
+                                    sub:
+                                        RegExp(
+                                          r'\s\d+\s*$',
+                                        ).hasMatch(query.trim())
+                                        ? 'Lengkapi ayat'
+                                        : 'Buka pasal 1 ayat 1',
+                                  ),
+                                ),
+                                const SizedBox(height: AppTokens.space8),
+                              ],
+                            ],
                             if (bible.searchResults.isNotEmpty) ...[
                               const SectionLabel('Ayat'),
                               const SizedBox(height: AppTokens.space8),
                               for (final v in bible.searchResults) ...[
                                 _VerseResult(
+                                  key: Key('search-verse-${v.id}'),
                                   reference:
                                       '${_bookName(bible.books, v.bookId)} '
                                       '${v.chapter}:${v.verse} · '
@@ -127,9 +216,12 @@ class _SearchScreenState extends State<SearchScreen> {
                                       : null,
                                   query: query,
                                   onTap: () async {
-                                    await bible.open(v.bookId, v.chapter);
-                                    bible.rangeStart = v.verse;
-                                    bible.rangeEnd = v.verse;
+                                    // Sorot ayat dan bawa ke paling atas layar.
+                                    await bible.openVerse(
+                                      v.bookId,
+                                      v.chapter,
+                                      v.verse,
+                                    );
                                     if (context.mounted) context.go('/baca');
                                   },
                                 ),
@@ -242,6 +334,56 @@ class _SearchScreenState extends State<SearchScreen> {
       books.where((b) => b.id == id).map((b) => b.name).firstOrNull ?? 'Ayat';
 }
 
+/// Saran kitab saat ketikan bukan referensi persis ("samuel", "samuel 2").
+class BookHit {
+  const BookHit(this.book, this.chapter);
+
+  final BookRow book;
+  final int chapter;
+}
+
+List<BookHit> _bookHits(List<BookRow> books, String query) {
+  final byName = {for (final b in books) b.name: b};
+  return [
+    for (final hit in bookQueryHits(query))
+      if (byName[hit.name] != null) BookHit(byName[hit.name]!, hit.chapter),
+  ];
+}
+
+/// Baris referensi: ikon buku, judul, keterangan, chevron.
+class _RefRow extends StatelessWidget {
+  const _RefRow({required this.title, required this.sub});
+
+  final String title;
+  final String sub;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        const Icon(
+          Icons.menu_book_outlined,
+          size: 20,
+          color: AppTokens.primary,
+        ),
+        const SizedBox(width: AppTokens.space12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title, style: AppText.cardRef),
+              const SizedBox(height: AppTokens.space2),
+              Text(sub, style: AppText.meta11),
+            ],
+          ),
+        ),
+        const Icon(Icons.chevron_right, size: 18, color: AppTokens.textFaint),
+      ],
+    );
+  }
+}
+
 class _VerseResult extends StatelessWidget {
   const _VerseResult({
     required this.reference,
@@ -249,6 +391,7 @@ class _VerseResult extends StatelessWidget {
     required this.query,
     required this.onTap,
     this.pericope,
+    super.key,
   });
 
   final String reference;

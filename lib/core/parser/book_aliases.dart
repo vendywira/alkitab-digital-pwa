@@ -87,18 +87,50 @@ const Map<String, String> bookAliases = {
   'rev': 'Wahyu',
 };
 
-/// Saran nama kitab untuk input bertahap (mis. `yoh` → Yohanes), urut kanonik.
-List<String> bookSuggestions(String query, {int limit = 6}) {
-  final key = query.toLowerCase().replaceAll(RegExp(r'[\s.]'), '');
-  if (key.isEmpty) return const [];
-  final names = <String>{};
+/// Saran kitab untuk input bertahap, urut kanonik.
+///
+/// Nama dicocokkan sebagai substring (`sam` → 1/2 Samuel), alias ikut dicek
+/// (`mzm` → Mazmur). Angka terakhir dibaca sebagai pasal (`samuel 2`), jadi
+/// saran bisa langsung menuju pasal itu tanpa menghalangi pengguna mengetik
+/// ayat setelahnya.
+List<({String name, int order, int chapters, int chapter})> bookQueryHits(
+  String query, {
+  int limit = 6,
+}) {
+  final raw = query.trim().toLowerCase();
+  final chapterMatch = RegExp(r'\s(\d+)\s*$').firstMatch(raw);
+  final chapterAsked = chapterMatch == null
+      ? 1
+      : int.parse(chapterMatch.group(1)!);
+  final key = raw
+      .replaceFirst(RegExp(r'\s+\d+\s*$'), '')
+      .replaceAll(RegExp(r'[\s.]'), '');
+  if (key.length < 2) return const [];
+  final aliasNames = {
+    for (final entry in bookAliases.entries)
+      if (entry.key.contains(key)) entry.value,
+  };
+  final hits = <({String name, int order, int chapters, int chapter})>[];
   for (final book in canonBooks) {
     final name = book.name.toLowerCase().replaceAll(RegExp(r'[\s.]'), '');
-    final aliasHit = bookAliases.entries.any(
-      (e) => e.value == book.name && e.key.startsWith(key),
-    );
-    if (name.startsWith(key) || aliasHit) names.add(book.name);
-    if (names.length >= limit) break;
+    if (!name.contains(key) && !aliasNames.contains(book.name)) continue;
+    hits.add((
+      name: book.name,
+      order: book.order,
+      chapters: book.chapters,
+      chapter: chapterAsked.clamp(1, book.chapters).toInt(),
+    ));
+    if (hits.length >= limit) break;
   }
-  return names.toList();
+  return hits;
+}
+
+/// Ganti bagian nama kitab pada input dengan nama resmi, sambil mempertahankan
+/// pasal yang sudah diketik. Spasi di akhir hanya diberi bila belum ada pasal,
+/// supaya pengguna bisa langsung mengetik angka.
+String completeBookQuery(String input, String bookName) {
+  final raw = input.trim();
+  final chapter = RegExp(r'\s(\d+)\s*$').firstMatch(raw);
+  if (chapter == null) return '$bookName ';
+  return '$bookName ${chapter.group(1)}';
 }

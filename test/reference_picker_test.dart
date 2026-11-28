@@ -29,7 +29,7 @@ void main() {
     expect(find.text('Buka —'), findsOneWidget);
   });
 
-  testWidgets('mode ketik menyarankan kitab lalu melengkapi input', (
+  testWidgets('mode ketik menyarankan kitab dan input bisa dilanjutkan', (
     tester,
   ) async {
     final h = await makeHarness();
@@ -42,15 +42,43 @@ void main() {
     await tester.tap(find.text('Ketik'));
     await tester.pumpAndSettle();
 
-    await tester.enterText(find.byKey(const Key('pick-input')), 'mzm 2');
+    await tester.enterText(find.byKey(const Key('pick-input')), 'sam');
     await tester.pumpAndSettle();
-    expect(find.byKey(const Key('pick-suggest-19')), findsOneWidget);
+    expect(find.byKey(const Key('pick-suggest-9')), findsOneWidget);
+    expect(find.byKey(const Key('pick-suggest-10')), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('pick-suggest-19')));
+    await tester.tap(find.byKey(const Key('pick-suggest-10')));
     await tester.pumpAndSettle();
 
     final field = tester.widget<TextField>(find.byKey(const Key('pick-input')));
-    expect(field.controller!.text, 'Mazmur 2');
-    expect(find.text('Buka Mazmur 2'), findsOneWidget);
+    expect(field.controller!.text, '2 Samuel ');
+    // Nama kitab saja default ke pasal 1 ayat 1.
+    expect(find.text('Buka 2 Samuel 1:1'), findsOneWidget);
+
+    // Pasal & ayat tetap bisa diketik setelah saran dipilih.
+    await tester.enterText(find.byKey(const Key('pick-input')), '2 Samuel 2:3');
+    await tester.pumpAndSettle();
+    expect(find.text('Buka 2 Samuel 2:3'), findsOneWidget);
+  });
+
+  testWidgets('saran mempertahankan pasal yang sudah diketik', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('open-picker')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ketik'));
+    await tester.pumpAndSettle();
+
+    await tester.enterText(find.byKey(const Key('pick-input')), 'samuel 2');
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('pick-suggest-9')));
+    await tester.pumpAndSettle();
+
+    final field = tester.widget<TextField>(find.byKey(const Key('pick-input')));
+    expect(field.controller!.text, '1 Samuel 2');
+    expect(find.text('Buka 1 Samuel 2'), findsOneWidget);
   });
 }

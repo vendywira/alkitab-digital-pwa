@@ -79,30 +79,25 @@ class _ReferencePickerState extends State<_ReferencePicker> {
     super.dispose();
   }
 
-  /// Kitab yang namanya/aliasnya cocok dengan kata yang sedang diketik.
-  List<BookRow> get _bookSuggestions {
-    final query = controller.text.trim().split(RegExp(r'\s')).first;
-    if (query.isEmpty) return const [];
-    final names = bookSuggestions(query).toSet();
-    if (names.isEmpty) return const [];
-    final books = widget.scope.bible.books as List<BookRow>;
-    return [
-      for (final b in books)
-        if (names.contains(b.name)) b,
-    ];
+  /// Kitab yang namanya/aliasnya cocok, hanya saat input belum valid — supaya
+  /// saran tidak menghalangi pengetikan pasal dan ayat.
+  List<({String name, int order, int chapters, int chapter})>
+  get _bookSuggestions {
+    final text = controller.text.trim();
+    if (text.isEmpty) return const [];
+    if (parseReferenceOrBook(text) != null) return const [];
+    return bookQueryHits(text);
   }
 
   void _pickBook(String name) {
-    final text = controller.text.trim();
-    final space = text.indexOf(RegExp(r'\s'));
-    final rest = space == -1 ? '' : text.substring(space).trim();
-    final next = rest.isEmpty ? '$name ' : '$name $rest';
+    // Isi nama kitab saja; pengguna lanjut mengetik pasal/ayat.
+    final next = completeBookQuery(controller.text, name);
     controller.value = TextEditingValue(
       text: next,
       selection: TextSelection.collapsed(offset: next.length),
     );
     focus.requestFocus();
-    setState(() => typed = parseReference(next));
+    setState(() => typed = parseReferenceOrBook(next));
   }
 
   Future<void> _loadVerses() async {
@@ -341,7 +336,8 @@ class _ReferencePickerState extends State<_ReferencePicker> {
                       fontSize: AppTokens.fs15,
                       color: AppTokens.textOf(context),
                     ),
-                    onChanged: (v) => setState(() => typed = parseReference(v)),
+                    onChanged: (v) =>
+                        setState(() => typed = parseReferenceOrBook(v)),
                     decoration: InputDecoration(
                       isCollapsed: true,
                       border: InputBorder.none,
@@ -432,7 +428,9 @@ class _ReferencePickerState extends State<_ReferencePicker> {
     );
   }
 
-  Widget _suggestions(List<BookRow> books) {
+  Widget _suggestions(
+    List<({String name, int order, int chapters, int chapter})> books,
+  ) {
     return Container(
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
@@ -445,7 +443,7 @@ class _ReferencePickerState extends State<_ReferencePicker> {
         children: [
           for (final b in books)
             GestureDetector(
-              key: Key('pick-suggest-${b.id}'),
+              key: Key('pick-suggest-${b.order}'),
               behavior: HitTestBehavior.opaque,
               onTap: () => _pickBook(b.name),
               child: Padding(
@@ -473,7 +471,9 @@ class _ReferencePickerState extends State<_ReferencePicker> {
                       ),
                     ),
                     Text(
-                      '${b.chapterCount} pasal',
+                      b.chapter == 1
+                          ? '${b.chapters} pasal'
+                          : 'pasal ${b.chapter}',
                       style: AppText.meta11.copyWith(fontSize: AppTokens.fs12),
                     ),
                   ],

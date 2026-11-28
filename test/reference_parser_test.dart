@@ -57,12 +57,29 @@ void main() {
   });
 
   test('suggests books from partial name or alias', () {
-    expect(bookSuggestions('yoh'), ['Yohanes']);
-    expect(bookSuggestions('kej'), ['Kejadian']);
-    expect(bookSuggestions('1k').first, '1 Korintus');
-    expect(bookSuggestions('mzm'), ['Mazmur']);
-    expect(bookSuggestions('ps'), ['Mazmur']);
-    expect(bookSuggestions('zzz'), isEmpty);
+    List<String> names(String q) => [for (final h in bookQueryHits(q)) h.name];
+    expect(names('yoh').first, 'Yohanes');
+    expect(names('yoh'), contains('1 Yohanes'));
+    expect(names('kej'), ['Kejadian']);
+    expect(names('1k').first, '1 Korintus');
+    expect(names('mzm'), ['Mazmur']);
+    expect(names('ps'), ['Mazmur']);
+    expect(names('sam'), ['1 Samuel', '2 Samuel']);
+    expect(names('zzz'), isEmpty);
+
+    // Angka terakhir dibaca sebagai pasal, tanpa menghalangi ketik ayat.
+    expect(bookQueryHits('samuel 2').map((h) => h.chapter), [2, 2]);
+    expect(completeBookQuery('samuel', '1 Samuel'), '1 Samuel ');
+    expect(completeBookQuery('samuel 2', '1 Samuel'), '1 Samuel 2');
+  });
+
+  test('nama kitab saja default ke pasal 1 ayat 1', () {
+    final yoh = parseReferenceOrBook('Yohanes')!;
+    expect(yoh.chapter, 1);
+    expect(yoh.startVerse, 1);
+    expect(yoh.endVerse, 1);
+    expect(parseReferenceOrBook('yoh 3:16')!.startVerse, 16);
+    expect(parseReferenceOrBook('samuel'), null);
   });
 
   test('formats references', () {
