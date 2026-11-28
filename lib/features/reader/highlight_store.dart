@@ -98,6 +98,12 @@ abstract class _HighlightStore with Store {
       }
       for (final b in bookmarks) {
         verseLabels[b.verseId] = verseLabelFor(names, b.verseId);
+        if (b.refEndVerseId != null) {
+          verseLabels.putIfAbsent(
+            b.refEndVerseId!,
+            () => verseLabelFor(names, b.refEndVerseId!),
+          );
+        }
       }
       for (final h in highlights) {
         verseLabels.putIfAbsent(
@@ -132,9 +138,18 @@ abstract class _HighlightStore with Store {
     await load();
   }
 
+  /// Bookmark yang mencakup [verseId] (awal atau salah satu ayat rentang).
+  BookmarkRow? bookmarkAt(int verseId) {
+    for (final b in bookmarks) {
+      final end = b.refEndVerseId ?? b.verseId;
+      if (verseId >= b.verseId && verseId <= end) return b;
+    }
+    return null;
+  }
+
   @action
-  Future<void> toggleBookmark(int verseId) async {
-    await db.toggleBookmark(verseId);
+  Future<void> toggleBookmark(int verseId, {int? endVerseId}) async {
+    await db.toggleBookmark(verseId, endVerseId: endVerseId);
     await load();
   }
 

@@ -101,7 +101,8 @@ class _SearchScreenState extends State<SearchScreen> {
                       ? const EmptyState(
                           icon: Icons.search,
                           title: 'Mulai mengetik',
-                          message: 'Cari ayat, perikop, catatan, atau bookmark.',
+                          message:
+                              'Cari ayat, perikop, catatan, atau bookmark.',
                         )
                       : ListView(
                           padding: const EdgeInsets.only(
@@ -118,8 +119,10 @@ class _SearchScreenState extends State<SearchScreen> {
                                       '${v.chapter}:${v.verse} · '
                                       '${bible.translation}',
                                   text: v.verseText,
-                                  pericope: (v.pericope ?? '').toLowerCase()
-                                          .contains(q)
+                                  pericope:
+                                      (v.pericope ?? '').toLowerCase().contains(
+                                        q,
+                                      )
                                       ? v.pericope
                                       : null,
                                   query: query,
@@ -204,6 +207,9 @@ class _SearchScreenState extends State<SearchScreen> {
                                   verseId: b.verseId,
                                   reference:
                                       store.verseLabels[b.verseId] ?? 'Ayat',
+                                  endReference: b.refEndVerseId == null
+                                      ? null
+                                      : store.verseLabels[b.refEndVerseId],
                                   content: bible.db,
                                   tags: store.tagsByNote[b.verseId] ?? const [],
                                   highlightQuery: query,
@@ -213,7 +219,8 @@ class _SearchScreenState extends State<SearchScreen> {
                                         (b.verseId % 1000000) ~/ 1000;
                                     await bible.open(bookId, chapter);
                                     bible.rangeStart = b.verseId % 1000;
-                                    bible.rangeEnd = b.verseId % 1000;
+                                    bible.rangeEnd =
+                                        (b.refEndVerseId ?? b.verseId) % 1000;
                                     if (context.mounted) context.go('/baca');
                                   },
                                 ),

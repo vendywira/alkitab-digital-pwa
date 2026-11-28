@@ -227,6 +227,48 @@ void main() {
     expect(find.text('Ayat ditandai sebagai bookmark'), findsOneWidget);
   });
 
+  testWidgets('bookmark menampilkan penanda kecil di ayatnya', (tester) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.bookmark), findsNothing);
+
+    await tester.tap(find.textContaining('Pada mulanya Allah menciptakan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bookmark'));
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.bookmark), findsOneWidget);
+  });
+
+  testWidgets('rentang ayat bisa dibookmark, penanda di ayat pertama', (
+    tester,
+  ) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    await tester.longPress(
+      find.textContaining('Pada mulanya Allah menciptakan'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Berfirmanlah Allah'));
+    await tester.pumpAndSettle();
+    expect(find.text('3 ayat'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('range-bookmark')));
+    await tester.pumpAndSettle();
+
+    final b = h.deps.highlights.bookmarks.single;
+    expect(b.verseId, 1001001);
+    expect(b.refEndVerseId, 1001003);
+    expect(find.byIcon(Icons.bookmark), findsOneWidget);
+  });
+
   testWidgets('cubit dua jari mengubah ukuran teks ayat', (tester) async {
     final h = await makeHarness();
     addTearDown(h.close);

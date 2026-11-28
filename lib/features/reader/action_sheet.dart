@@ -29,9 +29,8 @@ Future<void> showVerseActions(
             .where((h) => h.verseId == verse.id)
             .map((h) => h.color)
             .firstOrNull;
-        final bookmarked = scope.highlights.bookmarks.any(
-          (b) => b.verseId == verse.id,
-        );
+        final bookmark = scope.highlights.bookmarkAt(verse.id);
+        final bookmarked = bookmark != null;
         return SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -83,7 +82,11 @@ Future<void> showVerseActions(
                     label: 'Bookmark',
                     onTap: () async {
                       final messenger = ScaffoldMessenger.of(context);
-                      await scope.highlights.toggleBookmark(verse.id);
+                      // Mengetuk ayat dalam rentang bookmark menghapus
+                      // seluruh rentangnya, bukan menambah bookmark baru.
+                      await scope.highlights.toggleBookmark(
+                        bookmark?.verseId ?? verse.id,
+                      );
                       if (!context.mounted) return;
                       Navigator.of(context).pop();
                       messenger.showSnackBar(

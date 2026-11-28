@@ -29,6 +29,9 @@ class Notes extends Table {
 @DataClassName('BookmarkRow')
 class Bookmarks extends Table {
   IntColumn get verseId => integer()();
+
+  /// Ayat terakhir rentang bookmark; null berarti satu ayat saja.
+  IntColumn get refEndVerseId => integer().nullable()();
   DateTimeColumn get createdAt => dateTime().withDefault(currentDateAndTime)();
 
   @override
@@ -98,7 +101,7 @@ class UserDb extends _$UserDb {
   UserDb(super.e);
 
   @override
-  int get schemaVersion => 3;
+  int get schemaVersion => 4;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -110,6 +113,9 @@ class UserDb extends _$UserDb {
       }
       if (from < 3) {
         await m.addColumn(attachments, attachments.position);
+      }
+      if (from < 4) {
+        await m.addColumn(bookmarks, bookmarks.refEndVerseId);
       }
     },
   );
@@ -124,7 +130,7 @@ class UserDb extends _$UserDb {
 
   Future<List<HighlightRow>> allHighlights() => select(highlights).get();
 
-  Future<bool> toggleBookmark(int verseId) async {
+  Future<bool> toggleBookmark(int verseId, {int? endVerseId}) async {
     final existing = await (select(
       bookmarks,
     )..where((b) => b.verseId.equals(verseId))).getSingleOrNull();
@@ -133,7 +139,10 @@ class UserDb extends _$UserDb {
       return false;
     }
     await into(bookmarks).insertOnConflictUpdate(
-      BookmarksCompanion.insert(verseId: Value(verseId)),
+      BookmarksCompanion.insert(
+        verseId: Value(verseId),
+        refEndVerseId: Value(endVerseId),
+      ),
     );
     return true;
   }

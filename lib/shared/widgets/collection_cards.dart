@@ -161,11 +161,23 @@ class NoteCard extends StatelessWidget {
   }
 }
 
+/// "Kejadian 1:1–3" dari label ayat awal & akhir bookmark.
+String bookmarkReference(String start, String? end) {
+  if (end == null || end == start) return start;
+  final i = start.lastIndexOf(':');
+  final j = end.lastIndexOf(':');
+  if (i > 0 && j > 0 && start.substring(0, i) == end.substring(0, j)) {
+    return '$start–${end.substring(j + 1)}';
+  }
+  return '$start–$end';
+}
+
 /// Kartu bookmark: ref + ikon bookmark, isi ayat, tag.
 class BookmarkCard extends StatelessWidget {
   const BookmarkCard({
     required this.verseId,
     required this.reference,
+    this.endReference,
     required this.content,
     this.tags = const [],
     this.highlightQuery = '',
@@ -175,6 +187,9 @@ class BookmarkCard extends StatelessWidget {
 
   final int verseId;
   final String reference;
+
+  /// Label ayat terakhir untuk bookmark rentang.
+  final String? endReference;
   final ContentDb content;
   final List<TagRow> tags;
   final String highlightQuery;
@@ -189,7 +204,12 @@ class BookmarkCard extends StatelessWidget {
         children: [
           Row(
             children: [
-              Expanded(child: Text(reference, style: AppText.cardRef)),
+              Expanded(
+                child: Text(
+                  bookmarkReference(reference, endReference),
+                  style: AppText.cardRef,
+                ),
+              ),
               const Icon(Icons.bookmark, size: 16, color: AppTokens.primary),
             ],
           ),

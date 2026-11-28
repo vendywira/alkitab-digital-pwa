@@ -87,8 +87,10 @@ mixin _$HighlightStore on _HighlightStore, Store {
   );
 
   @override
-  Future<void> toggleBookmark(int verseId) {
-    return _$toggleBookmarkAsyncAction.run(() => super.toggleBookmark(verseId));
+  Future<void> toggleBookmark(int verseId, {int? endVerseId}) {
+    return _$toggleBookmarkAsyncAction.run(
+      () => super.toggleBookmark(verseId, endVerseId: endVerseId),
+    );
   }
 
   late final _$setHighlightAsyncAction = AsyncAction(

@@ -256,9 +256,13 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
       separatorBuilder: (_, __) => const SizedBox(height: AppTokens.space12),
       itemBuilder: (context, i) {
         final b = items[i];
+        final endVerseId = b.refEndVerseId ?? b.verseId;
         return BookmarkCard(
           verseId: b.verseId,
           reference: store.verseLabels[b.verseId] ?? 'Ayat',
+          endReference: b.refEndVerseId == null
+              ? null
+              : store.verseLabels[b.refEndVerseId],
           content: scope.bible.db,
           tags: store.tagsByNote[b.verseId] ?? const [],
           highlightQuery: query.startsWith('"') ? '' : query,
@@ -267,7 +271,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
             final chapter = (b.verseId % 1000000) ~/ 1000;
             await scope.bible.open(bookId, chapter);
             scope.bible.rangeStart = b.verseId % 1000;
-            scope.bible.rangeEnd = b.verseId % 1000;
+            scope.bible.rangeEnd = endVerseId % 1000;
             if (context.mounted) context.go('/baca');
           },
         );

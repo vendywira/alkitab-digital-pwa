@@ -79,6 +79,17 @@ void main() {
     expect(store.bookmarks, isEmpty);
   });
 
+  test('bookmark rentang menyimpan ayat akhir', () async {
+    await store.toggleBookmark(1001003, endVerseId: 1001005);
+    final b = store.bookmarks.single;
+    expect(b.verseId, 1001003);
+    expect(b.refEndVerseId, 1001005);
+    expect(store.bookmarkAt(1001004)?.verseId, 1001003);
+    expect(store.bookmarkAt(1001006), null);
+    await store.toggleBookmark(1001003);
+    expect(store.bookmarks, isEmpty);
+  });
+
   test('label ayat dari verse id', () {
     expect(
       verseLabelFor({1: 'Kejadian', 43: 'Yohanes'}, 1001003),

@@ -10,6 +10,7 @@ class VerseList extends StatefulWidget {
   const VerseList({
     required this.verses,
     required this.highlightColorOf,
+    this.bookmarkedVerseIds = const {},
     required this.isSelected,
     required this.onTapVerse,
     this.onLongPressVerse,
@@ -25,6 +26,9 @@ class VerseList extends StatefulWidget {
 
   final List<db.VerseRow> verses;
   final Color? Function(int verseId) highlightColorOf;
+
+  /// Ayat pertama tiap bookmark; penanda hanya di ayat itu.
+  final Set<int> bookmarkedVerseIds;
   final bool Function(db.VerseRow verse) isSelected;
   final void Function(db.VerseRow verse) onTapVerse;
 
@@ -247,6 +251,7 @@ class _VerseListState extends State<VerseList> {
             textScale: widget.textScale,
             highlighted: color != null,
             highlightColor: color,
+            bookmarked: widget.bookmarkedVerseIds.contains(v.id),
             selected: widget.isSelected(v),
             onTap: () => widget.onTapVerse(v),
             onLongPress: widget.onLongPressVerse == null

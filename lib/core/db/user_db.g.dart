@@ -775,6 +775,17 @@ class $BookmarksTable extends Bookmarks
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _refEndVerseIdMeta = const VerificationMeta(
+    'refEndVerseId',
+  );
+  @override
+  late final GeneratedColumn<int> refEndVerseId = GeneratedColumn<int>(
+    'ref_end_verse_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _createdAtMeta = const VerificationMeta(
     'createdAt',
   );
@@ -788,7 +799,7 @@ class $BookmarksTable extends Bookmarks
     defaultValue: currentDateAndTime,
   );
   @override
-  List<GeneratedColumn> get $columns => [verseId, createdAt];
+  List<GeneratedColumn> get $columns => [verseId, refEndVerseId, createdAt];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -805,6 +816,15 @@ class $BookmarksTable extends Bookmarks
       context.handle(
         _verseIdMeta,
         verseId.isAcceptableOrUnknown(data['verse_id']!, _verseIdMeta),
+      );
+    }
+    if (data.containsKey('ref_end_verse_id')) {
+      context.handle(
+        _refEndVerseIdMeta,
+        refEndVerseId.isAcceptableOrUnknown(
+          data['ref_end_verse_id']!,
+          _refEndVerseIdMeta,
+        ),
       );
     }
     if (data.containsKey('created_at')) {
@@ -826,6 +846,10 @@ class $BookmarksTable extends Bookmarks
         DriftSqlType.int,
         data['${effectivePrefix}verse_id'],
       )!,
+      refEndVerseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}ref_end_verse_id'],
+      ),
       createdAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}created_at'],
@@ -841,12 +865,22 @@ class $BookmarksTable extends Bookmarks
 
 class BookmarkRow extends DataClass implements Insertable<BookmarkRow> {
   final int verseId;
+
+  /// Ayat terakhir rentang bookmark; null berarti satu ayat saja.
+  final int? refEndVerseId;
   final DateTime createdAt;
-  const BookmarkRow({required this.verseId, required this.createdAt});
+  const BookmarkRow({
+    required this.verseId,
+    this.refEndVerseId,
+    required this.createdAt,
+  });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['verse_id'] = Variable<int>(verseId);
+    if (!nullToAbsent || refEndVerseId != null) {
+      map['ref_end_verse_id'] = Variable<int>(refEndVerseId);
+    }
     map['created_at'] = Variable<DateTime>(createdAt);
     return map;
   }
@@ -854,6 +888,9 @@ class BookmarkRow extends DataClass implements Insertable<BookmarkRow> {
   BookmarksCompanion toCompanion(bool nullToAbsent) {
     return BookmarksCompanion(
       verseId: Value(verseId),
+      refEndVerseId: refEndVerseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(refEndVerseId),
       createdAt: Value(createdAt),
     );
   }
@@ -865,6 +902,7 @@ class BookmarkRow extends DataClass implements Insertable<BookmarkRow> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return BookmarkRow(
       verseId: serializer.fromJson<int>(json['verseId']),
+      refEndVerseId: serializer.fromJson<int?>(json['refEndVerseId']),
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
     );
   }
@@ -873,17 +911,28 @@ class BookmarkRow extends DataClass implements Insertable<BookmarkRow> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'verseId': serializer.toJson<int>(verseId),
+      'refEndVerseId': serializer.toJson<int?>(refEndVerseId),
       'createdAt': serializer.toJson<DateTime>(createdAt),
     };
   }
 
-  BookmarkRow copyWith({int? verseId, DateTime? createdAt}) => BookmarkRow(
+  BookmarkRow copyWith({
+    int? verseId,
+    Value<int?> refEndVerseId = const Value.absent(),
+    DateTime? createdAt,
+  }) => BookmarkRow(
     verseId: verseId ?? this.verseId,
+    refEndVerseId: refEndVerseId.present
+        ? refEndVerseId.value
+        : this.refEndVerseId,
     createdAt: createdAt ?? this.createdAt,
   );
   BookmarkRow copyWithCompanion(BookmarksCompanion data) {
     return BookmarkRow(
       verseId: data.verseId.present ? data.verseId.value : this.verseId,
+      refEndVerseId: data.refEndVerseId.present
+          ? data.refEndVerseId.value
+          : this.refEndVerseId,
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
     );
   }
@@ -892,48 +941,57 @@ class BookmarkRow extends DataClass implements Insertable<BookmarkRow> {
   String toString() {
     return (StringBuffer('BookmarkRow(')
           ..write('verseId: $verseId, ')
+          ..write('refEndVerseId: $refEndVerseId, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(verseId, createdAt);
+  int get hashCode => Object.hash(verseId, refEndVerseId, createdAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is BookmarkRow &&
           other.verseId == this.verseId &&
+          other.refEndVerseId == this.refEndVerseId &&
           other.createdAt == this.createdAt);
 }
 
 class BookmarksCompanion extends UpdateCompanion<BookmarkRow> {
   final Value<int> verseId;
+  final Value<int?> refEndVerseId;
   final Value<DateTime> createdAt;
   const BookmarksCompanion({
     this.verseId = const Value.absent(),
+    this.refEndVerseId = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   BookmarksCompanion.insert({
     this.verseId = const Value.absent(),
+    this.refEndVerseId = const Value.absent(),
     this.createdAt = const Value.absent(),
   });
   static Insertable<BookmarkRow> custom({
     Expression<int>? verseId,
+    Expression<int>? refEndVerseId,
     Expression<DateTime>? createdAt,
   }) {
     return RawValuesInsertable({
       if (verseId != null) 'verse_id': verseId,
+      if (refEndVerseId != null) 'ref_end_verse_id': refEndVerseId,
       if (createdAt != null) 'created_at': createdAt,
     });
   }
 
   BookmarksCompanion copyWith({
     Value<int>? verseId,
+    Value<int?>? refEndVerseId,
     Value<DateTime>? createdAt,
   }) {
     return BookmarksCompanion(
       verseId: verseId ?? this.verseId,
+      refEndVerseId: refEndVerseId ?? this.refEndVerseId,
       createdAt: createdAt ?? this.createdAt,
     );
   }
@@ -943,6 +1001,9 @@ class BookmarksCompanion extends UpdateCompanion<BookmarkRow> {
     final map = <String, Expression>{};
     if (verseId.present) {
       map['verse_id'] = Variable<int>(verseId.value);
+    }
+    if (refEndVerseId.present) {
+      map['ref_end_verse_id'] = Variable<int>(refEndVerseId.value);
     }
     if (createdAt.present) {
       map['created_at'] = Variable<DateTime>(createdAt.value);
@@ -954,6 +1015,7 @@ class BookmarksCompanion extends UpdateCompanion<BookmarkRow> {
   String toString() {
     return (StringBuffer('BookmarksCompanion(')
           ..write('verseId: $verseId, ')
+          ..write('refEndVerseId: $refEndVerseId, ')
           ..write('createdAt: $createdAt')
           ..write(')'))
         .toString();
@@ -2848,11 +2910,13 @@ typedef $$NotesTableProcessedTableManager =
 typedef $$BookmarksTableCreateCompanionBuilder =
     BookmarksCompanion Function({
       Value<int> verseId,
+      Value<int?> refEndVerseId,
       Value<DateTime> createdAt,
     });
 typedef $$BookmarksTableUpdateCompanionBuilder =
     BookmarksCompanion Function({
       Value<int> verseId,
+      Value<int?> refEndVerseId,
       Value<DateTime> createdAt,
     });
 
@@ -2867,6 +2931,11 @@ class $$BookmarksTableFilterComposer
   });
   ColumnFilters<int> get verseId => $composableBuilder(
     column: $table.verseId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get refEndVerseId => $composableBuilder(
+    column: $table.refEndVerseId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -2890,6 +2959,11 @@ class $$BookmarksTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get refEndVerseId => $composableBuilder(
+    column: $table.refEndVerseId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get createdAt => $composableBuilder(
     column: $table.createdAt,
     builder: (column) => ColumnOrderings(column),
@@ -2907,6 +2981,11 @@ class $$BookmarksTableAnnotationComposer
   });
   GeneratedColumn<int> get verseId =>
       $composableBuilder(column: $table.verseId, builder: (column) => column);
+
+  GeneratedColumn<int> get refEndVerseId => $composableBuilder(
+    column: $table.refEndVerseId,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<DateTime> get createdAt =>
       $composableBuilder(column: $table.createdAt, builder: (column) => column);
@@ -2941,14 +3020,21 @@ class $$BookmarksTableTableManager
           updateCompanionCallback:
               ({
                 Value<int> verseId = const Value.absent(),
+                Value<int?> refEndVerseId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
-              }) => BookmarksCompanion(verseId: verseId, createdAt: createdAt),
+              }) => BookmarksCompanion(
+                verseId: verseId,
+                refEndVerseId: refEndVerseId,
+                createdAt: createdAt,
+              ),
           createCompanionCallback:
               ({
                 Value<int> verseId = const Value.absent(),
+                Value<int?> refEndVerseId = const Value.absent(),
                 Value<DateTime> createdAt = const Value.absent(),
               }) => BookmarksCompanion.insert(
                 verseId: verseId,
+                refEndVerseId: refEndVerseId,
                 createdAt: createdAt,
               ),
           withReferenceMapper: (p0) => p0

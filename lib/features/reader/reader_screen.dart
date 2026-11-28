@@ -180,6 +180,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                 child: VerseList(
                                   verses: verses,
                                   highlightColorOf: (id) => colors[id],
+                                  bookmarkedVerseIds: {
+                                    for (final b in scope.highlights.bookmarks)
+                                      b.verseId,
+                                  },
                                   isSelected: bible.inRange,
                                   onTapVerse: (v) {
                                     if (bible.multiSelect) {
@@ -268,6 +272,40 @@ class _ReaderScreenState extends State<ReaderScreen> {
                           '/catatan/baru?verseId=${first.id}'
                           '&endVerseId=${last?.id ?? first.id}'
                           '&ref=${Uri.encodeComponent(ref)}',
+                        );
+                      },
+                      onBookmark: () async {
+                        final first = verses
+                            .where(
+                              (v) =>
+                                  v.verse == bible.rangeStart &&
+                                  bible.inRange(v),
+                            )
+                            .firstOrNull;
+                        if (first == null) return;
+                        final last = verses
+                            .where(
+                              (v) =>
+                                  v.verse == bible.rangeEnd && bible.inRange(v),
+                            )
+                            .firstOrNull;
+                        final endId = last?.id;
+                        final messenger = ScaffoldMessenger.of(context);
+                        final existed =
+                            scope.highlights.bookmarkAt(first.id) != null;
+                        await scope.highlights.toggleBookmark(
+                          first.id,
+                          endVerseId: endId == first.id ? null : endId,
+                        );
+                        bible.clearSelection();
+                        messenger.showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              existed
+                                  ? 'Bookmark dihapus'
+                                  : 'Ayat ditandai sebagai bookmark',
+                            ),
+                          ),
                         );
                       },
                       onCancel: bible.clearSelection,
@@ -414,18 +452,21 @@ class _ZoomChip extends StatelessWidget {
   }
 }
 
-/// Bar bawah saat memilih rentang: jumlah ayat + Sorot / Catatan / Batal.
+/// Bar bawah saat memilih rentang: jumlah ayat + Sorot / Catatan / Bookmark /
+/// Batal.
 class _SelectionBar extends StatelessWidget {
   const _SelectionBar({
     required this.count,
     required this.onHighlight,
     required this.onNote,
+    required this.onBookmark,
     required this.onCancel,
   });
 
   final int count;
   final VoidCallback onHighlight;
   final VoidCallback onNote;
+  final VoidCallback onBookmark;
   final VoidCallback onCancel;
 
   @override
@@ -458,6 +499,12 @@ class _SelectionBar extends StatelessWidget {
           ),
           const SizedBox(width: AppTokens.space6),
           _BarButton(
+            key: const Key('range-bookmark'),
+            icon: Icons.bookmark_border,
+            onTap: onBookmark,
+          ),
+          const SizedBox(width: AppTokens.space6),
+          _BarButton(
             key: const Key('range-cancel'),
             label: 'Batal',
             onTap: onCancel,
@@ -470,13 +517,15 @@ class _SelectionBar extends StatelessWidget {
 
 class _BarButton extends StatelessWidget {
   const _BarButton({
-    required this.label,
+    this.label,
+    this.icon,
     required this.onTap,
     this.filled = false,
     super.key,
   });
 
-  final String label;
+  final String? label;
+  final IconData? icon;
   final VoidCallback onTap;
   final bool filled;
 
@@ -493,12 +542,18 @@ class _BarButton extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppTokens.radius10),
           border: filled ? null : Border.all(color: AppTokens.primary),
         ),
-        child: Text(
-          label,
-          style: AppText.buttonSm.copyWith(
-            color: filled ? Colors.white : AppTokens.primary,
-          ),
-        ),
+        child: icon != null
+            ? Icon(
+                icon,
+                size: 18,
+                color: filled ? Colors.white : AppTokens.primary,
+              )
+            : Text(
+                label ?? '',
+                style: AppText.buttonSm.copyWith(
+                  color: filled ? Colors.white : AppTokens.primary,
+                ),
+              ),
       ),
     );
   }

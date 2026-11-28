@@ -10,6 +10,7 @@ class VerseRow extends StatelessWidget {
     required this.text,
     this.highlighted = false,
     this.highlightColor,
+    this.bookmarked = false,
     this.selected = false,
     this.textScale = 1.0,
     this.onTap,
@@ -21,6 +22,9 @@ class VerseRow extends StatelessWidget {
   final String text;
   final bool highlighted;
   final Color? highlightColor;
+
+  /// Penanda bookmark kecil di kanan ayat (hanya di ayat pertama rentang).
+  final bool bookmarked;
   final bool selected;
 
   /// Faktor zoom teks ayat (1.0 = 100%).
@@ -74,6 +78,22 @@ class VerseRow extends StatelessWidget {
                 ),
               ),
             ),
+            if (bookmarked)
+              Padding(
+                padding: const EdgeInsets.only(
+                  left: AppTokens.space6,
+                  top: AppTokens.space2,
+                ),
+                child: Icon(
+                  Icons.bookmark,
+                  size: 13,
+                  color: dark
+                      ? (highlighted
+                            ? AppTokens.highlightInkOf(context)
+                            : AppTokens.accent)
+                      : AppTokens.primary,
+                ),
+              ),
           ],
         ),
       ),
