@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../app/loading_view.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/services/pwa_install.dart';
-import 'install_guide_sheet.dart';
+import 'install_action.dart';
 
 /// Layar sambutan pertama (mockup 1). Teks persis mockup.
 ///
@@ -19,6 +19,8 @@ class OnboardingScreen extends StatelessWidget {
     this.message,
     this.error,
     this.onRetry,
+    this.platform,
+    this.installed,
   });
 
   final bool loading;
@@ -26,6 +28,10 @@ class OnboardingScreen extends StatelessWidget {
   final String? message;
   final String? error;
   final VoidCallback? onRetry;
+
+  /// Override untuk test; `null` berarti baca deteksi global.
+  final PwaPlatform? platform;
+  final bool? installed;
 
   static const points = [
     (
@@ -121,37 +127,42 @@ class OnboardingScreen extends StatelessWidget {
     );
   }
 
-  /// Tiga cara membuka: web, pasang di Android, atau panduan iOS.
+  /// Satu aksi utama + tombol pasang sesuai platform dan status pasang.
   Widget _choices(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _ChoiceTile(
-            key: const Key('open-web'),
-            icon: Icons.language,
-            label: 'Web',
-            onTap: () => _finish(context),
-          ),
-        ),
-        const SizedBox(width: AppTokens.space8),
-        Expanded(
-          child: _ChoiceTile(
-            key: const Key('install-android'),
-            icon: Icons.android,
-            label: 'Android',
-            onTap: () => _installAndroid(context),
-          ),
-        ),
-        const SizedBox(width: AppTokens.space8),
-        Expanded(
-          child: _ChoiceTile(
-            key: const Key('install-ios'),
-            icon: Icons.apple,
-            label: 'iPhone',
-            onTap: () => showInstallGuide(context, ios: true),
-          ),
-        ),
-      ],
+    return ValueListenableBuilder<bool>(
+      valueListenable: pwaInstalled,
+      builder: (context, liveInstalled, _) {
+        final p = platform ?? pwaPlatform;
+        final isInstalled = installed ?? liveInstalled;
+        final showInstall = !isInstalled && p != PwaPlatform.desktop;
+        return Row(
+          children: [
+            Expanded(
+              child: _ChoiceTile(
+                key: const Key('start-reading'),
+                icon: Icons.menu_book_outlined,
+                label: 'Mulai baca',
+                onTap: () => _finish(context),
+              ),
+            ),
+            if (showInstall) ...[
+              const SizedBox(width: AppTokens.space8),
+              Expanded(
+                child: _ChoiceTile(
+                  key: Key(
+                    p == PwaPlatform.ios ? 'install-ios' : 'install-android',
+                  ),
+                  icon: p == PwaPlatform.ios ? Icons.apple : Icons.android,
+                  label: p == PwaPlatform.ios
+                      ? 'Pasang di iPhone'
+                      : 'Pasang aplikasi',
+                  onTap: () => installOrGuide(context, p),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
     );
   }
 
@@ -159,13 +170,6 @@ class OnboardingScreen extends StatelessWidget {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool('onboarding_done', true);
     if (context.mounted) context.go('/baca');
-  }
-
-  Future<void> _installAndroid(BuildContext context) async {
-    // Prompt asli Chrome/Edge; bila tidak tersedia tampilkan panduan manual.
-    if (await promptInstall()) return;
-    if (!context.mounted) return;
-    await showInstallGuide(context, ios: false);
   }
 
   /// Kartu progres: unduhan paket Alkitab + status/kesalahan.
@@ -286,6 +290,8 @@ class _ChoiceTile extends StatelessWidget {
             const SizedBox(height: AppTokens.space8),
             Text(
               label,
+              textAlign: TextAlign.center,
+              maxLines: 2,
               style: AppText.meta11.copyWith(
                 fontSize: AppTokens.fs12,
                 fontWeight: FontWeight.w600,

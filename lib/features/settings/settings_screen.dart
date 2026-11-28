@@ -4,14 +4,20 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
+import '../../core/services/pwa_install.dart';
 import '../../shared/widgets/app_top_bar.dart';
 import '../../shared/widgets/sheet.dart';
 import '../notes/manage_tags_sheet.dart';
+import '../onboarding/install_action.dart';
 import 'translation_sheet.dart';
 
 /// Layar Setelan (mockup 16): satu kartu 6–7 baris + catatan bawah.
 class SettingsScreen extends StatelessWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({super.key, this.platform, this.installed});
+
+  /// Override untuk test; `null` berarti baca deteksi global.
+  final PwaPlatform? platform;
+  final bool? installed;
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +53,7 @@ class SettingsScreen extends StatelessWidget {
                     value: '${scope.settings.translation} · tersimpan',
                     onTap: () => context.push('/unduhan'),
                   ),
+                  _installRow(context),
                   _row(
                     context,
                     label: 'Sinkron konten',
@@ -130,6 +137,25 @@ class SettingsScreen extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+
+  Widget _installRow(BuildContext context) {
+    return ValueListenableBuilder<bool>(
+      valueListenable: pwaInstalled,
+      builder: (context, liveInstalled, _) {
+        final p = platform ?? pwaPlatform;
+        final isInstalled = installed ?? liveInstalled;
+        if (isInstalled || p == PwaPlatform.desktop) {
+          return const SizedBox.shrink();
+        }
+        return _row(
+          context,
+          label: 'Pasang aplikasi',
+          value: p == PwaPlatform.ios ? 'iPhone' : 'Android',
+          onTap: () => installOrGuide(context, p),
+        );
+      },
     );
   }
 

@@ -1,4 +1,5 @@
 import 'package:alkitab_pwa/app/loading_view.dart';
+import 'package:alkitab_pwa/core/services/pwa_install.dart';
 import 'package:alkitab_pwa/features/onboarding/onboarding_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,7 +30,7 @@ void main() {
     );
     expect(bar.value, 0.42);
     // Pilihan belum boleh dipakai sebelum paket siap.
-    expect(_choice('open-web'), findsNothing);
+    expect(_choice('start-reading'), findsNothing);
   });
 
   testWidgets('progres tanpa nilai pasti tampil sebagai bar berjalan', (
@@ -68,10 +69,61 @@ void main() {
     expect(find.text('Unduhan gagal.'), findsOneWidget);
     await tester.tap(find.text('Coba lagi'));
     expect(retried, 1);
-    expect(_choice('open-web'), findsNothing);
+    expect(_choice('start-reading'), findsNothing);
   });
 
-  testWidgets('setelah paket siap tiga pilihan platform muncul', (
+  testWidgets('desktop hanya menampilkan mulai baca', (tester) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: OnboardingScreen(platform: PwaPlatform.desktop)),
+    );
+
+    expect(_choice('start-reading'), findsOneWidget);
+    expect(find.text('Mulai baca'), findsOneWidget);
+    expect(_choice('install-android'), findsNothing);
+    expect(_choice('install-ios'), findsNothing);
+    expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets('Android menampilkan tombol pasang aplikasi', (tester) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: OnboardingScreen(platform: PwaPlatform.android)),
+    );
+
+    expect(_choice('start-reading'), findsOneWidget);
+    expect(_choice('install-android'), findsOneWidget);
+    expect(_choice('install-ios'), findsNothing);
+    expect(find.text('Pasang aplikasi'), findsOneWidget);
+  });
+
+  testWidgets('iOS menampilkan tombol pasang iPhone', (tester) async {
+    tester.view.physicalSize = const Size(390, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+    await tester.pumpWidget(
+      const MaterialApp(home: OnboardingScreen(platform: PwaPlatform.ios)),
+    );
+
+    expect(_choice('install-ios'), findsOneWidget);
+    expect(_choice('install-android'), findsNothing);
+    expect(find.text('Pasang di iPhone'), findsOneWidget);
+  });
+
+  testWidgets('sudah terpasang: tidak ada tombol install di platform apa pun', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(390, 1200);
@@ -80,15 +132,15 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    await tester.pumpWidget(const MaterialApp(home: OnboardingScreen()));
+    for (final p in [PwaPlatform.android, PwaPlatform.ios]) {
+      await tester.pumpWidget(
+        MaterialApp(home: OnboardingScreen(platform: p, installed: true)),
+      );
 
-    expect(_choice('open-web'), findsOneWidget);
-    expect(_choice('install-android'), findsOneWidget);
-    expect(_choice('install-ios'), findsOneWidget);
-    expect(find.text('Web'), findsOneWidget);
-    expect(find.text('Android'), findsOneWidget);
-    expect(find.text('iPhone'), findsOneWidget);
-    expect(find.byType(LinearProgressIndicator), findsNothing);
+      expect(_choice('start-reading'), findsOneWidget);
+      expect(_choice('install-android'), findsNothing, reason: '$p');
+      expect(_choice('install-ios'), findsNothing, reason: '$p');
+    }
   });
 
   testWidgets('pilihan iOS membuka panduan langkah bergambar', (tester) async {
@@ -98,7 +150,9 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    await tester.pumpWidget(const MaterialApp(home: OnboardingScreen()));
+    await tester.pumpWidget(
+      const MaterialApp(home: OnboardingScreen(platform: PwaPlatform.ios)),
+    );
 
     await tester.tap(_choice('install-ios'));
     await tester.pumpAndSettle();
@@ -121,7 +175,9 @@ void main() {
       tester.view.resetPhysicalSize();
       tester.view.resetDevicePixelRatio();
     });
-    await tester.pumpWidget(const MaterialApp(home: OnboardingScreen()));
+    await tester.pumpWidget(
+      const MaterialApp(home: OnboardingScreen(platform: PwaPlatform.android)),
+    );
 
     await tester.tap(_choice('install-android'));
     await tester.pumpAndSettle();

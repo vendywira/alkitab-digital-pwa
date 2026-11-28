@@ -24,7 +24,7 @@ void main() {
     await at390x844(tester, () async {
       await tester.pumpWidget(h.app('/onboarding'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const Key('open-web')), findsOneWidget);
+      expect(find.byKey(const Key('start-reading')), findsOneWidget);
 
       for (final route in ['/baca', '/cari', '/koleksi', '/setelan']) {
         await tester.pumpWidget(h.app(route));

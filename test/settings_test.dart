@@ -1,7 +1,28 @@
+import 'package:alkitab_pwa/app/scope.dart';
+import 'package:alkitab_pwa/core/services/pwa_install.dart';
+import 'package:alkitab_pwa/features/settings/settings_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'harness.dart';
+
+Widget _settings(Harness h, {PwaPlatform? platform, bool? installed}) {
+  final d = h.deps;
+  return AppScope(
+    bible: d.bible,
+    highlights: d.highlights,
+    settings: d.settings,
+    downloads: d.downloads,
+    sync: d.sync,
+    audio: d.audio,
+    video: d.video,
+    storage: d.storage,
+    audioService: d.audioService,
+    child: MaterialApp(
+      home: SettingsScreen(platform: platform, installed: installed),
+    ),
+  );
+}
 
 void main() {
   testWidgets('setelan: mode gelap dan ukuran teks', (tester) async {
@@ -29,6 +50,33 @@ void main() {
     await tester.pumpAndSettle();
     expect(h.deps.settings.textScale, closeTo(1.0, 0.001));
     expect(find.text('100%'), findsOneWidget);
+  });
+
+  testWidgets('setelan: baris pasang aplikasi sesuai platform/status', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(_settings(h, platform: PwaPlatform.android));
+    await tester.pumpAndSettle();
+    expect(find.text('Pasang aplikasi'), findsOneWidget);
+    expect(find.text('Android'), findsOneWidget);
+
+    await tester.pumpWidget(_settings(h, platform: PwaPlatform.ios));
+    await tester.pumpAndSettle();
+    expect(find.text('Pasang aplikasi'), findsOneWidget);
+    expect(find.text('iPhone'), findsOneWidget);
+
+    await tester.pumpWidget(
+      _settings(h, platform: PwaPlatform.android, installed: true),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Pasang aplikasi'), findsNothing);
+
+    await tester.pumpWidget(_settings(h, platform: PwaPlatform.desktop));
+    await tester.pumpAndSettle();
+    expect(find.text('Pasang aplikasi'), findsNothing);
   });
 
   testWidgets('undo delete mengembalikan tag', (tester) async {
