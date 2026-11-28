@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/bootstrap.dart';
 import '../core/services/storage_service.dart';
 import '../features/onboarding/onboarding_screen.dart';
+import 'loading_view.dart';
 import 'scope.dart';
 
 /// Menahan aplikasi sampai paket konten terbuka. Tanpa tombol lewati: tanpa
@@ -82,41 +83,11 @@ class _BootGateState extends State<BootGate> {
               error: _error,
               onRetry: _run,
             )
-          : Scaffold(
-              body: Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(32),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        'Menyiapkan Alkitab',
-                        style: TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                      if (_error == null) ...[
-                        LinearProgressIndicator(
-                          value: _progress > 0 && _progress < 1
-                              ? _progress
-                              : null,
-                        ),
-                        const SizedBox(height: 12),
-                        Text(_message, textAlign: TextAlign.center),
-                      ] else ...[
-                        Text(_error!, textAlign: TextAlign.center),
-                        const SizedBox(height: 16),
-                        FilledButton(
-                          onPressed: _run,
-                          child: const Text('Coba lagi'),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ),
+          : BootLoadingView(
+              progress: _progress,
+              message: _message,
+              error: _error,
+              onRetry: _run,
             ),
     );
   }

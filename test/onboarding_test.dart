@@ -1,3 +1,4 @@
+import 'package:alkitab_pwa/app/loading_view.dart';
 import 'package:alkitab_pwa/features/onboarding/onboarding_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,5 +74,26 @@ void main() {
 
     expect(find.text('Mulai Membaca'), findsOneWidget);
     expect(find.byType(LinearProgressIndicator), findsNothing);
+  });
+
+  testWidgets('layar muat pengguna lama menampilkan ayat dan progres', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: BootLoadingView(
+          progress: 0.3,
+          message: 'Membuka paket Alkitab…',
+        ),
+      ),
+    );
+
+    expect(find.text('Alkitab Digital'), findsOneWidget);
+    expect(find.text('Membuka paket Alkitab…'), findsOneWidget);
+    expect(find.byType(RotatingVerse), findsOneWidget);
+    final bar = tester.widget<LinearProgressIndicator>(
+      find.byType(LinearProgressIndicator),
+    );
+    expect(bar.value, 0.3);
   });
 }

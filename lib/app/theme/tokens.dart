@@ -32,6 +32,7 @@ abstract final class AppTokens {
   static const darkBorder = Color(0xFF2C2C2C);
   static const darkText = Color(0xFFEDEDED);
   static const darkMuted = Color(0xFFBDBDBD);
+  static const darkSelected = Color(0xFF1C3F6E);
 
   static const fontFamily = 'Inter';
 
@@ -60,6 +61,7 @@ abstract final class AppTokens {
   static const space16 = 16.0;
   static const space20 = 20.0;
   static const space24 = 24.0;
+  static const space32 = 32.0;
 
   // ── Tinggi tetap ─────────────────────────────────────────────────────────
   static const navHeight = 80.0;
@@ -111,6 +113,13 @@ abstract final class AppTokens {
   static Color highlightOf(BuildContext c) => isDark(c) ? accent : highlight;
 
   static Color highlightInkOf(BuildContext c) => isDark(c) ? darkBg : text;
+
+  /// Latar ayat terpilih: biru muda di terang, navy gelap di gelap.
+  static Color selectedBgOf(BuildContext c) =>
+      isDark(c) ? darkSelected : primarySoft;
+
+  /// Warna nomor ayat: navy di terang, amber di gelap.
+  static Color verseNumberOf(BuildContext c) => isDark(c) ? accent : primary;
 }
 
 abstract final class AppTheme {

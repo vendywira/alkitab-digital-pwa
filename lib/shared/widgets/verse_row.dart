@@ -31,16 +31,19 @@ class VerseRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = AppTokens.isDark(context);
     final bg = highlighted
-        ? (AppTokens.isDark(context)
-              ? AppTokens.accent
-              : (highlightColor ?? AppTokens.highlight))
+        ? (dark ? AppTokens.accent : (highlightColor ?? AppTokens.highlight))
         : selected
-        ? AppTokens.primarySoft
+        ? AppTokens.selectedBgOf(context)
         : AppTokens.surfaceOf(context);
     final ink = highlighted
         ? AppTokens.highlightInkOf(context)
         : AppTokens.textOf(context);
+    // Nomor ikut tinta sorotan di gelap; navy di atas amber tak terbaca.
+    final numberInk = highlighted && dark
+        ? AppTokens.highlightInkOf(context)
+        : AppTokens.verseNumberOf(context);
     return GestureDetector(
       onTap: onTap,
       onLongPress: onLongPress,
@@ -56,7 +59,10 @@ class VerseRow extends StatelessWidget {
           children: [
             Padding(
               padding: const EdgeInsets.only(top: 3),
-              child: Text('$number', style: AppText.verseNumber),
+              child: Text(
+                '$number',
+                style: AppText.verseNumber.copyWith(color: numberInk),
+              ),
             ),
             const SizedBox(width: AppTokens.space6),
             Expanded(

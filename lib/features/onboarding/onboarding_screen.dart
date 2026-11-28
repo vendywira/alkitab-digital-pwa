@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../app/loading_view.dart';
 import '../../app/theme/tokens.dart';
 
 /// Layar sambutan pertama (mockup 1). Teks persis mockup.
@@ -199,6 +200,13 @@ class OnboardingScreen extends StatelessWidget {
                 child: const Text('Coba lagi'),
               ),
             ),
+          const SizedBox(height: AppTokens.space16),
+          RotatingVerse(
+            compact: true,
+            fontSize: AppTokens.fs13,
+            textColor: AppTokens.textAlt,
+            referenceColor: AppTokens.primary,
+          ),
         ],
       ),
     );
