@@ -49,7 +49,6 @@ Future<AttachmentsCompanion?> showAttachmentSheet(
   String kind,
 ) async {
   final scope = AppScope.of(context);
-  final messenger = ScaffoldMessenger.of(context);
   CapturedMedia? media;
 
   switch (kind) {
@@ -61,29 +60,15 @@ Future<AttachmentsCompanion?> showAttachmentSheet(
       media = source == 'camera'
           ? await takePhoto()
           : await pickMediaFile(kind: MediaKind.photo);
-      if (media == null) {
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Foto tidak diambil. Cek izin kamera/galeri.'),
-          ),
-        );
-        return null;
-      }
+      if (media == null) return null;
     default:
       if (!context.mounted) return null;
       final source = await showVideoSource(context);
       if (source == null || !context.mounted) return null;
       media = source == 'gallery'
           ? await pickMediaFile(kind: MediaKind.video)
-          : await _record(context, kind: MediaKind.video);
-      if (media == null) {
-        messenger.showSnackBar(
-          const SnackBar(
-            content: Text('Video tidak dipilih. Cek izin kamera/galeri.'),
-          ),
-        );
-        return null;
-      }
+          : await recordVideo();
+      if (media == null) return null;
   }
 
   if (media == null) return null;

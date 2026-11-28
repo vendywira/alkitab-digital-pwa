@@ -1,61 +1,54 @@
 import 'dart:async';
 import 'dart:js_interop';
 import 'dart:js_interop_unsafe';
-import 'dart:typed_data';
 
 import 'package:web/web.dart' as web;
 
 import 'captured_media.dart';
 
-const _photoName = 'foto.png';
+/// Foto/video memakai kamera bawaan perangkat lewat
+/// `<input type="file" capture>`, sehingga ada preview dan kontrol native.
+Future<CapturedMedia?> takePhoto() => _captureWithCamera(MediaKind.photo);
 
-/// Ambil foto dari kamera perangkat lewat `getUserMedia` + canvas.
-Future<CapturedMedia?> takePhoto() async {
-  web.MediaStream? stream;
-  web.HTMLVideoElement? video;
+Future<CapturedMedia?> recordVideo() => _captureWithCamera(MediaKind.video);
+
+Future<CapturedMedia?> _captureWithCamera(MediaKind kind) async {
+  final video = kind == MediaKind.video;
+  final input = web.HTMLInputElement()
+    ..type = 'file'
+    ..accept = video ? 'video/*' : 'image/*'
+    ..setAttribute('capture', video ? 'camcorder' : 'environment');
+  input.style
+    ..position = 'fixed'
+    ..opacity = '0'
+    ..pointerEvents = 'none';
+
+  final done = Completer<void>();
+  void finish() {
+    if (!done.isCompleted) done.complete();
+  }
+
+  final listener = ((web.Event _) => finish()).toJS;
+  input.addEventListener('change', listener);
+  input.addEventListener('cancel', listener);
+  web.document.body?.append(input);
   try {
-    stream = await _openStream(video: true, audio: false);
-    final element = web.HTMLVideoElement()
-      ..srcObject = stream
-      ..autoplay = true
-      ..muted = true;
-    element.style
-      ..position = 'fixed'
-      ..opacity = '0'
-      ..pointerEvents = 'none';
-    video = element;
-    web.document.body?.append(element);
-
-    final metadata = Completer<void>();
-    element.onloadedmetadata = ((web.Event _) {
-      if (!metadata.isCompleted) metadata.complete();
-    }).toJS;
-    await element.play().toDart;
-    await metadata.future.timeout(const Duration(seconds: 5), onTimeout: () {});
-    // Beri waktu satu frame kamera terlihat sebelum ditangkap.
-    await Future<void>.delayed(const Duration(milliseconds: 250));
-
-    final width = element.videoWidth;
-    final height = element.videoHeight;
-    if (width == 0 || height == 0) return null;
-
-    final canvas = web.HTMLCanvasElement()
-      ..width = width
-      ..height = height;
-    final context = canvas.getContext('2d');
-    if (context != null) {
-      (context as web.CanvasRenderingContext2D).drawImage(element, 0, 0);
-    }
-    final bytes = await _canvasPng(canvas);
-    if (bytes == null || bytes.isEmpty) return null;
-    return CapturedMedia(bytes: bytes, name: _photoName, mime: 'image/png');
-  } on CaptureException {
-    rethrow;
+    // Harus dipanggil dari gesture pengguna agar browser membuka kamera.
+    input.click();
+    await done.future.timeout(const Duration(minutes: 10), onTimeout: () {});
+    final file = input.files?.item(0);
+    if (file == null || file.name.isEmpty) return null;
+    final buffer = await file.arrayBuffer().toDart;
+    final bytes = buffer.toDart.asUint8List();
+    if (bytes.isEmpty) return null;
+    final mime = file.type.isNotEmpty
+        ? file.type
+        : (video ? 'video/mp4' : 'image/jpeg');
+    return CapturedMedia(bytes: bytes, name: file.name, mime: mime);
   } catch (_) {
     return null;
   } finally {
-    video?.remove();
-    _stopStream(stream);
+    input.remove();
   }
 }
 
@@ -241,12 +234,9 @@ Future<web.MediaStream> _openStream({
   // Izin yang baru diberikan setelah timeout tidak boleh meninggalkan
   // mikrofon/kamera tetap aktif.
   unawaited(
-    pending.then(
-      (stream) {
-        if (timedOut) _stopStream(stream);
-      },
-      onError: (Object _) {},
-    ),
+    pending.then((stream) {
+      if (timedOut) _stopStream(stream);
+    }, onError: (Object _) {}),
   );
   try {
     return await pending.timeout(_permissionTimeout);
@@ -311,22 +301,4 @@ void _stopStream(web.MediaStream? stream) {
   for (final track in stream.getTracks().toDart) {
     track.stop();
   }
-}
-
-Future<Uint8List?> _canvasPng(web.HTMLCanvasElement canvas) {
-  final completer = Completer<Uint8List?>();
-  canvas.toBlob(
-    ((web.Blob? blob) {
-      if (blob == null) {
-        completer.complete(null);
-        return;
-      }
-      blob.arrayBuffer().toDart.then(
-        (buffer) => completer.complete(buffer.toDart.asUint8List()),
-        onError: (_) => completer.complete(null),
-      );
-    }).toJS,
-    'image/png',
-  );
-  return completer.future;
 }

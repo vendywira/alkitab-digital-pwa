@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
+import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../app/scope.dart';
@@ -456,7 +457,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       }
       final lines = slice.split('\n').length;
       for (var i = 0; i < lines; i++) {
-        quotes.add(i < s.controller.quoteLines.length && s.controller.quoteLines[i]);
+        quotes.add(
+          i < s.controller.quoteLines.length && s.controller.quoteLines[i],
+        );
       }
       for (final a in s.attachments) {
         merged.add(a.copyWith(position: Value(text.length)));
@@ -762,6 +765,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         s.controller.setTextAlign(value);
       }
     }
+
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1040,10 +1044,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     // Lampiran masuk di akhir baris tempat kursor berada.
     final segment = _activeSegment;
     final text = segment.controller.text;
-    final caret = (segment.controller.selection.isValid
-            ? segment.controller.selection.baseOffset
-            : text.length)
-        .clamp(0, text.length);
+    final caret =
+        (segment.controller.selection.isValid
+                ? segment.controller.selection.baseOffset
+                : text.length)
+            .clamp(0, text.length);
     final newline = text.indexOf('\n', caret);
     final anchor =
         _segmentStart(segment) + (newline == -1 ? text.length : newline);
@@ -1069,21 +1074,12 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
           context,
           storageKey: key,
           durationMs: a.durationMs.value,
-          mime: key.endsWith('.mp4') ? 'video/mp4' : 'video/webm',
+          mime: _mediaMime(key, video: true),
         );
       case 'voice':
-        final voiceMime = key.endsWith('.mp4')
-            ? 'audio/mp4'
-            : key.endsWith('.ogg')
-            ? 'audio/ogg'
-            : 'audio/webm';
-        await scope.audio.playKey(key, mime: voiceMime);
+        await scope.audio.toggleKey(key, mime: _mediaMime(key, video: false));
         if (scope.audio.error != null) {
           messenger.showSnackBar(SnackBar(content: Text(scope.audio.error!)));
-        } else {
-          messenger.showSnackBar(
-            const SnackBar(content: Text('Memutar rekaman…')),
-          );
         }
       default:
         final bytes = await scope.storage.readFile(key);
@@ -1117,19 +1113,20 @@ String? _fontFamilyOf(String? family) => switch (family) {
 };
 
 /// Format yang mengenai potongan teks `start..end`, digeser ke offset lokal.
-List<NoteFormat> _sliceFormats(List<NoteFormat> formats, int start, int end) => [
-  for (final f in formats)
-    if (f.start.clamp(start, end) < f.end.clamp(start, end))
-      NoteFormat(
-        f.start.clamp(start, end) - start,
-        f.end.clamp(start, end) - start,
-        f.mask,
-        fontSize: f.fontSize,
-        color: f.color,
-        fontFamily: f.fontFamily,
-        textAlign: f.textAlign,
-      ),
-];
+List<NoteFormat> _sliceFormats(List<NoteFormat> formats, int start, int end) =>
+    [
+      for (final f in formats)
+        if (f.start.clamp(start, end) < f.end.clamp(start, end))
+          NoteFormat(
+            f.start.clamp(start, end) - start,
+            f.end.clamp(start, end) - start,
+            f.mask,
+            fontSize: f.fontSize,
+            color: f.color,
+            fontFamily: f.fontFamily,
+            textAlign: f.textAlign,
+          ),
+    ];
 
 /// Satu potongan isi catatan selama mengedit.
 ///
@@ -2055,44 +2052,20 @@ class _AttachmentCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final kind = attachment.kind.value;
+    if (kind == 'voice') {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _VoicePlayer(
+            storageKey: attachment.storageKey.value,
+            fallbackMs: attachment.durationMs.value,
+          ),
+          const SizedBox(height: AppTokens.space6),
+          _foot(),
+        ],
+      );
+    }
     final children = switch (kind) {
-      'voice' => [
-        _playCircle(40, 9),
-        const SizedBox(width: AppTokens.space10),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Rekaman suara',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.chip12,
-              ),
-              const SizedBox(height: AppTokens.space2),
-              Text(_clock(attachment.durationMs.value), style: AppText.meta11),
-            ],
-          ),
-        ),
-        const SizedBox(width: AppTokens.space8),
-        SizedBox(
-          width: 120,
-          child: Stack(
-            children: [
-              Container(height: 4, color: AppTokens.border),
-              Container(
-                height: 4,
-                width: 54,
-                decoration: BoxDecoration(
-                  color: AppTokens.primary,
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
       'photo' => [
         Expanded(
           child: Container(
@@ -2165,58 +2138,43 @@ class _AttachmentCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Container(
-            height: kind == 'voice' ? 62 : 120,
-            padding: kind == 'voice'
-                ? const EdgeInsets.symmetric(
-                    horizontal: AppTokens.space12,
-                    vertical: AppTokens.space10,
-                  )
-                : EdgeInsets.zero,
-            decoration: kind == 'voice'
-                ? BoxDecoration(
-                    color: AppTokens.surfaceOf(context),
-                    borderRadius: BorderRadius.circular(AppTokens.radius10),
-                    border: Border.all(color: AppTokens.borderOf(context)),
-                  )
-                : null,
+          SizedBox(
+            height: 120,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: children,
             ),
           ),
           const SizedBox(height: AppTokens.space6),
-          Row(
-            children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      attachment.storageKey.value.split('/').last,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppText.meta11,
-                    ),
-                  ],
-                ),
-              ),
-              if (!readOnly)
-                GestureDetector(
-                  onTap: onRemove,
-                  child: const Icon(
-                    Icons.close,
-                    size: 14,
-                    color: AppTokens.textFaint,
-                  ),
-                ),
-            ],
-          ),
+          _foot(),
         ],
       ),
     );
   }
+
+  Widget _foot() => Row(
+    children: [
+      Expanded(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              attachment.storageKey.value.split('/').last,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: AppText.meta11,
+            ),
+          ],
+        ),
+      ),
+      if (!readOnly)
+        GestureDetector(
+          onTap: onRemove,
+          child: const Icon(Icons.close, size: 14, color: AppTokens.textFaint),
+        ),
+    ],
+  );
 
   Widget _kindBadge(String label) => Container(
     padding: const EdgeInsets.symmetric(
@@ -2253,11 +2211,165 @@ class _AttachmentCard extends StatelessWidget {
           color: light ? AppTokens.primary : Colors.white,
         ),
       );
+}
 
-  static String _clock(int? ms) {
-    final d = Duration(milliseconds: ms ?? 0);
-    final m = d.inMinutes.remainder(60);
-    final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
-    return ms == null ? '—' : '$m:$s';
+String _clock(int? ms) {
+  final d = Duration(milliseconds: ms ?? 0);
+  final m = d.inMinutes.remainder(60);
+  final s = d.inSeconds.remainder(60).toString().padLeft(2, '0');
+  return ms == null ? '—' : '$m:$s';
+}
+
+/// Pemutar rekaman suara ringkas: putar/jeda dan geser timeline.
+class _VoicePlayer extends StatefulWidget {
+  const _VoicePlayer({required this.storageKey, required this.fallbackMs});
+
+  final String storageKey;
+  final int fallbackMs;
+
+  @override
+  State<_VoicePlayer> createState() => _VoicePlayerState();
+}
+
+class _VoicePlayerState extends State<_VoicePlayer> {
+  double? _dragMs;
+
+  Future<void> _toggle(BuildContext context) async {
+    final scope = AppScope.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    await scope.audio.toggleKey(
+      widget.storageKey,
+      mime: _mediaMime(widget.storageKey, video: false),
+    );
+    final error = scope.audio.error;
+    if (error != null && mounted) {
+      messenger.showSnackBar(SnackBar(content: Text(error)));
+    }
   }
+
+  Future<void> _seek(BuildContext context, double ms) async {
+    final store = AppScope.of(context).audio;
+    if (store.currentKey != widget.storageKey) {
+      await store.toggleKey(
+        widget.storageKey,
+        mime: _mediaMime(widget.storageKey, video: false),
+      );
+    }
+    await store.seekTo(Duration(milliseconds: ms.round()));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final store = AppScope.of(context).audio;
+    return Observer(
+      builder: (_) {
+        final active = store.currentKey == widget.storageKey;
+        final total = active && store.duration > Duration.zero
+            ? store.duration
+            : Duration(milliseconds: widget.fallbackMs);
+        final maxMs = total.inMilliseconds <= 0
+            ? 1.0
+            : total.inMilliseconds.toDouble();
+        final posMs =
+            _dragMs ??
+            (active ? store.position.inMilliseconds.toDouble() : 0.0);
+        final value = posMs.clamp(0.0, maxMs);
+        final playing = active && store.playing;
+        return Container(
+          padding: const EdgeInsets.symmetric(
+            horizontal: AppTokens.space12,
+            vertical: AppTokens.space10,
+          ),
+          decoration: BoxDecoration(
+            color: AppTokens.surfaceOf(context),
+            borderRadius: BorderRadius.circular(AppTokens.radius10),
+            border: Border.all(color: AppTokens.borderOf(context)),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  GestureDetector(
+                    onTap: () => _toggle(context),
+                    child: Container(
+                      width: 40,
+                      height: 40,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: AppTokens.primary,
+                      ),
+                      child: Icon(
+                        playing ? Icons.pause : Icons.play_arrow,
+                        size: 24,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: AppTokens.space10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'Rekaman suara',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.chip12,
+                        ),
+                        const SizedBox(height: AppTokens.space2),
+                        Text(
+                          '${_clock(value.round())} / ${_clock(total.inMilliseconds)}',
+                          style: AppText.meta11,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              SliderTheme(
+                data: SliderThemeData(
+                  trackHeight: 3,
+                  activeTrackColor: AppTokens.primary,
+                  inactiveTrackColor: AppTokens.borderOf(context),
+                  thumbColor: AppTokens.primary,
+                  overlayColor: AppTokens.primary.withValues(alpha: 0.12),
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 6,
+                  ),
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: 12,
+                  ),
+                ),
+                child: Slider(
+                  value: value,
+                  max: maxMs,
+                  onChanged: (v) => setState(() => _dragMs = v),
+                  onChangeEnd: (v) {
+                    setState(() => _dragMs = null);
+                    _seek(context, v);
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+String _mediaMime(String key, {required bool video}) {
+  final dot = key.lastIndexOf('.');
+  final ext = dot == -1 ? '' : key.substring(dot + 1).toLowerCase();
+  return switch (ext) {
+    'mp4' || 'm4v' || 'm4a' => video ? 'video/mp4' : 'audio/mp4',
+    'mov' => 'video/quicktime',
+    'webm' => video ? 'video/webm' : 'audio/webm',
+    'ogg' || 'oga' => 'audio/ogg',
+    'mp3' => 'audio/mpeg',
+    'aac' => 'audio/aac',
+    _ => video ? 'video/mp4' : 'audio/mpeg',
+  };
 }

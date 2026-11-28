@@ -41,7 +41,7 @@ Future<String?> showVideoSource(BuildContext context) {
         SheetRow(
           icon: Icons.videocam_outlined,
           label: 'Rekam video',
-          sub: 'Maksimal 1 menit',
+          sub: 'Buka kamera bawaan',
           onTap: () => Navigator.of(context).pop('record'),
         ),
         const SizedBox(height: AppTokens.space8),

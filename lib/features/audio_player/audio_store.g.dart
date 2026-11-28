@@ -93,6 +93,24 @@ mixin _$AudioStore on _AudioStore, Store {
     });
   }
 
+  late final _$currentKeyAtom = Atom(
+    name: '_AudioStore.currentKey',
+    context: context,
+  );
+
+  @override
+  String? get currentKey {
+    _$currentKeyAtom.reportRead();
+    return super.currentKey;
+  }
+
+  @override
+  set currentKey(String? value) {
+    _$currentKeyAtom.reportWrite(value, super.currentKey, () {
+      super.currentKey = value;
+    });
+  }
+
   late final _$playKeyAsyncAction = AsyncAction(
     '_AudioStore.playKey',
     context: context,
@@ -101,6 +119,16 @@ mixin _$AudioStore on _AudioStore, Store {
   @override
   Future<void> playKey(String key, {String mime = 'audio/mpeg'}) {
     return _$playKeyAsyncAction.run(() => super.playKey(key, mime: mime));
+  }
+
+  late final _$toggleKeyAsyncAction = AsyncAction(
+    '_AudioStore.toggleKey',
+    context: context,
+  );
+
+  @override
+  Future<void> toggleKey(String key, {required String mime}) {
+    return _$toggleKeyAsyncAction.run(() => super.toggleKey(key, mime: mime));
   }
 
   late final _$seekByAsyncAction = AsyncAction(
@@ -127,6 +155,18 @@ mixin _$AudioStore on _AudioStore, Store {
     name: '_AudioStore',
     context: context,
   );
+
+  @override
+  Future<void> seekTo(Duration target) {
+    final _$actionInfo = _$_AudioStoreActionController.startAction(
+      name: '_AudioStore.seekTo',
+    );
+    try {
+      return super.seekTo(target);
+    } finally {
+      _$_AudioStoreActionController.endAction(_$actionInfo);
+    }
+  }
 
   @override
   Future<void> playChapter({required int bookId, required int chapter}) {
@@ -159,7 +199,8 @@ playing: ${playing},
 position: ${position},
 duration: ${duration},
 speed: ${speed},
-error: ${error}
+error: ${error},
+currentKey: ${currentKey}
     ''';
   }
 }

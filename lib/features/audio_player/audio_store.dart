@@ -48,10 +48,18 @@ abstract class _AudioStore with Store {
   @observable
   String? error;
 
+  /// Kunci media yang sedang dimuat, agar kartu lampiran tahu statusnya.
+  @observable
+  String? currentKey;
+
   /// Putar audio dari storage lokal (paket audio pasal atau rekaman catatan).
   @action
   Future<void> playKey(String key, {String mime = 'audio/mpeg'}) async {
     error = null;
+    if (currentKey != key) {
+      position = Duration.zero;
+      duration = Duration.zero;
+    }
     try {
       final url = await service.storage.getMediaUrl(key, mime: mime);
       if (url.isEmpty) {
@@ -59,10 +67,27 @@ abstract class _AudioStore with Store {
         return;
       }
       await service.playUrl(url);
+      currentKey = key;
     } catch (e) {
       error = 'Audio tidak bisa dimuat.';
     }
   }
+
+  /// Putar/jeda satu media; media lain otomatis diganti.
+  @action
+  Future<void> toggleKey(String key, {required String mime}) async {
+    if (currentKey != key) {
+      await playKey(key, mime: mime);
+      return;
+    }
+    if (duration > Duration.zero && position >= duration) {
+      await service.seek(Duration.zero);
+    }
+    await service.toggle();
+  }
+
+  @action
+  Future<void> seekTo(Duration target) => service.seek(target);
 
   /// Audio pasal hanya ada bila paket audio diunduh lebih dulu.
   @action

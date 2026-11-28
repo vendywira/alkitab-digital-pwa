@@ -162,10 +162,7 @@ void main() {
 
     final rows = await h.user.attachmentsOf(id);
     expect(rows.single.position, 10);
-    expect(
-      (await h.user.note(id))!.body,
-      'baris satu\nbaris dua\nbaris tiga',
-    );
+    expect((await h.user.note(id))!.body, 'baris satu\nbaris dua\nbaris tiga');
     expect(tester.takeException(), isNull);
   });
 
@@ -413,5 +410,28 @@ void main() {
       attachments.single.storageKey,
     );
     expect(restored, bytes);
+  });
+
+  testWidgets('lampiran suara punya timeline dan tombol putar', (tester) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+
+    final id = await h.user.saveNote(verseId: 1001001, body: 'Dengan suara');
+    await h.user.saveAttachments(id, [
+      AttachmentsCompanion.insert(
+        noteId: id,
+        kind: 'voice',
+        storageKey: 'attach_1_voice-1.webm',
+        durationMs: const Value(4200),
+      ),
+    ]);
+    await h.deps.highlights.load();
+
+    await tester.pumpWidget(h.app('/catatan/$id'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rekaman suara'), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
+    expect(find.text('0:00 / 0:04'), findsOneWidget);
   });
 }
