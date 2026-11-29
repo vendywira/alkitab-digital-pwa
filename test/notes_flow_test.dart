@@ -728,4 +728,30 @@ void main() {
     expect(find.byType(NoteReferenceCard), findsOneWidget);
     expect(find.textContaining('Kejadian 1:1–3'), findsOneWidget);
   });
+
+  testWidgets('menyisipkan referensi menambah baris baru di bawahnya', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app('/catatan/baru'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('note-body')), 'Isi catatan');
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('insert-note-reference')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ketik'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pick-input')), 'Kej 1:1');
+    await tester.pumpAndSettle();
+    final insert = find.textContaining('Sisipkan');
+    await tester.ensureVisible(insert);
+    await tester.tap(insert);
+    await tester.pumpAndSettle();
+
+    // Baris kosong baru memunculkan segmen kedua di bawah blok.
+    expect(find.byKey(const Key('note-body-1')), findsOneWidget);
+  });
 }

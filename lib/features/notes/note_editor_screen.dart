@@ -507,6 +507,21 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     });
   }
 
+  /// Sisipkan baris kosong tepat setelah blok baru, supaya pengguna bisa
+  /// langsung menulis penjelasan di bawahnya. Dipanggil sebelum merge.
+  void _insertBlankLine(_NoteSegment segment, int anchor) {
+    final rel = (anchor - _segmentStart(segment)).clamp(
+      0,
+      segment.controller.text.length,
+    );
+    final text = segment.controller.text;
+    segment.controller.value = TextEditingValue(
+      text: '${text.substring(0, rel)}\n${text.substring(rel)}',
+      selection: TextSelection.collapsed(offset: rel + 1),
+    );
+    segment.previous = segment.controller.text;
+  }
+
   void _removeReference(NoteReferencesCompanion r) {
     setState(() {
       for (final s in _segments) {
@@ -1091,6 +1106,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     if (picked == null || !mounted) return;
 
     setState(() {
+      _insertBlankLine(segment, anchor);
       _mergeSegments();
       references.add(
         NoteReferencesCompanion.insert(
@@ -1135,6 +1151,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final a = await showAttachmentSheet(context, kind);
     if (a != null && mounted) {
       setState(() {
+        _insertBlankLine(segment, anchor);
         _mergeSegments();
         attachments.add(a.copyWith(position: Value(anchor)));
         _rebuildSegments();
