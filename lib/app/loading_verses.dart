@@ -16,10 +16,7 @@ const loadingVerses = <LoadingVerse>[
     'Segala perkara dapat kutanggung di dalam Dia yang memberi kekuatan kepadaku.',
     'Filipi 4:13',
   ),
-  LoadingVerse(
-    'TUHAN adalah gembalaku, takkan kekurangan aku.',
-    'Mazmur 23:1',
-  ),
+  LoadingVerse('TUHAN adalah gembalaku, takkan kekurangan aku.', 'Mazmur 23:1'),
   LoadingVerse(
     'Percayalah kepada TUHAN dengan segenap hatimu, dan janganlah bersandar kepada pengertianmu sendiri.',
     'Amsal 3:5',

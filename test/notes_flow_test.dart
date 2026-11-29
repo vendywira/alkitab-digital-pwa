@@ -6,6 +6,7 @@ import 'package:alkitab_pwa/app/theme/tokens.dart';
 import 'package:alkitab_pwa/core/db/user_db.dart';
 import 'package:alkitab_pwa/core/services/package_service.dart';
 import 'package:alkitab_pwa/features/notes/export_sheet.dart';
+import 'package:alkitab_pwa/features/notes/note_reference.dart';
 import 'package:alkitab_pwa/features/reader/highlight_store.dart';
 import 'package:alkitab_pwa/features/notes/import_sheet.dart';
 import 'package:archive/archive.dart';
@@ -550,5 +551,115 @@ void main() {
         ),
       ),
     );
+  });
+
+  test('referensi catatan tersimpan dan dibaca berurutan', () async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+
+    final id = await h.user.saveNote(verseId: 0, body: 'Catatan bebas');
+    await h.user.saveReferences(id, [
+      NoteReferencesCompanion.insert(
+        noteId: id,
+        startVerseId: 4400413,
+        position: const Value(30),
+      ),
+      NoteReferencesCompanion.insert(
+        noteId: id,
+        startVerseId: 1001001,
+        endVerseId: const Value(1001003),
+        position: const Value(10),
+      ),
+    ]);
+
+    final refs = await h.user.referencesOf(id);
+    expect(refs.map((r) => r.startVerseId), [1001001, 4400413]);
+    expect(refs.first.endVerseId, 1001003);
+  });
+
+  test('judul default dari referensi pertama', () async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+
+    final id = await h.user.saveNote(verseId: 0, body: '');
+    await h.user.saveReferences(id, [
+      NoteReferencesCompanion.insert(
+        noteId: id,
+        startVerseId: 1001001,
+        position: const Value(0),
+      ),
+    ]);
+    await h.deps.highlights.load();
+
+    final note = (await h.user.allNotes()).first;
+    final title = noteDisplayTitle(
+      note,
+      h.deps.highlights.referencesByNote[id] ?? const [],
+      h.deps.highlights.verseLabels,
+    );
+    expect(title, isNot('Catatan tanpa judul'));
+    expect(title, contains('1'));
+  });
+
+  test('ekspor impor memulihkan referensi catatan bebas', () async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+
+    final id = await h.user.saveNote(verseId: 0, body: 'Isi');
+    await h.user.saveReferences(id, [
+      NoteReferencesCompanion.insert(
+        noteId: id,
+        startVerseId: 4400413,
+        position: const Value(3),
+      ),
+      NoteReferencesCompanion.insert(
+        noteId: id,
+        startVerseId: 1001001,
+        endVerseId: const Value(1001003),
+        position: const Value(0),
+      ),
+    ]);
+    final pkg = PackageService(h.user, storage: h.deps.storage);
+    final zip = await pkg.buildPackageBytes([id]);
+    await h.user.deleteNotes([id]);
+
+    expect(await pkg.importPackageBytes(zip), 1);
+    final restored = (await h.user.allNotes()).first;
+    final refs = await h.user.referencesOf(restored.id);
+    expect(refs.map((r) => r.startVerseId), [1001001, 4400413]);
+    expect(refs.last.position, 3);
+  });
+
+  testWidgets('tab catatan punya tombol tambah catatan bebas', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await tester.pumpWidget(h.app('/koleksi'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('add-note-fab')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('add-note-fab')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('note-title')), findsOneWidget);
+    expect(find.byKey(const Key('insert-note-reference')), findsOneWidget);
+  });
+
+  testWidgets('mode baca menampilkan blok referensi firman', (tester) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+    final id = await h.user.saveNote(verseId: 0, body: 'Penjelasan');
+    await h.user.saveReferences(id, [
+      NoteReferencesCompanion.insert(
+        noteId: id,
+        startVerseId: 1001001,
+        position: const Value(0),
+      ),
+    ]);
+    await h.deps.highlights.load();
+
+    await tester.pumpWidget(h.app('/catatan/$id'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NoteReferenceCard), findsOneWidget);
   });
 }

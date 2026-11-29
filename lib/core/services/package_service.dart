@@ -24,6 +24,7 @@ class PackageService {
       if (note == null) continue;
       final tags = await db.tagsOf(id);
       final attachments = await db.attachmentsOf(id);
+      final references = await db.referencesOf(id);
       final attachmentJson = <Map<String, dynamic>>[];
       for (final a in attachments) {
         final entry = <String, dynamic>{
@@ -51,6 +52,14 @@ class PackageService {
         'updated_at': note.updatedAt.toIso8601String(),
         'tags': [for (final t in tags) t.name],
         'attachments': attachmentJson,
+        'references': [
+          for (final r in references)
+            {
+              'start_verse_id': r.startVerseId,
+              'end_verse_id': r.endVerseId,
+              'position': r.position,
+            },
+        ],
       });
     }
     final json = const JsonEncoder.withIndent('  ').convert({
@@ -110,8 +119,14 @@ class PackageService {
       final verseId = (note['verse_id'] as num?)?.toInt() ?? 0;
       final refEndVerseId = (note['ref_end_verse_id'] as num?)?.toInt();
       final rawAttachments = (note['attachments'] as List?) ?? const [];
-      // Catatan tanpa teks tetapi punya lampiran tetap harus diimpor.
-      if (body.isEmpty && title.isEmpty && rawAttachments.isEmpty) continue;
+      final rawReferences = (note['references'] as List?) ?? const [];
+      // Catatan tanpa teks tetap diimpor bila punya lampiran/referensi.
+      if (body.isEmpty &&
+          title.isEmpty &&
+          rawAttachments.isEmpty &&
+          rawReferences.isEmpty) {
+        continue;
+      }
 
       final sourceId = exportTag.isEmpty || note['id'] == null
           ? null
@@ -176,6 +191,33 @@ class PackageService {
       if (attachments.isNotEmpty) {
         await db.saveAttachments(noteId, attachments);
       }
+
+      final refs = <NoteReferencesCompanion>[];
+      for (final rawRef in rawReferences) {
+        final ref = rawRef as Map;
+        final start = (ref['start_verse_id'] as num?)?.toInt() ?? 0;
+        if (start <= 0) continue;
+        refs.add(
+          NoteReferencesCompanion.insert(
+            noteId: noteId,
+            startVerseId: start,
+            endVerseId: Value((ref['end_verse_id'] as num?)?.toInt()),
+            position: Value((ref['position'] as num?)?.toInt()),
+          ),
+        );
+      }
+      // ZIP lama tanpa `references`: pakai ayat utama sebagai referensi.
+      if (refs.isEmpty && verseId > 0) {
+        refs.add(
+          NoteReferencesCompanion.insert(
+            noteId: noteId,
+            startVerseId: verseId,
+            endVerseId: Value(refEndVerseId),
+            position: const Value(0),
+          ),
+        );
+      }
+      if (refs.isNotEmpty) await db.saveReferences(noteId, refs);
       imported++;
     }
     return imported;

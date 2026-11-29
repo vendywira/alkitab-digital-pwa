@@ -44,8 +44,7 @@ GoRouter createRouter(String initialLocation) => GoRouter(
       path: '/catatan/:id',
       builder: (context, state) => NoteEditorScreen(
         noteId: int.tryParse(state.pathParameters['id'] ?? ''),
-        verseId:
-            int.tryParse(state.uri.queryParameters['verseId'] ?? '') ?? 1001001,
+        verseId: int.tryParse(state.uri.queryParameters['verseId'] ?? '') ?? 0,
         endVerseId: int.tryParse(state.uri.queryParameters['endVerseId'] ?? ''),
         reference: state.uri.queryParameters['ref'],
       ),

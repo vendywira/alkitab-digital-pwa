@@ -12,9 +12,9 @@ import '../../app/theme/tokens.dart';
 import '../../core/db/user_db.dart';
 import '../../shared/note_markup.dart';
 import '../../shared/widgets/app_top_bar.dart';
-import '../reader/highlight_store.dart';
 import '../video_player/video_sheet.dart';
 import 'attachment_sheet.dart';
+import 'note_reference.dart';
 import 'tag_sheet.dart';
 
 /// Editor catatan (mockup 9): bar + toolbar + baris tag + kartu isi.
@@ -43,6 +43,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   final title = TextEditingController();
   final tags = <TagRow>[];
   final attachments = <AttachmentsCompanion>[];
+  final references = <NoteReferencesCompanion>[];
   bool loading = true;
   bool saving = false;
 
@@ -86,7 +87,27 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
             ),
           ),
         );
+        references.addAll(
+          (await store.db.referencesOf(note.id)).map(
+            (r) => NoteReferencesCompanion.insert(
+              noteId: note.id,
+              startVerseId: r.startVerseId,
+              endVerseId: Value(r.endVerseId),
+              position: Value(r.position),
+            ),
+          ),
+        );
       }
+    }
+    if (widget.noteId == null && widget.verseId > 0) {
+      references.add(
+        NoteReferencesCompanion.insert(
+          noteId: 0,
+          startVerseId: widget.verseId,
+          endVerseId: Value(widget.endVerseId),
+          position: const Value(0),
+        ),
+      );
     }
     if (editing) _rebuildSegments();
     if (mounted) setState(() => loading = false);
@@ -128,6 +149,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     await store.db.saveAttachments(id, [
       for (final a in attachments) a.copyWith(noteId: Value(id)),
     ]);
+    await store.db.saveReferences(id, [
+      for (final r in references) r.copyWith(noteId: Value(id)),
+    ]);
     await store.load();
     if (!mounted) return;
     if (widget.noteId == null) {
@@ -141,48 +165,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     messenger.showSnackBar(const SnackBar(content: Text('Catatan disimpan')));
   }
 
-  /// Label satu ayat dari daftar kitab yang sudah dimuat.
-  String _verseLabel(int id) {
-    final books = AppScope.of(context).bible.books;
-    final order = id ~/ 1000000;
-    final name = books.where((b) => b.id == order).firstOrNull?.name;
-    if (name == null) return widget.reference ?? 'Ayat $id';
-    return '$name ${(id % 1000000) ~/ 1000}:${id % 1000}';
-  }
-
-  /// Referensi catatan, termasuk rentang ayat bila diatur.
-  String _referenceLabel() {
-    final labels = <int, String>{verseId: _verseLabel(verseId)};
-    if (refEndVerseId != null) {
-      labels[refEndVerseId!] = _verseLabel(refEndVerseId!);
-    }
-    return noteReferenceLabel(labels, verseId, refEndVerseId);
-  }
-
-  Future<void> _pickReference() async {
-    final picked = await showModalBottomSheet<_NoteRefSelection>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppTokens.surfaceOf(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppTokens.radiusLg),
-        ),
-      ),
-      builder: (_) =>
-          _ReferenceSheet(startVerseId: verseId, endVerseId: refEndVerseId),
-    );
-    if (picked == null || !mounted) return;
-    setState(() {
-      verseId = picked.verseId;
-      refEndVerseId = picked.endVerseId;
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
-    final reference = _referenceLabel();
-
     return Scaffold(
       appBar: AppTopBar(
         leading: GestureDetector(
@@ -203,7 +187,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               const SizedBox(width: AppTokens.space6),
               Flexible(
                 child: Text(
-                  'Catatan · $reference',
+                  'Catatan',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: AppText.appBar.copyWith(fontSize: AppTokens.fs15),
@@ -250,6 +234,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                     onQuote: () => _activeSegment.controller.toggleQuote(),
                     onTypography: _openTypography,
                     onAttach: _pickAttachment,
+                    onReference: _insertReference,
                   ),
                 if (editing || tags.isNotEmpty)
                   _TagRow(
@@ -288,8 +273,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
                           children: [
-                            _referenceChip(context),
-                            const SizedBox(height: AppTokens.space12),
                             if (editing)
                               TextField(
                                 key: const Key('note-title'),
@@ -373,6 +356,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     for (final a in attachments) {
       stops.add(_snapToLineEnd(text, a.position.value ?? text.length));
     }
+    for (final r in references) {
+      stops.add(_snapToLineEnd(text, r.position.value ?? text.length));
+    }
     final sorted = stops.toList()..sort();
     var start = 0;
     var line = 0;
@@ -393,6 +379,10 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         attachments: [
           for (final a in attachments)
             if (_snapToLineEnd(text, a.position.value ?? text.length) == end) a,
+        ],
+        references: [
+          for (final r in references)
+            if (_snapToLineEnd(text, r.position.value ?? text.length) == end) r,
         ],
         separator: separator,
       );
@@ -430,6 +420,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final formats = <NoteFormat>[];
     final quotes = <bool>[];
     final merged = <AttachmentsCompanion>[];
+    final mergedRefs = <NoteReferencesCompanion>[];
     for (final s in _segments) {
       final slice = s.controller.text;
       final offset = text.length;
@@ -456,6 +447,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       for (final a in s.attachments) {
         merged.add(a.copyWith(position: Value(text.length)));
       }
+      for (final r in s.references) {
+        mergedRefs.add(r.copyWith(position: Value(text.length)));
+      }
       if (s.separator) text.write('\n');
     }
     body.text = text.toString();
@@ -464,6 +458,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     attachments
       ..clear()
       ..addAll(merged);
+    references
+      ..clear()
+      ..addAll(mergedRefs);
   }
 
   int _segmentStart(_NoteSegment segment) {
@@ -518,51 +515,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     }
   }
 
-  Widget _referenceChip(BuildContext context) {
-    return GestureDetector(
-      key: const Key('note-reference'),
-      onTap: editing ? _pickReference : null,
-      behavior: HitTestBehavior.opaque,
-      child: Container(
-        padding: const EdgeInsets.symmetric(
-          horizontal: AppTokens.space10,
-          vertical: AppTokens.space6,
-        ),
-        decoration: BoxDecoration(
-          color: AppTokens.primarySoft,
-          borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-        ),
-        child: Row(
-          children: [
-            const Icon(
-              Icons.menu_book_outlined,
-              size: 15,
-              color: AppTokens.primary,
-            ),
-            const SizedBox(width: AppTokens.space6),
-            Expanded(
-              child: Text(
-                _referenceLabel(),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: AppText.cardRef.copyWith(
-                  fontSize: AppTokens.fs12,
-                  color: AppTokens.primary,
-                ),
-              ),
-            ),
-            if (editing)
-              const Icon(
-                Icons.edit_outlined,
-                size: 15,
-                color: AppTokens.primary,
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
   /// Tampilan baca: baris kutipan dirender sebagai blok bergaris tepi,
   /// sisanya sebagai teks berformat biasa. Lampiran tampil di posisinya.
   Widget _readOnlyBody(BuildContext context) {
@@ -571,7 +523,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       height: 1.5,
       color: AppTokens.textOf(context),
     );
-    if (text.trim().isEmpty && attachments.isEmpty) {
+    if (text.trim().isEmpty && attachments.isEmpty && references.isEmpty) {
       return Text(
         'Belum ada isi catatan.',
         style: base.copyWith(color: AppTokens.textFaint),
@@ -581,14 +533,34 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       color: AppTokens.textSoft,
       fontStyle: FontStyle.italic,
     );
-    final anchored = <int, List<AttachmentsCompanion>>{};
-    final trailing = <AttachmentsCompanion>[];
+    final anchored = <int, List<Widget>>{};
+    final trailing = <Widget>[];
     for (final a in attachments) {
       final pos = a.position.value;
+      final tile = _attachmentTile(a);
       if (pos == null) {
-        trailing.add(a);
+        trailing.add(tile);
       } else {
-        anchored.putIfAbsent(pos.clamp(0, text.length), () => []).add(a);
+        anchored.putIfAbsent(pos.clamp(0, text.length), () => []).add(tile);
+      }
+    }
+    for (final r in references) {
+      final row = NoteReferenceRow(
+        id: 0,
+        noteId: widget.noteId ?? 0,
+        startVerseId: r.startVerseId.value,
+        endVerseId: r.endVerseId.value,
+        position: r.position.value,
+      );
+      final card = NoteReferenceCard(
+        reference: row,
+        onTap: () => _openReference(row.startVerseId, row.endVerseId),
+      );
+      final pos = r.position.value;
+      if (pos == null) {
+        trailing.add(card);
+      } else {
+        anchored.putIfAbsent(pos.clamp(0, text.length), () => []).add(card);
       }
     }
     final positions = anchored.keys.toList()..sort();
@@ -598,9 +570,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       for (final pos in positions) {
         if (pos > limit || emitted.contains(pos)) continue;
         emitted.add(pos);
-        for (final a in anchored[pos]!) {
-          out.add(_attachmentTile(a));
-        }
+        out.addAll(anchored[pos]!);
       }
       return out;
     }
@@ -691,9 +661,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     }
     blocks.addAll(cardsUpTo(text.length));
 
-    for (final a in trailing) {
-      blocks.add(_attachmentTile(a));
-    }
+    blocks.addAll(trailing);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: blocks,
@@ -736,6 +704,24 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               attachment: a,
               onRemove: () => _removeAttachment(a),
               onTap: _openAttachment,
+            ),
+          ),
+        for (final r in _segments[i].references)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: AppTokens.space8),
+            child: NoteReferenceCard(
+              reference: NoteReferenceRow(
+                id: 0,
+                noteId: r.noteId.value,
+                startVerseId: r.startVerseId.value,
+                endVerseId: r.endVerseId.value,
+                position: r.position.value,
+              ),
+              onRemove: () => setState(() {
+                _mergeSegments();
+                references.remove(r);
+                _rebuildSegments();
+              }),
             ),
           ),
       ],
@@ -1032,6 +1018,61 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     );
   }
 
+  Future<void> _insertReference() async {
+    final scope = AppScope.of(context);
+    final last = references.isEmpty ? null : references.last;
+    final fallback =
+        last?.startVerseId.value ??
+        (verseId > 0
+            ? verseId
+            : scope.bible.bookId * 1000000 +
+                  scope.bible.chapter * 1000 +
+                  (scope.bible.rangeStart > 0 ? scope.bible.rangeStart : 1));
+    final picked = await showModalBottomSheet<_NoteRefSelection>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppTokens.surfaceOf(context),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(
+          top: Radius.circular(AppTokens.radiusLg),
+        ),
+      ),
+      builder: (_) => _ReferenceSheet(startVerseId: fallback),
+    );
+    if (picked == null || !mounted) return;
+
+    final segment = _activeSegment;
+    final text = segment.controller.text;
+    final caret =
+        (segment.controller.selection.isValid
+                ? segment.controller.selection.baseOffset
+                : text.length)
+            .clamp(0, text.length);
+    final newline = text.indexOf('\n', caret);
+    final anchor =
+        _segmentStart(segment) + (newline == -1 ? text.length : newline);
+    setState(() {
+      _mergeSegments();
+      references.add(
+        NoteReferencesCompanion.insert(
+          noteId: widget.noteId ?? 0,
+          startVerseId: picked.verseId,
+          endVerseId: Value(picked.endVerseId),
+          position: Value(anchor),
+        ),
+      );
+      _rebuildSegments();
+    });
+  }
+
+  Future<void> _openReference(int startVerseId, int? endVerseId) async {
+    final bible = AppScope.of(context).bible;
+    await bible.open(startVerseId ~/ 1000000, (startVerseId % 1000000) ~/ 1000);
+    bible.rangeStart = startVerseId % 1000;
+    bible.rangeEnd = (endVerseId ?? startVerseId) % 1000;
+    if (mounted) context.go('/baca');
+  }
+
   Future<void> _pickAttachment() async {
     // Lampiran masuk di akhir baris tempat kursor berada.
     final segment = _activeSegment;
@@ -1129,12 +1170,14 @@ class _NoteSegment {
     required this.controller,
     required this.previous,
     required this.attachments,
+    required this.references,
     required this.separator,
   });
 
   final NoteTextController controller;
   final FocusNode focus = FocusNode();
   final List<AttachmentsCompanion> attachments;
+  final List<NoteReferencesCompanion> references;
 
   /// Baris baru dipasang lagi setelah potongan ini saat digabung.
   final bool separator;
@@ -1307,6 +1350,7 @@ class _ColorSwatch extends StatelessWidget {
 
 class _ToolbarButton extends StatelessWidget {
   const _ToolbarButton({
+    super.key,
     required this.onTap,
     required this.tooltip,
     this.icon,
@@ -1366,6 +1410,7 @@ class _Toolbar extends StatelessWidget {
     required this.onQuote,
     required this.onTypography,
     required this.onAttach,
+    required this.onReference,
   });
 
   final VoidCallback onBold;
@@ -1376,6 +1421,7 @@ class _Toolbar extends StatelessWidget {
   final VoidCallback onQuote;
   final VoidCallback onTypography;
   final VoidCallback onAttach;
+  final VoidCallback onReference;
 
   @override
   Widget build(BuildContext context) {
@@ -1391,49 +1437,65 @@ class _Toolbar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          _ToolbarButton(
-            icon: Icons.format_bold,
-            tooltip: 'Tebal',
-            onTap: onBold,
+          Expanded(
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  _ToolbarButton(
+                    icon: Icons.format_bold,
+                    tooltip: 'Tebal',
+                    onTap: onBold,
+                  ),
+                  const SizedBox(width: AppTokens.space2),
+                  _ToolbarButton(
+                    icon: Icons.format_italic,
+                    tooltip: 'Miring',
+                    onTap: onItalic,
+                  ),
+                  const SizedBox(width: AppTokens.space2),
+                  _ToolbarButton(
+                    icon: Icons.format_underlined,
+                    tooltip: 'Garis bawah',
+                    onTap: onUnderline,
+                  ),
+                  const _ToolbarDivider(),
+                  _ToolbarButton(
+                    icon: Icons.format_list_bulleted,
+                    tooltip: 'Daftar butir',
+                    onTap: onBullets,
+                  ),
+                  const SizedBox(width: AppTokens.space2),
+                  _ToolbarButton(
+                    icon: Icons.format_list_numbered,
+                    tooltip: 'Daftar bernomor',
+                    onTap: onNumbers,
+                  ),
+                  const SizedBox(width: AppTokens.space2),
+                  _ToolbarButton(
+                    icon: Icons.format_quote,
+                    tooltip: 'Kutipan',
+                    color: AppTokens.primary,
+                    onTap: onQuote,
+                  ),
+                  const _ToolbarDivider(),
+                  _ToolbarButton(
+                    label: 'Aa',
+                    tooltip: 'Format teks',
+                    onTap: onTypography,
+                  ),
+                ],
+              ),
+            ),
           ),
-          const SizedBox(width: AppTokens.space2),
           _ToolbarButton(
-            icon: Icons.format_italic,
-            tooltip: 'Miring',
-            onTap: onItalic,
-          ),
-          const SizedBox(width: AppTokens.space2),
-          _ToolbarButton(
-            icon: Icons.format_underlined,
-            tooltip: 'Garis bawah',
-            onTap: onUnderline,
-          ),
-          const _ToolbarDivider(),
-          _ToolbarButton(
-            icon: Icons.format_list_bulleted,
-            tooltip: 'Daftar butir',
-            onTap: onBullets,
-          ),
-          const SizedBox(width: AppTokens.space2),
-          _ToolbarButton(
-            icon: Icons.format_list_numbered,
-            tooltip: 'Daftar bernomor',
-            onTap: onNumbers,
-          ),
-          const SizedBox(width: AppTokens.space2),
-          _ToolbarButton(
-            icon: Icons.format_quote,
-            tooltip: 'Kutipan',
+            key: const Key('insert-note-reference'),
+            icon: Icons.menu_book_outlined,
+            tooltip: 'Sisipkan ayat',
             color: AppTokens.primary,
-            onTap: onQuote,
+            onTap: onReference,
           ),
-          const _ToolbarDivider(),
-          _ToolbarButton(
-            label: 'Aa',
-            tooltip: 'Format teks',
-            onTap: onTypography,
-          ),
-          const Spacer(),
+          const SizedBox(width: AppTokens.space2),
           _ToolbarButton(
             icon: Icons.attach_file,
             tooltip: 'Lampiran',
@@ -1455,10 +1517,9 @@ class _NoteRefSelection {
 
 /// Pemilih referensi catatan: kitab, pasal, dan rentang ayat dalam pasal itu.
 class _ReferenceSheet extends StatefulWidget {
-  const _ReferenceSheet({required this.startVerseId, this.endVerseId});
+  const _ReferenceSheet({required this.startVerseId});
 
   final int startVerseId;
-  final int? endVerseId;
 
   @override
   State<_ReferenceSheet> createState() => _ReferenceSheetState();
@@ -1468,9 +1529,7 @@ class _ReferenceSheetState extends State<_ReferenceSheet> {
   late int bookId = widget.startVerseId ~/ 1000000;
   late int chapter = (widget.startVerseId % 1000000) ~/ 1000;
   late int start = widget.startVerseId % 1000;
-  late int end = widget.endVerseId != null
-      ? widget.endVerseId! % 1000
-      : widget.startVerseId % 1000;
+  late int end = widget.startVerseId % 1000;
   int verseCount = 0;
   bool loading = true;
 
@@ -2264,7 +2323,11 @@ class _VoicePlayerState extends State<_VoicePlayer> {
     return _run(() async {
       // Geser saat belum dimuat: muat dulu tanpa memutar, lalu posisikan.
       if (store.currentKey != widget.storageKey) {
-        await store.loadKey(widget.storageKey, mime: _mime, duration: _duration);
+        await store.loadKey(
+          widget.storageKey,
+          mime: _mime,
+          duration: _duration,
+        );
         if (store.error != null) return;
       }
       await store.seekTo(Duration(milliseconds: ms.round()));

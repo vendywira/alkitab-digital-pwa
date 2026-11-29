@@ -5,13 +5,14 @@ import 'package:go_router/go_router.dart';
 import '../../app/routes/app_shell.dart' show tabSwipeEdge;
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
+import '../../core/db/user_db.dart';
 import '../../shared/widgets/app_top_bar.dart';
 import '../../shared/widgets/collection_cards.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/kit.dart';
-import '../reader/highlight_store.dart';
 import 'export_sheet.dart';
 import 'import_sheet.dart';
+import 'note_reference.dart';
 import 'manage_tags_sheet.dart';
 
 /// Tab Koleksi: Catatan / Bookmark / Sorotan (mockup 7, 8, 13, 14, 19, 18).
@@ -88,6 +89,15 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                 : const SizedBox.shrink(),
           ),
         ],
+      ),
+      floatingActionButton: Observer(
+        builder: (_) => tab == 0 && !store.hasSelection
+            ? FloatingActionButton(
+                key: const Key('add-note-fab'),
+                onPressed: () => context.push('/catatan/baru'),
+                child: const Icon(Icons.add),
+              )
+            : const SizedBox.shrink(),
       ),
       body: Observer(
         builder: (_) {
@@ -212,8 +222,16 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
     final scope = AppScope.of(context);
     final store = scope.highlights;
     final q = query.toLowerCase();
+    String refTextOf(NoteRow n) => (store.referencesByNote[n.id] ?? const [])
+        .map((r) => referenceLabelOf(r, store.verseLabels))
+        .join(' ')
+        .toLowerCase();
     final notes = store.notes.where((n) {
-      final matchesQuery = q.isEmpty || n.body.toLowerCase().contains(q);
+      final matchesQuery =
+          q.isEmpty ||
+          n.body.toLowerCase().contains(q) ||
+          n.title.toLowerCase().contains(q) ||
+          refTextOf(n).contains(q);
       final matchesTag =
           tagFilter == null ||
           (store.tagsByNote[n.id] ?? const []).any((t) => t.id == tagFilter);
@@ -233,13 +251,14 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
       separatorBuilder: (_, __) => const SizedBox(height: AppTokens.space12),
       itemBuilder: (context, i) {
         final note = notes[i];
+        final refs = store.referencesByNote[note.id] ?? const [];
         return NoteCard(
           note: note,
-          reference: noteReferenceLabel(
-            store.verseLabels,
-            note.verseId,
-            note.refEndVerseId,
-          ),
+          title: noteDisplayTitle(note, refs, store.verseLabels),
+          reference: refs.isEmpty
+              ? ''
+              : referenceLabelOf(refs.first, store.verseLabels),
+          referenceCount: refs.length,
           tags: store.tagsByNote[note.id] ?? const [],
           attachments: store.attachmentsByNote[note.id] ?? const [],
           selected: store.selectedNoteIds.contains(note.id),

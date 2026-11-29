@@ -81,6 +81,12 @@ class ContentDb extends _$ContentDb {
     return row.read<int>('c');
   }
 
+  Future<List<VerseRow>> versesBetween(int startId, int endId) =>
+      (select(verses)
+            ..where((v) => v.id.isBetweenValues(startId, endId))
+            ..orderBy([(v) => OrderingTerm.asc(v.id)]))
+          .get();
+
   /// Wajib lewat `idx_verses_lookup` (book_id, chapter, verse).
   Future<List<VerseRow>> chapterVerses(int bookId, int chapter) =>
       (select(verses)

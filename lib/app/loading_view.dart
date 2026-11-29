@@ -88,7 +88,8 @@ class _RotatingVerseState extends State<RotatingVerse> {
           verse.reference.toUpperCase(),
           style: TextStyle(
             fontFamily: AppTokens.fontFamily,
-            fontSize: (widget.compact ? AppTokens.fs10 : AppTokens.fs11) * scale,
+            fontSize:
+                (widget.compact ? AppTokens.fs10 : AppTokens.fs11) * scale,
             fontWeight: FontWeight.w700,
             letterSpacing: 1.2,
             color: widget.referenceColor,

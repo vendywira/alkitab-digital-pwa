@@ -65,6 +65,16 @@ class Attachments extends Table {
   IntColumn get position => integer().nullable()();
 }
 
+/// Blok referensi firman di dalam catatan; `position` = offset teks.
+@DataClassName('NoteReferenceRow')
+class NoteReferences extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  IntColumn get noteId => integer()();
+  IntColumn get startVerseId => integer()();
+  IntColumn get endVerseId => integer().nullable()();
+  IntColumn get position => integer().nullable()();
+}
+
 @DataClassName('SettingRow')
 class Settings extends Table {
   TextColumn get settingKey => text().named('key')();
@@ -93,6 +103,7 @@ class SyncLogs extends Table {
     Tags,
     NoteTags,
     Attachments,
+    NoteReferences,
     Settings,
     SyncLogs,
   ],
@@ -101,7 +112,7 @@ class UserDb extends _$UserDb {
   UserDb(super.e);
 
   @override
-  int get schemaVersion => 4;
+  int get schemaVersion => 5;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -116,6 +127,20 @@ class UserDb extends _$UserDb {
       }
       if (from < 4) {
         await m.addColumn(bookmarks, bookmarks.refEndVerseId);
+      }
+      if (from < 5) {
+        await m.createTable(noteReferences);
+        final old = await select(notes).get();
+        for (final n in old.where((n) => n.verseId > 0)) {
+          await into(noteReferences).insert(
+            NoteReferencesCompanion.insert(
+              noteId: n.id,
+              startVerseId: n.verseId,
+              endVerseId: Value(n.refEndVerseId),
+              position: const Value(0),
+            ),
+          );
+        }
       }
     },
   );
@@ -222,6 +247,7 @@ class UserDb extends _$UserDb {
   Future<void> deleteNotes(List<int> ids) => transaction(() async {
     await (delete(noteTags)..where((n) => n.noteId.isIn(ids))).go();
     await (delete(attachments)..where((a) => a.noteId.isIn(ids))).go();
+    await (delete(noteReferences)..where((r) => r.noteId.isIn(ids))).go();
     await (delete(notes)..where((n) => n.id.isIn(ids))).go();
   });
 
@@ -295,6 +321,31 @@ class UserDb extends _$UserDb {
 
   Future<List<AttachmentRow>> attachmentsOf(int noteId) =>
       (select(attachments)..where((a) => a.noteId.equals(noteId))).get();
+
+  Future<void> saveReferences(
+    int noteId,
+    List<NoteReferencesCompanion> items,
+  ) => transaction(() async {
+    await (delete(noteReferences)..where((r) => r.noteId.equals(noteId))).go();
+    for (final r in items) {
+      await into(noteReferences).insert(r);
+    }
+  });
+
+  Future<List<NoteReferenceRow>> referencesOf(int noteId) =>
+      (select(noteReferences)
+            ..where((r) => r.noteId.equals(noteId))
+            ..orderBy([(r) => OrderingTerm.asc(r.position)]))
+          .get();
+
+  Future<List<NoteReferenceRow>> allNoteReferences() =>
+      select(noteReferences).get();
+
+  Future<void> restoreReferences(List<NoteReferenceRow> rows) async {
+    for (final r in rows) {
+      await into(noteReferences).insertOnConflictUpdate(r);
+    }
+  }
 
   Future<String?> setting(String key) async {
     final row = await (select(

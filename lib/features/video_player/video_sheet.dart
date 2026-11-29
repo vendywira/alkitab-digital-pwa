@@ -257,9 +257,7 @@ class _VideoControlsState extends State<_VideoControls> {
               child: Slider(
                 value: position,
                 max: max,
-                onChanged: known
-                    ? (v) => setState(() => _dragging = v)
-                    : null,
+                onChanged: known ? (v) => setState(() => _dragging = v) : null,
                 onChangeEnd: known
                     ? (v) async {
                         await store.seekTo(Duration(milliseconds: v.round()));

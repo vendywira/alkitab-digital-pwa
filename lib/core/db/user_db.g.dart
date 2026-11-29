@@ -1867,6 +1867,370 @@ class AttachmentsCompanion extends UpdateCompanion<AttachmentRow> {
   }
 }
 
+class $NoteReferencesTable extends NoteReferences
+    with TableInfo<$NoteReferencesTable, NoteReferenceRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $NoteReferencesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'PRIMARY KEY AUTOINCREMENT',
+    ),
+  );
+  static const VerificationMeta _noteIdMeta = const VerificationMeta('noteId');
+  @override
+  late final GeneratedColumn<int> noteId = GeneratedColumn<int>(
+    'note_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _startVerseIdMeta = const VerificationMeta(
+    'startVerseId',
+  );
+  @override
+  late final GeneratedColumn<int> startVerseId = GeneratedColumn<int>(
+    'start_verse_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _endVerseIdMeta = const VerificationMeta(
+    'endVerseId',
+  );
+  @override
+  late final GeneratedColumn<int> endVerseId = GeneratedColumn<int>(
+    'end_verse_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _positionMeta = const VerificationMeta(
+    'position',
+  );
+  @override
+  late final GeneratedColumn<int> position = GeneratedColumn<int>(
+    'position',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    noteId,
+    startVerseId,
+    endVerseId,
+    position,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'note_references';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<NoteReferenceRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('note_id')) {
+      context.handle(
+        _noteIdMeta,
+        noteId.isAcceptableOrUnknown(data['note_id']!, _noteIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_noteIdMeta);
+    }
+    if (data.containsKey('start_verse_id')) {
+      context.handle(
+        _startVerseIdMeta,
+        startVerseId.isAcceptableOrUnknown(
+          data['start_verse_id']!,
+          _startVerseIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_startVerseIdMeta);
+    }
+    if (data.containsKey('end_verse_id')) {
+      context.handle(
+        _endVerseIdMeta,
+        endVerseId.isAcceptableOrUnknown(
+          data['end_verse_id']!,
+          _endVerseIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('position')) {
+      context.handle(
+        _positionMeta,
+        position.isAcceptableOrUnknown(data['position']!, _positionMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  NoteReferenceRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return NoteReferenceRow(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      noteId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}note_id'],
+      )!,
+      startVerseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}start_verse_id'],
+      )!,
+      endVerseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}end_verse_id'],
+      ),
+      position: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}position'],
+      ),
+    );
+  }
+
+  @override
+  $NoteReferencesTable createAlias(String alias) {
+    return $NoteReferencesTable(attachedDatabase, alias);
+  }
+}
+
+class NoteReferenceRow extends DataClass
+    implements Insertable<NoteReferenceRow> {
+  final int id;
+  final int noteId;
+  final int startVerseId;
+  final int? endVerseId;
+  final int? position;
+  const NoteReferenceRow({
+    required this.id,
+    required this.noteId,
+    required this.startVerseId,
+    this.endVerseId,
+    this.position,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['note_id'] = Variable<int>(noteId);
+    map['start_verse_id'] = Variable<int>(startVerseId);
+    if (!nullToAbsent || endVerseId != null) {
+      map['end_verse_id'] = Variable<int>(endVerseId);
+    }
+    if (!nullToAbsent || position != null) {
+      map['position'] = Variable<int>(position);
+    }
+    return map;
+  }
+
+  NoteReferencesCompanion toCompanion(bool nullToAbsent) {
+    return NoteReferencesCompanion(
+      id: Value(id),
+      noteId: Value(noteId),
+      startVerseId: Value(startVerseId),
+      endVerseId: endVerseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(endVerseId),
+      position: position == null && nullToAbsent
+          ? const Value.absent()
+          : Value(position),
+    );
+  }
+
+  factory NoteReferenceRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return NoteReferenceRow(
+      id: serializer.fromJson<int>(json['id']),
+      noteId: serializer.fromJson<int>(json['noteId']),
+      startVerseId: serializer.fromJson<int>(json['startVerseId']),
+      endVerseId: serializer.fromJson<int?>(json['endVerseId']),
+      position: serializer.fromJson<int?>(json['position']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'noteId': serializer.toJson<int>(noteId),
+      'startVerseId': serializer.toJson<int>(startVerseId),
+      'endVerseId': serializer.toJson<int?>(endVerseId),
+      'position': serializer.toJson<int?>(position),
+    };
+  }
+
+  NoteReferenceRow copyWith({
+    int? id,
+    int? noteId,
+    int? startVerseId,
+    Value<int?> endVerseId = const Value.absent(),
+    Value<int?> position = const Value.absent(),
+  }) => NoteReferenceRow(
+    id: id ?? this.id,
+    noteId: noteId ?? this.noteId,
+    startVerseId: startVerseId ?? this.startVerseId,
+    endVerseId: endVerseId.present ? endVerseId.value : this.endVerseId,
+    position: position.present ? position.value : this.position,
+  );
+  NoteReferenceRow copyWithCompanion(NoteReferencesCompanion data) {
+    return NoteReferenceRow(
+      id: data.id.present ? data.id.value : this.id,
+      noteId: data.noteId.present ? data.noteId.value : this.noteId,
+      startVerseId: data.startVerseId.present
+          ? data.startVerseId.value
+          : this.startVerseId,
+      endVerseId: data.endVerseId.present
+          ? data.endVerseId.value
+          : this.endVerseId,
+      position: data.position.present ? data.position.value : this.position,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NoteReferenceRow(')
+          ..write('id: $id, ')
+          ..write('noteId: $noteId, ')
+          ..write('startVerseId: $startVerseId, ')
+          ..write('endVerseId: $endVerseId, ')
+          ..write('position: $position')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, noteId, startVerseId, endVerseId, position);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is NoteReferenceRow &&
+          other.id == this.id &&
+          other.noteId == this.noteId &&
+          other.startVerseId == this.startVerseId &&
+          other.endVerseId == this.endVerseId &&
+          other.position == this.position);
+}
+
+class NoteReferencesCompanion extends UpdateCompanion<NoteReferenceRow> {
+  final Value<int> id;
+  final Value<int> noteId;
+  final Value<int> startVerseId;
+  final Value<int?> endVerseId;
+  final Value<int?> position;
+  const NoteReferencesCompanion({
+    this.id = const Value.absent(),
+    this.noteId = const Value.absent(),
+    this.startVerseId = const Value.absent(),
+    this.endVerseId = const Value.absent(),
+    this.position = const Value.absent(),
+  });
+  NoteReferencesCompanion.insert({
+    this.id = const Value.absent(),
+    required int noteId,
+    required int startVerseId,
+    this.endVerseId = const Value.absent(),
+    this.position = const Value.absent(),
+  }) : noteId = Value(noteId),
+       startVerseId = Value(startVerseId);
+  static Insertable<NoteReferenceRow> custom({
+    Expression<int>? id,
+    Expression<int>? noteId,
+    Expression<int>? startVerseId,
+    Expression<int>? endVerseId,
+    Expression<int>? position,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (noteId != null) 'note_id': noteId,
+      if (startVerseId != null) 'start_verse_id': startVerseId,
+      if (endVerseId != null) 'end_verse_id': endVerseId,
+      if (position != null) 'position': position,
+    });
+  }
+
+  NoteReferencesCompanion copyWith({
+    Value<int>? id,
+    Value<int>? noteId,
+    Value<int>? startVerseId,
+    Value<int?>? endVerseId,
+    Value<int?>? position,
+  }) {
+    return NoteReferencesCompanion(
+      id: id ?? this.id,
+      noteId: noteId ?? this.noteId,
+      startVerseId: startVerseId ?? this.startVerseId,
+      endVerseId: endVerseId ?? this.endVerseId,
+      position: position ?? this.position,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (noteId.present) {
+      map['note_id'] = Variable<int>(noteId.value);
+    }
+    if (startVerseId.present) {
+      map['start_verse_id'] = Variable<int>(startVerseId.value);
+    }
+    if (endVerseId.present) {
+      map['end_verse_id'] = Variable<int>(endVerseId.value);
+    }
+    if (position.present) {
+      map['position'] = Variable<int>(position.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NoteReferencesCompanion(')
+          ..write('id: $id, ')
+          ..write('noteId: $noteId, ')
+          ..write('startVerseId: $startVerseId, ')
+          ..write('endVerseId: $endVerseId, ')
+          ..write('position: $position')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $SettingsTable extends Settings
     with TableInfo<$SettingsTable, SettingRow> {
   @override
@@ -2490,6 +2854,7 @@ abstract class _$UserDb extends GeneratedDatabase {
   late final $TagsTable tags = $TagsTable(this);
   late final $NoteTagsTable noteTags = $NoteTagsTable(this);
   late final $AttachmentsTable attachments = $AttachmentsTable(this);
+  late final $NoteReferencesTable noteReferences = $NoteReferencesTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
   late final $SyncLogsTable syncLogs = $SyncLogsTable(this);
   @override
@@ -2503,6 +2868,7 @@ abstract class _$UserDb extends GeneratedDatabase {
     tags,
     noteTags,
     attachments,
+    noteReferences,
     settings,
     syncLogs,
   ];
@@ -3542,6 +3908,204 @@ typedef $$AttachmentsTableProcessedTableManager =
       AttachmentRow,
       PrefetchHooks Function()
     >;
+typedef $$NoteReferencesTableCreateCompanionBuilder =
+    NoteReferencesCompanion Function({
+      Value<int> id,
+      required int noteId,
+      required int startVerseId,
+      Value<int?> endVerseId,
+      Value<int?> position,
+    });
+typedef $$NoteReferencesTableUpdateCompanionBuilder =
+    NoteReferencesCompanion Function({
+      Value<int> id,
+      Value<int> noteId,
+      Value<int> startVerseId,
+      Value<int?> endVerseId,
+      Value<int?> position,
+    });
+
+class $$NoteReferencesTableFilterComposer
+    extends Composer<_$UserDb, $NoteReferencesTable> {
+  $$NoteReferencesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get noteId => $composableBuilder(
+    column: $table.noteId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get startVerseId => $composableBuilder(
+    column: $table.startVerseId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get endVerseId => $composableBuilder(
+    column: $table.endVerseId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$NoteReferencesTableOrderingComposer
+    extends Composer<_$UserDb, $NoteReferencesTable> {
+  $$NoteReferencesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get noteId => $composableBuilder(
+    column: $table.noteId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get startVerseId => $composableBuilder(
+    column: $table.startVerseId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get endVerseId => $composableBuilder(
+    column: $table.endVerseId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get position => $composableBuilder(
+    column: $table.position,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$NoteReferencesTableAnnotationComposer
+    extends Composer<_$UserDb, $NoteReferencesTable> {
+  $$NoteReferencesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<int> get noteId =>
+      $composableBuilder(column: $table.noteId, builder: (column) => column);
+
+  GeneratedColumn<int> get startVerseId => $composableBuilder(
+    column: $table.startVerseId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get endVerseId => $composableBuilder(
+    column: $table.endVerseId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get position =>
+      $composableBuilder(column: $table.position, builder: (column) => column);
+}
+
+class $$NoteReferencesTableTableManager
+    extends
+        RootTableManager<
+          _$UserDb,
+          $NoteReferencesTable,
+          NoteReferenceRow,
+          $$NoteReferencesTableFilterComposer,
+          $$NoteReferencesTableOrderingComposer,
+          $$NoteReferencesTableAnnotationComposer,
+          $$NoteReferencesTableCreateCompanionBuilder,
+          $$NoteReferencesTableUpdateCompanionBuilder,
+          (
+            NoteReferenceRow,
+            BaseReferences<_$UserDb, $NoteReferencesTable, NoteReferenceRow>,
+          ),
+          NoteReferenceRow,
+          PrefetchHooks Function()
+        > {
+  $$NoteReferencesTableTableManager(_$UserDb db, $NoteReferencesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$NoteReferencesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$NoteReferencesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$NoteReferencesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> noteId = const Value.absent(),
+                Value<int> startVerseId = const Value.absent(),
+                Value<int?> endVerseId = const Value.absent(),
+                Value<int?> position = const Value.absent(),
+              }) => NoteReferencesCompanion(
+                id: id,
+                noteId: noteId,
+                startVerseId: startVerseId,
+                endVerseId: endVerseId,
+                position: position,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int noteId,
+                required int startVerseId,
+                Value<int?> endVerseId = const Value.absent(),
+                Value<int?> position = const Value.absent(),
+              }) => NoteReferencesCompanion.insert(
+                id: id,
+                noteId: noteId,
+                startVerseId: startVerseId,
+                endVerseId: endVerseId,
+                position: position,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$NoteReferencesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$UserDb,
+      $NoteReferencesTable,
+      NoteReferenceRow,
+      $$NoteReferencesTableFilterComposer,
+      $$NoteReferencesTableOrderingComposer,
+      $$NoteReferencesTableAnnotationComposer,
+      $$NoteReferencesTableCreateCompanionBuilder,
+      $$NoteReferencesTableUpdateCompanionBuilder,
+      (
+        NoteReferenceRow,
+        BaseReferences<_$UserDb, $NoteReferencesTable, NoteReferenceRow>,
+      ),
+      NoteReferenceRow,
+      PrefetchHooks Function()
+    >;
 typedef $$SettingsTableCreateCompanionBuilder =
     SettingsCompanion Function({
       required String settingKey,
@@ -3903,6 +4467,8 @@ class $UserDbManager {
       $$NoteTagsTableTableManager(_db, _db.noteTags);
   $$AttachmentsTableTableManager get attachments =>
       $$AttachmentsTableTableManager(_db, _db.attachments);
+  $$NoteReferencesTableTableManager get noteReferences =>
+      $$NoteReferencesTableTableManager(_db, _db.noteReferences);
   $$SettingsTableTableManager get settings =>
       $$SettingsTableTableManager(_db, _db.settings);
   $$SyncLogsTableTableManager get syncLogs =>

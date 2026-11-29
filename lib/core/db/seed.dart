@@ -56,7 +56,8 @@ const Map<int, Map<int, String>> seedPericopes = {
   43: {3: 'Percakapan dengan Nikodemus'},
 };
 
-class SeedService {  /// Menulis DB konten saat instalasi. Setelah ini koneksi dibuka read-only.
+class SeedService {
+  /// Menulis DB konten saat instalasi. Setelah ini koneksi dibuka read-only.
   static Future<void> seedContent(ContentDb db) async {
     await db.transaction(() async {
       await db

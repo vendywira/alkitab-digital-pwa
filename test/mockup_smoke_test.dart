@@ -62,7 +62,7 @@ void main() {
 
       await tester.pumpWidget(h.app('/catatan/baru?verseId=1001003'));
       await tester.pumpAndSettle();
-      expect(find.textContaining('Catatan ·'), findsOneWidget);
+      expect(find.text('Catatan'), findsOneWidget);
       expect(tester.takeException(), isNull);
 
       await tester.tap(find.byIcon(Icons.attach_file));
@@ -239,7 +239,7 @@ void main() {
         find.byType(SelectableText),
       );
       expect(updated.textSpan!.toPlainText(), 'isi yang diperbarui');
-      expect(find.textContaining('Catatan ·'), findsOneWidget);
+      expect(find.text('Catatan'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   });

@@ -7,10 +7,11 @@ import '../../core/db/user_db.dart';
 part 'highlight_store.g.dart';
 
 class _NoteUndo {
-  _NoteUndo(this.note, this.links, this.attachments);
+  _NoteUndo(this.note, this.links, this.attachments, this.references);
   final NoteRow note;
   final List<NoteTagsCompanion> links;
   final List<AttachmentRow> attachments;
+  final List<NoteReferenceRow> references;
 }
 
 // store koleksi
@@ -34,6 +35,8 @@ abstract class _HighlightStore with Store {
       ObservableMap<int, List<TagRow>>();
   final ObservableMap<int, List<AttachmentRow>> attachmentsByNote =
       ObservableMap<int, List<AttachmentRow>>();
+  final ObservableMap<int, List<NoteReferenceRow>> referencesByNote =
+      ObservableMap<int, List<NoteReferenceRow>>();
   final ObservableList<BookmarkRow> bookmarks = ObservableList<BookmarkRow>();
   final ObservableList<HighlightRow> highlights =
       ObservableList<HighlightRow>();
@@ -78,6 +81,12 @@ abstract class _HighlightStore with Store {
       for (final a in await db.allAttachments()) {
         attachmentsByNote.putIfAbsent(a.noteId, () => <AttachmentRow>[]).add(a);
       }
+      referencesByNote.clear();
+      for (final r in await db.allNoteReferences()) {
+        referencesByNote
+            .putIfAbsent(r.noteId, () => <NoteReferenceRow>[])
+            .add(r);
+      }
       bookmarks
         ..clear()
         ..addAll(await db.allBookmarks());
@@ -88,12 +97,17 @@ abstract class _HighlightStore with Store {
       final names = {for (final b in books) b.id: b.name};
       verseLabels.clear();
       for (final n in notes) {
-        verseLabels[n.verseId] = verseLabelFor(names, n.verseId);
-        if (n.refEndVerseId != null) {
-          verseLabels.putIfAbsent(
-            n.refEndVerseId!,
-            () => verseLabelFor(names, n.refEndVerseId!),
-          );
+        if (n.verseId > 0) {
+          verseLabels[n.verseId] = verseLabelFor(names, n.verseId);
+        }
+        for (final r in referencesByNote[n.id] ?? const <NoteReferenceRow>[]) {
+          verseLabels[r.startVerseId] = verseLabelFor(names, r.startVerseId);
+          if (r.endVerseId != null) {
+            verseLabels.putIfAbsent(
+              r.endVerseId!,
+              () => verseLabelFor(names, r.endVerseId!),
+            );
+          }
         }
       }
       for (final b in bookmarks) {
@@ -207,7 +221,12 @@ abstract class _HighlightStore with Store {
     for (final id in ids) {
       final note = notes.firstWhere((n) => n.id == id);
       _undo.add(
-        _NoteUndo(note, await db.linksOf([id]), await db.attachmentsOf(id)),
+        _NoteUndo(
+          note,
+          await db.linksOf([id]),
+          await db.attachmentsOf(id),
+          await db.referencesOf(id),
+        ),
       );
     }
     await db.deleteNotes(ids);
@@ -224,6 +243,7 @@ abstract class _HighlightStore with Store {
     await db.restoreTags(items.expand((e) => e.links).toList());
     for (final e in items) {
       await db.restoreAttachments(e.attachments);
+      await db.restoreReferences(e.references);
     }
     await load();
   }

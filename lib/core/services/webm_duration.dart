@@ -113,8 +113,7 @@ Uint8List? _patch(Uint8List b, Duration duration) {
     ..add(b.sublist(info.dataStart, info.dataEnd))
     ..add(durEl);
   final newInfoBytes = newInfo.takeBytes();
-  final delta =
-      newInfoBytes.length - (info.idLen + info.sizeLen + info.size);
+  final delta = newInfoBytes.length - (info.idLen + info.sizeLen + info.size);
 
   final body = BytesBuilder(copy: false)
     ..add(b.sublist(segment.dataStart, info.idStart))

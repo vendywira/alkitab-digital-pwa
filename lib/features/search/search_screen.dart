@@ -12,7 +12,7 @@ import '../../shared/widgets/app_top_bar.dart';
 import '../../shared/widgets/collection_cards.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/kit.dart';
-import '../reader/highlight_store.dart';
+import '../notes/note_reference.dart';
 
 /// Layar Cari: hasil dibagi Ayat / Catatan / Bookmark (mockup 15).
 class SearchScreen extends StatefulWidget {
@@ -254,10 +254,11 @@ class _SearchScreenState extends State<SearchScreen> {
                                         children: [
                                           Expanded(
                                             child: Text(
-                                              noteReferenceLabel(
+                                              noteCardTitle(
+                                                n,
+                                                store.referencesByNote[n.id] ??
+                                                    const [],
                                                 store.verseLabels,
-                                                n.verseId,
-                                                n.refEndVerseId,
                                               ),
                                               style: AppText.cardRef,
                                             ),

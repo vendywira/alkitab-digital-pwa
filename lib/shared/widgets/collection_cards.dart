@@ -45,7 +45,9 @@ String mediaSummary(List<AttachmentRow> items) {
 class NoteCard extends StatelessWidget {
   const NoteCard({
     required this.note,
-    required this.reference,
+    required this.title,
+    this.reference = '',
+    this.referenceCount = 0,
     this.tags = const [],
     this.attachments = const [],
     this.selected = false,
@@ -56,7 +58,9 @@ class NoteCard extends StatelessWidget {
   });
 
   final NoteRow note;
+  final String title;
   final String reference;
+  final int referenceCount;
   final List<TagRow> tags;
   final List<AttachmentRow> attachments;
   final bool selected;
@@ -80,7 +84,16 @@ class NoteCard extends StatelessWidget {
                 _Check(checked: selected),
                 const SizedBox(width: AppTokens.space8),
               ],
-              Expanded(child: Text(reference, style: AppText.cardRef)),
+              Expanded(
+                child: Text(
+                  reference.isEmpty ? title : reference,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.cardRef,
+                ),
+              ),
+              if (referenceCount > 1)
+                RefTag(label: '+${referenceCount - 1} ayat'),
               if (tags.isNotEmpty) RefTag(label: '#${tags.first.name}'),
             ],
           ),
