@@ -12,6 +12,7 @@ import '../../app/theme/tokens.dart';
 import '../../core/db/user_db.dart';
 import '../../shared/note_markup.dart';
 import '../../shared/widgets/app_top_bar.dart';
+import '../reader/reference_picker_sheet.dart';
 import '../video_player/video_sheet.dart';
 import 'attachment_sheet.dart';
 import 'note_reference.dart';
@@ -354,9 +355,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final text = body.text;
     final stops = <int>{};
     for (final a in attachments) {
+      if (a.position.value == 0) continue;
       stops.add(_snapToLineEnd(text, a.position.value ?? text.length));
     }
     for (final r in references) {
+      if (r.position.value == 0) continue;
       stops.add(_snapToLineEnd(text, r.position.value ?? text.length));
     }
     final sorted = stops.toList()..sort();
@@ -378,11 +381,15 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         previous: slice,
         attachments: [
           for (final a in attachments)
-            if (_snapToLineEnd(text, a.position.value ?? text.length) == end) a,
+            if (a.position.value != 0 &&
+                _snapToLineEnd(text, a.position.value ?? text.length) == end)
+              a,
         ],
         references: [
           for (final r in references)
-            if (_snapToLineEnd(text, r.position.value ?? text.length) == end) r,
+            if (r.position.value != 0 &&
+                _snapToLineEnd(text, r.position.value ?? text.length) == end)
+              r,
         ],
         separator: separator,
       );
@@ -421,6 +428,16 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final quotes = <bool>[];
     final merged = <AttachmentsCompanion>[];
     final mergedRefs = <NoteReferencesCompanion>[];
+    // Blok posisi 0 tampil sebelum baris pertama; jangan ikut dihitung
+    // ulang dari segmen.
+    final leading = [
+      for (final a in attachments)
+        if (a.position.value == 0) a,
+    ];
+    final leadingRefs = [
+      for (final r in references)
+        if (r.position.value == 0) r,
+    ];
     for (final s in _segments) {
       final slice = s.controller.text;
       final offset = text.length;
@@ -457,9 +474,11 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     body.quoteLines = quotes;
     attachments
       ..clear()
+      ..addAll(leading)
       ..addAll(merged);
     references
       ..clear()
+      ..addAll(leadingRefs)
       ..addAll(mergedRefs);
   }
 
@@ -483,6 +502,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       for (final s in _segments) {
         s.attachments.removeWhere((x) => identical(x, a));
       }
+      _mergeSegments();
+      _rebuildSegments();
+    });
+  }
+
+  void _removeReference(NoteReferencesCompanion r) {
+    setState(() {
+      for (final s in _segments) {
+        s.references.removeWhere((x) => identical(x, r));
+      }
+      references.removeWhere((x) => identical(x, r));
       _mergeSegments();
       _rebuildSegments();
     });
@@ -535,11 +565,14 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     );
     final anchored = <int, List<Widget>>{};
     final trailing = <Widget>[];
+    final leading = <Widget>[];
     for (final a in attachments) {
       final pos = a.position.value;
       final tile = _attachmentTile(a);
       if (pos == null) {
         trailing.add(tile);
+      } else if (pos == 0) {
+        leading.add(tile);
       } else {
         anchored.putIfAbsent(pos.clamp(0, text.length), () => []).add(tile);
       }
@@ -559,6 +592,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       final pos = r.position.value;
       if (pos == null) {
         trailing.add(card);
+      } else if (pos == 0) {
+        leading.add(card);
       } else {
         anchored.putIfAbsent(pos.clamp(0, text.length), () => []).add(card);
       }
@@ -577,7 +612,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
     bool isQuote(int line) =>
         line < body.quoteLines.length && body.quoteLines[line];
-    final blocks = <Widget>[];
+    final blocks = <Widget>[...leading];
     final lines = text.split('\n');
     var index = 0;
     var offset = 0;
@@ -686,6 +721,31 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     );
     final hintStyle = AppText.body14.copyWith(color: AppTokens.textFaint);
     return [
+      for (final a in attachments)
+        if (a.position.value == 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppTokens.space8),
+            child: _AttachmentCard(
+              attachment: a,
+              onRemove: () => _removeAttachment(a),
+              onTap: _openAttachment,
+            ),
+          ),
+      for (final r in references)
+        if (r.position.value == 0)
+          Padding(
+            padding: const EdgeInsets.only(bottom: AppTokens.space8),
+            child: NoteReferenceCard(
+              reference: NoteReferenceRow(
+                id: 0,
+                noteId: r.noteId.value,
+                startVerseId: r.startVerseId.value,
+                endVerseId: r.endVerseId.value,
+                position: r.position.value,
+              ),
+              onRemove: () => _removeReference(r),
+            ),
+          ),
       for (var i = 0; i < _segments.length; i++) ...[
         _QuoteTextField(
           fieldKey: i == 0 ? const Key('note-body') : Key('note-body-$i'),
@@ -717,11 +777,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 endVerseId: r.endVerseId.value,
                 position: r.position.value,
               ),
-              onRemove: () => setState(() {
-                _mergeSegments();
-                references.remove(r);
-                _rebuildSegments();
-              }),
+              onRemove: () => _removeReference(r),
             ),
           ),
       ],
@@ -1019,28 +1075,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   }
 
   Future<void> _insertReference() async {
-    final scope = AppScope.of(context);
-    final last = references.isEmpty ? null : references.last;
-    final fallback =
-        last?.startVerseId.value ??
-        (verseId > 0
-            ? verseId
-            : scope.bible.bookId * 1000000 +
-                  scope.bible.chapter * 1000 +
-                  (scope.bible.rangeStart > 0 ? scope.bible.rangeStart : 1));
-    final picked = await showModalBottomSheet<_NoteRefSelection>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: AppTokens.surfaceOf(context),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(
-          top: Radius.circular(AppTokens.radiusLg),
-        ),
-      ),
-      builder: (_) => _ReferenceSheet(startVerseId: fallback),
-    );
-    if (picked == null || !mounted) return;
-
+    // Posisi dihitung sebelum sheet dibuka supaya fokus kursor tidak hilang.
     final segment = _activeSegment;
     final text = segment.controller.text;
     final caret =
@@ -1051,12 +1086,16 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final newline = text.indexOf('\n', caret);
     final anchor =
         _segmentStart(segment) + (newline == -1 ? text.length : newline);
+
+    final picked = await pickReferenceForNote(context);
+    if (picked == null || !mounted) return;
+
     setState(() {
       _mergeSegments();
       references.add(
         NoteReferencesCompanion.insert(
           noteId: widget.noteId ?? 0,
-          startVerseId: picked.verseId,
+          startVerseId: picked.startVerseId,
           endVerseId: Value(picked.endVerseId),
           position: Value(anchor),
         ),
@@ -1067,8 +1106,14 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
   Future<void> _openReference(int startVerseId, int? endVerseId) async {
     final bible = AppScope.of(context).bible;
-    await bible.open(startVerseId ~/ 1000000, (startVerseId % 1000000) ~/ 1000);
-    bible.rangeStart = startVerseId % 1000;
+    final start = startVerseId % 1000;
+    // `openVerse` juga meminta daftar ayat menggulir ke ayat awal di puncak.
+    await bible.openVerse(
+      startVerseId ~/ 1000000,
+      (startVerseId % 1000000) ~/ 1000,
+      start,
+    );
+    bible.rangeStart = start;
     bible.rangeEnd = (endVerseId ?? startVerseId) % 1000;
     if (mounted) context.go('/baca');
   }
@@ -1503,319 +1548,6 @@ class _Toolbar extends StatelessWidget {
             onTap: onAttach,
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _NoteRefSelection {
-  const _NoteRefSelection(this.verseId, this.endVerseId);
-
-  final int verseId;
-  final int? endVerseId;
-}
-
-/// Pemilih referensi catatan: kitab, pasal, dan rentang ayat dalam pasal itu.
-class _ReferenceSheet extends StatefulWidget {
-  const _ReferenceSheet({required this.startVerseId});
-
-  final int startVerseId;
-
-  @override
-  State<_ReferenceSheet> createState() => _ReferenceSheetState();
-}
-
-class _ReferenceSheetState extends State<_ReferenceSheet> {
-  late int bookId = widget.startVerseId ~/ 1000000;
-  late int chapter = (widget.startVerseId % 1000000) ~/ 1000;
-  late int start = widget.startVerseId % 1000;
-  late int end = widget.startVerseId % 1000;
-  int verseCount = 0;
-  bool loading = true;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _loadVerses());
-  }
-
-  Future<void> _loadVerses() async {
-    setState(() => loading = true);
-    final verses = await AppScope.of(
-      context,
-    ).bible.db.chapterVerses(bookId, chapter);
-    if (!mounted) return;
-    setState(() {
-      verseCount = verses.isEmpty ? 1 : verses.last.verse;
-      start = start.clamp(1, verseCount);
-      end = end.clamp(start, verseCount);
-      loading = false;
-    });
-  }
-
-  void _changeBook(int? value) {
-    if (value == null) return;
-    setState(() {
-      bookId = value;
-      chapter = 1;
-      start = 1;
-      end = 1;
-      verseCount = 0;
-    });
-    _loadVerses();
-  }
-
-  void _changeChapter(int? value) {
-    if (value == null) return;
-    setState(() {
-      chapter = value;
-      start = 1;
-      end = 1;
-      verseCount = 0;
-    });
-    _loadVerses();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final books = AppScope.of(context).bible.books;
-    if (books.isEmpty) return const SizedBox.shrink();
-    final book = books.where((b) => b.id == bookId).firstOrNull ?? books.first;
-    final previewEnd = end > start ? '–$end' : '';
-
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(
-          AppTokens.space20,
-          AppTokens.space8,
-          AppTokens.space20,
-          AppTokens.space24,
-        ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: AppTokens.borderOf(context),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-            const SizedBox(height: AppTokens.space12),
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    'Referensi catatan',
-                    style: AppText.appBar.copyWith(
-                      fontSize: AppTokens.fs16,
-                      color: AppTokens.textOf(context),
-                    ),
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  tooltip: 'Tutup',
-                  icon: const Icon(
-                    Icons.close,
-                    size: 20,
-                    color: AppTokens.textSoft,
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppTokens.space8),
-            const _SheetLabel('Kitab'),
-            _dropdown<int>(
-              value: book.id,
-              items: [for (final b in books) b.id],
-              label: (id) => books.firstWhere((b) => b.id == id).name,
-              onChanged: _changeBook,
-            ),
-            const SizedBox(height: AppTokens.space16),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const _SheetLabel('Pasal'),
-                      _dropdown<int>(
-                        value: chapter.clamp(1, book.chapterCount),
-                        items: [for (var i = 1; i <= book.chapterCount; i++) i],
-                        label: (v) => '$v',
-                        onChanged: _changeChapter,
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppTokens.space10),
-                Expanded(
-                  flex: 4,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const _SheetLabel('Dari ayat'),
-                      _verseDropdown(
-                        value: start,
-                        onChanged: (value) {
-                          if (value == null) return;
-                          setState(() {
-                            start = value;
-                            if (end < start) end = start;
-                          });
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: AppTokens.space10),
-                Expanded(
-                  flex: 4,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      const _SheetLabel('Sampai'),
-                      _verseDropdown(
-                        value: end,
-                        onChanged: (value) {
-                          if (value == null) return;
-                          setState(() {
-                            end = value;
-                            if (start > end) start = end;
-                          });
-                        },
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: AppTokens.space20),
-            Container(
-              padding: const EdgeInsets.all(AppTokens.space12),
-              decoration: BoxDecoration(
-                color: AppTokens.bgOf(context),
-                borderRadius: BorderRadius.circular(AppTokens.radius10),
-                border: Border.all(color: AppTokens.borderOf(context)),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.menu_book_outlined,
-                    size: 16,
-                    color: AppTokens.primary,
-                  ),
-                  const SizedBox(width: AppTokens.space8),
-                  Expanded(
-                    child: Text(
-                      '${book.name} $chapter:$start$previewEnd',
-                      style: AppText.body13.copyWith(
-                        fontWeight: FontWeight.w600,
-                        color: AppTokens.textOf(context),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: AppTokens.space20),
-            GestureDetector(
-              onTap: loading
-                  ? null
-                  : () => Navigator.of(context).pop(
-                      _NoteRefSelection(
-                        bookId * 1000000 + chapter * 1000 + start,
-                        end > start
-                            ? bookId * 1000000 + chapter * 1000 + end
-                            : null,
-                      ),
-                    ),
-              child: Container(
-                height: 46,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: loading
-                      ? AppTokens.primary.withValues(alpha: 0.4)
-                      : AppTokens.primary,
-                  borderRadius: BorderRadius.circular(AppTokens.radius10),
-                ),
-                child: Text(
-                  'Pakai referensi',
-                  style: AppText.buttonSm.copyWith(
-                    color: Colors.white,
-                    fontSize: AppTokens.fs14,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _verseDropdown({
-    required int value,
-    required ValueChanged<int?> onChanged,
-  }) {
-    if (loading || verseCount == 0) {
-      return Container(
-        height: 44,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: AppTokens.bgOf(context),
-          borderRadius: BorderRadius.circular(AppTokens.radius10),
-          border: Border.all(color: AppTokens.borderOf(context)),
-        ),
-        child: const SizedBox(
-          width: 16,
-          height: 16,
-          child: CircularProgressIndicator(strokeWidth: 2),
-        ),
-      );
-    }
-    return _dropdown<int>(
-      value: value.clamp(1, verseCount),
-      items: [for (var i = 1; i <= verseCount; i++) i],
-      label: (v) => '$v',
-      onChanged: onChanged,
-    );
-  }
-
-  Widget _dropdown<T>({
-    required T value,
-    required List<T> items,
-    required String Function(T) label,
-    required ValueChanged<T?> onChanged,
-  }) {
-    return Container(
-      height: 44,
-      padding: const EdgeInsets.symmetric(horizontal: AppTokens.space10),
-      decoration: BoxDecoration(
-        color: AppTokens.bgOf(context),
-        borderRadius: BorderRadius.circular(AppTokens.radius10),
-        border: Border.all(color: AppTokens.borderOf(context)),
-      ),
-      alignment: Alignment.center,
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<T>(
-          value: value,
-          isExpanded: true,
-          isDense: true,
-          borderRadius: BorderRadius.circular(AppTokens.radius10),
-          items: [
-            for (final item in items)
-              DropdownMenuItem<T>(value: item, child: Text(label(item))),
-          ],
-          onChanged: onChanged,
-        ),
       ),
     );
   }

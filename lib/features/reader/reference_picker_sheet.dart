@@ -9,6 +9,47 @@ import '../../core/parser/reference_parser.dart';
 import '../../shared/widgets/kit.dart';
 import '../../shared/widgets/sheet.dart';
 
+/// Pilih referensi untuk disisipkan ke catatan tanpa membuka reader.
+///
+/// Mode Ketik menerima rentang (`yoh 3:16-18`). Null bila dibatalkan.
+Future<({int startVerseId, int? endVerseId})?> pickReferenceForNote(
+  BuildContext context,
+) {
+  final scope = AppScope.of(context);
+  return showAppSheet<({int startVerseId, int? endVerseId})?>(
+    context,
+    child: SizedBox(
+      height: MediaQuery.sizeOf(context).height * 0.90,
+      child: _ReferencePicker(
+        scope: scope,
+        actionWord: 'Sisipkan',
+        onOpen: (ref) async {
+          final name = resolveBookName(ref.bookQuery);
+          final book = scope.bible.books
+              .where((b) => b.name == name)
+              .firstOrNull;
+          if (book == null) return;
+          final start = book.id * 1000000 + ref.chapter * 1000 + ref.startVerse;
+          final end = ref.wholeChapter
+              ? null
+              : book.id * 1000000 + ref.chapter * 1000 + ref.endVerse;
+          if (context.mounted) {
+            Navigator.of(context).pop((startVerseId: start, endVerseId: end));
+          }
+        },
+        onOpenVerse: (bookId, chapter, verse) async {
+          if (context.mounted) {
+            Navigator.of(context).pop((
+              startVerseId: bookId * 1000000 + chapter * 1000 + verse,
+              endVerseId: null,
+            ));
+          }
+        },
+      ),
+    ),
+  );
+}
+
 /// Sheet Pilih Ayat: mode Jelajahi (kitab/pasal/ayat) atau Ketik (`yoh 3:16-18`).
 Future<void> showReferencePicker(BuildContext context) {
   final scope = AppScope.of(context);
@@ -42,11 +83,13 @@ class _ReferencePicker extends StatefulWidget {
     required this.scope,
     required this.onOpen,
     required this.onOpenVerse,
+    this.actionWord = 'Buka',
   });
 
   final dynamic scope;
   final Future<void> Function(VerseRef ref) onOpen;
   final Future<void> Function(int bookId, int chapter, int verse) onOpenVerse;
+  final String actionWord;
 
   @override
   State<_ReferencePicker> createState() => _ReferencePickerState();
@@ -294,7 +337,8 @@ class _ReferencePickerState extends State<_ReferencePicker> {
         ]),
         const SizedBox(height: AppTokens.space16),
         AppButton(
-          label: 'Buka ${book?.name ?? 'Kejadian'} $chapter:$verse',
+          label:
+              '${widget.actionWord} ${book?.name ?? 'Kejadian'} $chapter:$verse',
           onPressed: bookId == null
               ? null
               : () => widget.onOpenVerse(bookId!, chapter, verse),
@@ -422,7 +466,7 @@ class _ReferencePickerState extends State<_ReferencePicker> {
           ),
           const SizedBox(height: AppTokens.space16),
           AppButton(
-            label: 'Buka $label',
+            label: '${widget.actionWord} $label',
             busy: resolving,
             onPressed: typed == null
                 ? null

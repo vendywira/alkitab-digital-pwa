@@ -662,4 +662,70 @@ void main() {
 
     expect(find.byType(NoteReferenceCard), findsOneWidget);
   });
+
+  testWidgets('catatan baru dari ayat menaruh referensi di atas isi', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(
+      h.app('/catatan/baru?verseId=1001001&endVerseId=1001003'),
+    );
+    await tester.pumpAndSettle();
+
+    final refY = tester.getTopLeft(find.byType(NoteReferenceCard)).dy;
+    final bodyY = tester.getTopLeft(find.byKey(const Key('note-body'))).dy;
+    expect(refY, lessThan(bodyY));
+  });
+
+  testWidgets('ketuk referensi membuka ayat di puncak layar baca', (
+    tester,
+  ) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+    final id = await h.user.saveNote(verseId: 0, body: '');
+    await h.user.saveReferences(id, [
+      NoteReferencesCompanion.insert(
+        noteId: id,
+        startVerseId: 1001003,
+        position: const Value(0),
+      ),
+    ]);
+    await h.deps.highlights.load();
+
+    await tester.pumpWidget(h.app('/catatan/$id'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(NoteReferenceCard));
+    await tester.pumpAndSettle();
+
+    expect(h.deps.bible.focusVerse, 3);
+    expect(h.deps.bible.rangeStart, 3);
+    expect(h.deps.bible.rangeEnd, 3);
+  });
+
+  testWidgets('sisip referensi lewat mode ketik mendukung rentang ayat', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app('/catatan/baru'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('insert-note-reference')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Ketik'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pick-input')), 'Kej 1:1-3');
+    await tester.pumpAndSettle();
+
+    final insert = find.textContaining('Sisipkan');
+    await tester.ensureVisible(insert);
+    await tester.tap(insert);
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NoteReferenceCard), findsOneWidget);
+    expect(find.textContaining('Kejadian 1:1–3'), findsOneWidget);
+  });
 }
