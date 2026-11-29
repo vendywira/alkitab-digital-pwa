@@ -158,6 +158,7 @@ class UserDb extends _$UserDb {
     String title = '',
     int? refEndVerseId,
     List<int> tagIds = const [],
+    String? importedFrom,
   }) async {
     return transaction(() async {
       final noteId = id == null
@@ -168,6 +169,7 @@ class UserDb extends _$UserDb {
                 title: Value(title),
                 refEndVerseId: Value(refEndVerseId),
                 updatedAt: Value(DateTime.now()),
+                importedFrom: Value(importedFrom),
               ),
             )
           : (await (update(notes)..where((n) => n.id.equals(id))).write(

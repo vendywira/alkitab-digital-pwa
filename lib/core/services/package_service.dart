@@ -66,19 +66,41 @@ class PackageService {
 
   /// Catatan yang sudah ada dilewati; tag dan media dipulihkan ke id/key lokal.
   Future<int> importPackageBytes(Uint8List zipBytes) async {
-    final archive = ZipDecoder().decodeBytes(zipBytes);
+    final Archive archive;
+    try {
+      archive = ZipDecoder().decodeBytes(zipBytes);
+    } on ArchiveException {
+      throw const FormatException('File ZIP tidak valid.');
+    }
     final files = {
       for (final f in archive.files)
-        if (f.isFile) f.name: f,
+        if (f.isFile) _normalize(f.name): f,
     };
-    final file = files.entries
-        .where((e) => e.key.endsWith('catatan.json'))
-        .map((e) => e.value)
-        .firstOrNull;
-    if (file == null) return 0;
 
-    final data = jsonDecode(utf8.decode(file.content as List<int>)) as Map;
+    // Nama file JSON bisa berubah bila ZIP diekstrak ulang oleh OS; pilih
+    // JSON pertama yang berisi daftar `notes`.
+    Map<String, dynamic>? data;
+    for (final entry in files.entries) {
+      if (!entry.key.toLowerCase().endsWith('.json')) continue;
+      if (entry.key.startsWith('__MACOSX/')) continue;
+      try {
+        final decoded = jsonDecode(
+          utf8.decode(entry.value.content as List<int>, allowMalformed: true),
+        );
+        if (decoded is Map && decoded['notes'] is List) {
+          data = decoded.cast<String, dynamic>();
+          break;
+        }
+      } catch (_) {}
+    }
+    if (data == null) {
+      throw const FormatException(
+        'ZIP tidak berisi catatan.json. Ekspor ulang dari menu Ekspor catatan.',
+      );
+    }
+
     final notes = (data['notes'] as List?) ?? const [];
+    final exportTag = '${data['exported_at'] ?? ''}';
     var imported = 0;
 
     for (final raw in notes) {
@@ -87,10 +109,24 @@ class PackageService {
       final title = '${note['title'] ?? ''}';
       final verseId = (note['verse_id'] as num?)?.toInt() ?? 0;
       final refEndVerseId = (note['ref_end_verse_id'] as num?)?.toInt();
-      if (body.isEmpty) continue;
+      final rawAttachments = (note['attachments'] as List?) ?? const [];
+      // Catatan tanpa teks tetapi punya lampiran tetap harus diimpor.
+      if (body.isEmpty && title.isEmpty && rawAttachments.isEmpty) continue;
 
+      final sourceId = exportTag.isEmpty || note['id'] == null
+          ? null
+          : 'package:$exportTag:${note['id']}';
       final existing = await db.allNotes();
-      if (existing.any((n) => n.verseId == verseId && n.body == body)) continue;
+      if (sourceId != null) {
+        if (existing.any((n) => n.importedFrom == sourceId)) continue;
+      } else if (existing.any(
+        (n) =>
+            n.verseId == verseId &&
+            n.body == body &&
+            (body.isNotEmpty || n.title == title),
+      )) {
+        continue;
+      }
 
       final tagIds = <int>[];
       for (final name in (note['tags'] as List?) ?? const []) {
@@ -102,17 +138,18 @@ class PackageService {
         title: title,
         refEndVerseId: refEndVerseId,
         tagIds: tagIds,
+        importedFrom: sourceId,
       );
 
       final attachments = <AttachmentsCompanion>[];
-      for (final rawAttachment in (note['attachments'] as List?) ?? const []) {
+      for (final rawAttachment in rawAttachments) {
         final attachment = rawAttachment as Map;
         final kind = '${attachment['kind'] ?? ''}';
         var storageKey = '${attachment['storage_key'] ?? ''}';
         var bytesSize = (attachment['bytes_size'] as num?)?.toInt() ?? 0;
         final path = attachment['file'] as String?;
         if (storage != null && path != null) {
-          final entry = files[path];
+          final entry = files[_normalize(path)];
           if (entry != null) {
             final bytes = Uint8List.fromList(entry.content as List<int>);
             storageKey =
@@ -144,6 +181,10 @@ class PackageService {
     return imported;
   }
 }
+
+/// Samakan pemisah path ZIP lintas OS (`\` dari Windows, `./` dari ekstrak).
+String _normalize(String path) =>
+    path.replaceAll('\\', '/').replaceFirst(RegExp(r'^\./'), '');
 
 String _baseName(String key) {
   final parts = key.split('/');

@@ -109,8 +109,18 @@ Future<void> showImportSheet(
                   setState(() => busy = false);
                   Navigator.of(context).pop();
                   messenger.showSnackBar(
-                    SnackBar(content: Text('$count catatan diimpor')),
+                    SnackBar(
+                      content: Text(
+                        count == 0
+                            ? 'Tidak ada catatan baru di ZIP ini.'
+                            : '$count catatan diimpor',
+                      ),
+                    ),
                   );
+                } on FormatException catch (e) {
+                  if (!context.mounted) return;
+                  setState(() => busy = false);
+                  messenger.showSnackBar(SnackBar(content: Text(e.message)));
                 } catch (e) {
                   if (!context.mounted) return;
                   setState(() => busy = false);

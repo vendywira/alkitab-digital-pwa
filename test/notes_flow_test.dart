@@ -484,4 +484,71 @@ void main() {
     final slider = tester.widget<Slider>(find.byKey(const Key('voice-slider')));
     expect(slider.onChanged, null);
   });
+
+  test(
+    'impor memulihkan catatan tanpa teks yang hanya punya lampiran',
+    () async {
+      final h = await makeHarness(demo: false);
+      addTearDown(h.close);
+
+      final id = await h.user.saveNote(verseId: 1001001, body: '');
+      final bytes = Uint8List.fromList([9, 8, 7]);
+      await h.deps.storage.saveFile('attach_voice_only.mp3', bytes);
+      await h.user.saveAttachments(id, [
+        AttachmentsCompanion.insert(
+          noteId: id,
+          kind: 'voice',
+          storageKey: 'attach_voice_only.mp3',
+          bytesSize: Value(bytes.length),
+        ),
+      ]);
+
+      final package = PackageService(h.user, storage: h.deps.storage);
+      final exported = await package.buildPackageBytes([id]);
+      await h.user.deleteNotes([id]);
+
+      final count = await package.importPackageBytes(exported);
+
+      expect(count, 1);
+      final notes = await h.user.allNotes();
+      expect(notes, hasLength(1));
+      final attachments = await h.user.attachmentsOf(notes.single.id);
+      expect(attachments, hasLength(1));
+      expect(attachments.single.kind, 'voice');
+    },
+  );
+
+  test('impor ZIP yang sama dua kali tidak menggandakan catatan', () async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+
+    final id = await h.user.saveNote(verseId: 1001001, body: 'Sekali saja');
+    final package = PackageService(h.user, storage: h.deps.storage);
+    final exported = await package.buildPackageBytes([id]);
+    await h.user.deleteNotes([id]);
+
+    expect(await package.importPackageBytes(exported), 1);
+    expect(await package.importPackageBytes(exported), 0);
+    expect(await h.user.allNotes(), hasLength(1));
+  });
+
+  test('impor ZIP tanpa catatan.json memberi error jelas', () async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+
+    final archive = Archive()
+      ..addFile(ArchiveFile('media/1/x.mp3', 3, [1, 2, 3]));
+    final bytes = Uint8List.fromList(ZipEncoder().encode(archive));
+
+    await expectLater(
+      PackageService(h.user).importPackageBytes(bytes),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('catatan.json'),
+        ),
+      ),
+    );
+  });
 }
