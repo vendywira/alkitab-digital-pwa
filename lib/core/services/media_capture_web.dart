@@ -52,11 +52,114 @@ Future<CapturedMedia?> _captureWithCamera(MediaKind kind) async {
   }
 }
 
-Future<CaptureSession?> startVoiceRecording() =>
-    _startRecording(kind: MediaKind.voice);
+Future<CaptureSession?> startVoiceRecording() => _startMp3Recording();
 
-Future<CaptureSession?> startVideoRecording() =>
-    _startRecording(kind: MediaKind.video);
+@JS('Mp3VoiceRecorder.start')
+external JSPromise<JSObject> _mp3Start(web.MediaStream stream);
+
+extension type _Mp3Recording._(JSObject _) implements JSObject {
+  external JSPromise<JSObject> stop();
+  external JSPromise<JSAny?> cancel();
+}
+
+extension type _Mp3Result._(JSObject _) implements JSObject {
+  external JSArrayBuffer get buffer;
+  external int get durationMs;
+}
+
+Future<CaptureSession?> _startMp3Recording() async {
+  if (!web.window.isSecureContext) {
+    throw const CaptureException(
+      'Perekaman hanya berjalan di HTTPS atau localhost. Buka aplikasi lewat '
+      'alamat https:// atau http://localhost.',
+    );
+  }
+  final stream = await _openStream(video: false, audio: true);
+  if (stream.getAudioTracks().toDart.isEmpty) {
+    _stopStream(stream);
+    throw const CaptureException('Mikrofon tidak terdeteksi.');
+  }
+  final startedAt = DateTime.now();
+  try {
+    final rec = await _mp3Start(
+      stream,
+    ).toDart.timeout(const Duration(seconds: 15));
+    return _Mp3Session(_Mp3Recording._(rec), stream, startedAt);
+  } on TimeoutException {
+    _stopStream(stream);
+    throw const CaptureException(
+      'Perekam suara gagal dimulai. Tutup aplikasi lain yang memakai mikrofon '
+      'lalu coba lagi.',
+    );
+  } catch (e) {
+    _stopStream(stream);
+    throw CaptureException(_voiceStartMessage(e));
+  }
+}
+
+class _Mp3Session implements CaptureSession {
+  _Mp3Session(this._rec, this._stream, this.startedAt);
+
+  final _Mp3Recording _rec;
+  final web.MediaStream _stream;
+  @override
+  final DateTime startedAt;
+  bool _done = false;
+
+  @override
+  Future<CapturedMedia?> stop() async {
+    if (_done) return null;
+    _done = true;
+    try {
+      final raw = await _rec.stop().toDart.timeout(const Duration(seconds: 30));
+      final result = _Mp3Result._(raw);
+      final bytes = result.buffer.toDart.asUint8List();
+      if (bytes.isEmpty) return null;
+      return CapturedMedia(
+        bytes: bytes,
+        name: 'voice-${startedAt.millisecondsSinceEpoch}.mp3',
+        mime: 'audio/mpeg',
+        durationMs: result.durationMs,
+      );
+    } on TimeoutException {
+      throw const CaptureException(
+        'Penyimpanan rekaman terlalu lama. Coba rekam lebih pendek.',
+      );
+    } finally {
+      _stopStream(_stream);
+    }
+  }
+
+  @override
+  void cancel() {
+    if (_done) return;
+    _done = true;
+    unawaited(_rec.cancel().toDart.catchError((Object _) => null));
+    _stopStream(_stream);
+  }
+}
+
+String _voiceStartMessage(Object error) {
+  final text = error.toString();
+  if (text.contains('NotAllowedError') || text.contains('Permission')) {
+    return 'Izin mikrofon ditolak. Ketuk ikon kunci di address bar, izinkan '
+        'mikrofon, lalu coba lagi.';
+  }
+  if (text.contains('NotFoundError') || text.contains('DevicesNotFound')) {
+    return 'Mikrofon tidak ditemukan di perangkat ini.';
+  }
+  if (text.contains('NotReadableError') || text.contains('TrackStartError')) {
+    return 'Mikrofon sedang dipakai aplikasi lain. Tutup aplikasi itu lalu '
+        'coba lagi.';
+  }
+  // Pesan dari modul JS sudah berbahasa Indonesia.
+  if (text.contains('mendukung')) {
+    return text.replaceFirst(RegExp(r'^Error:\s*'), '');
+  }
+  return 'Tidak bisa memulai perekaman suara: $text';
+}
+
+Future<CaptureSession?> startVideoRecording() => _startRecording();
 
 class _RecorderSession implements CaptureSession {
   _RecorderSession({
@@ -137,45 +240,36 @@ class _RecorderSession implements CaptureSession {
   void markFailed(String message) => _failure = message;
 }
 
-Future<CaptureSession?> _startRecording({required MediaKind kind}) async {
-  final video = kind == MediaKind.video;
+Future<CaptureSession?> _startRecording() async {
   if (!web.window.isSecureContext) {
     throw const CaptureException(
       'Perekaman hanya berjalan di HTTPS atau localhost. Buka aplikasi lewat '
       'alamat https:// atau http://localhost.',
     );
   }
-  final candidates = video
-      ? [
-          'video/webm;codecs=vp9,opus',
-          'video/webm;codecs=vp8,opus',
-          'video/webm',
-          'video/mp4',
-        ]
-      : [
-          'audio/webm;codecs=opus',
-          'audio/webm',
-          'audio/ogg;codecs=opus',
-          'audio/mp4',
-          'audio/aac',
-        ];
+  const candidates = [
+    'video/webm;codecs=vp9,opus',
+    'video/webm;codecs=vp8,opus',
+    'video/webm',
+    'video/mp4',
+  ];
   final mime = candidates.firstWhere(
     (type) => web.MediaRecorder.isTypeSupported(type),
     orElse: () => '',
   );
   if (mime.isEmpty) {
-    throw CaptureException(
-      'Browser ini tidak mendukung perekaman ${video ? 'video' : 'suara'}. '
-      'Coba Chrome, Edge, atau Safari terbaru.',
+    throw const CaptureException(
+      'Browser ini tidak mendukung perekaman video. Coba Chrome, Edge, atau '
+      'Safari terbaru.',
     );
   }
 
-  final stream = await _openStream(video: video, audio: true);
+  final stream = await _openStream(video: true, audio: true);
   if (stream.getAudioTracks().toDart.isEmpty) {
     _stopStream(stream);
     throw const CaptureException('Mikrofon tidak terdeteksi.');
   }
-  if (video && stream.getVideoTracks().toDart.isEmpty) {
+  if (stream.getVideoTracks().toDart.isEmpty) {
     _stopStream(stream);
     throw const CaptureException('Kamera tidak terdeteksi.');
   }
@@ -190,7 +284,7 @@ Future<CaptureSession?> _startRecording({required MediaKind kind}) async {
       stream: stream,
       recorder: recorder,
       chunks: chunks,
-      kind: kind,
+      kind: MediaKind.video,
       mime: mime,
       startedAt: DateTime.now(),
     );

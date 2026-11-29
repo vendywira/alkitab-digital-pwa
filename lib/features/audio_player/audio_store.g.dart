@@ -187,16 +187,6 @@ mixin _$AudioStore on _AudioStore, Store {
     return _$seekToAsyncAction.run(() => super.seekTo(target));
   }
 
-  late final _$seekByAsyncAction = AsyncAction(
-    '_AudioStore.seekBy',
-    context: context,
-  );
-
-  @override
-  Future<void> seekBy(int seconds) {
-    return _$seekByAsyncAction.run(() => super.seekBy(seconds));
-  }
-
   late final _$cycleSpeedAsyncAction = AsyncAction(
     '_AudioStore.cycleSpeed',
     context: context,
@@ -211,6 +201,28 @@ mixin _$AudioStore on _AudioStore, Store {
     name: '_AudioStore',
     context: context,
   );
+
+  @override
+  void syncPlayerState({
+    required ProcessingState processingState,
+    required bool playing,
+    required Duration position,
+    required Duration duration,
+  }) {
+    final _$actionInfo = _$_AudioStoreActionController.startAction(
+      name: '_AudioStore.syncPlayerState',
+    );
+    try {
+      return super.syncPlayerState(
+        processingState: processingState,
+        playing: playing,
+        position: position,
+        duration: duration,
+      );
+    } finally {
+      _$_AudioStoreActionController.endAction(_$actionInfo);
+    }
+  }
 
   @override
   Future<void> playChapter({required int bookId, required int chapter}) {
@@ -231,6 +243,18 @@ mixin _$AudioStore on _AudioStore, Store {
     );
     try {
       return super.toggle();
+    } finally {
+      _$_AudioStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
+  Future<void> seekBy(int seconds) {
+    final _$actionInfo = _$_AudioStoreActionController.startAction(
+      name: '_AudioStore.seekBy',
+    );
+    try {
+      return super.seekBy(seconds);
     } finally {
       _$_AudioStoreActionController.endAction(_$actionInfo);
     }

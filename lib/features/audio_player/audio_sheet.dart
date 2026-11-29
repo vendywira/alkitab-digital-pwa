@@ -65,7 +65,17 @@ Future<void> showAudioSheet(BuildContext context) {
               const SizedBox(width: AppTokens.space8),
               GestureDetector(
                 onTap: () async {
-                  if (store.position == Duration.zero && !store.playing) {
+                  final key =
+                      'audio_${scope.bible.bookId}_${scope.bible.chapter}';
+                  final ended =
+                      store.completed ||
+                      (store.duration > Duration.zero &&
+                          store.position >= store.duration);
+                  if (ended) {
+                    // Selesai: putar ulang dari awal, jangan lanjut dari akhir.
+                    await store.toggleKey(key, mime: 'audio/mpeg');
+                  } else if (store.position == Duration.zero &&
+                      !store.playing) {
                     await store.playChapter(
                       bookId: scope.bible.bookId,
                       chapter: scope.bible.chapter,
