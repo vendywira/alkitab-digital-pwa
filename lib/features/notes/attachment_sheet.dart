@@ -53,7 +53,12 @@ Future<AttachmentsCompanion?> showAttachmentSheet(
 
   switch (kind) {
     case 'voice':
-      media = await _record(context, kind: MediaKind.voice);
+      final source = await showVoiceSource(context);
+      if (source == null || !context.mounted) return null;
+      media = source == 'file'
+          ? await pickMediaFile(kind: MediaKind.voice)
+          : await _record(context, kind: MediaKind.voice);
+      if (media == null) return null;
     case 'photo':
       final source = await showPhotoSource(context);
       if (source == null) return null;
@@ -71,7 +76,6 @@ Future<AttachmentsCompanion?> showAttachmentSheet(
       if (media == null) return null;
   }
 
-  if (media == null) return null;
   final key = 'attach_${DateTime.now().microsecondsSinceEpoch}_${media.name}';
   await scope.storage.saveFile(key, media.bytes);
   return AttachmentsCompanion.insert(

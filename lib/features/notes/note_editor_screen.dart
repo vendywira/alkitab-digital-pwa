@@ -2211,8 +2211,9 @@ String _mediaMime(String key, {required bool video}) {
     'mp4' || 'm4v' || 'm4a' => video ? 'video/mp4' : 'audio/mp4',
     'mov' => 'video/quicktime',
     'webm' => video ? 'video/webm' : 'audio/webm',
-    'ogg' || 'oga' => 'audio/ogg',
+    'ogg' || 'oga' || 'opus' => 'audio/ogg',
     'mp3' => 'audio/mpeg',
+    'wav' => 'audio/wav',
     'aac' => 'audio/aac',
     _ => video ? 'video/mp4' : 'audio/mpeg',
   };

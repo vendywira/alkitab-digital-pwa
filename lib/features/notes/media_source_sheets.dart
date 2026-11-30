@@ -30,6 +30,39 @@ Future<String?> showPhotoSource(BuildContext context) {
   );
 }
 
+/// Sheet Sumber Rekaman Suara: Rekam langsung / Pilih file audio / Batal.
+Future<String?> showVoiceSource(BuildContext context) {
+  return showAppSheet<String>(
+    context,
+    title: 'Sumber Rekaman Suara',
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SheetRow(
+          icon: Icons.mic_none,
+          label: 'Rekam suara',
+          sub: 'Rekam langsung di aplikasi',
+          onTap: () => Navigator.of(context).pop('record'),
+        ),
+        const SizedBox(height: AppTokens.space8),
+        SheetRow(
+          icon: Icons.audio_file_outlined,
+          label: 'Pilih file audio',
+          sub: 'MP3, M4A/MP4, WAV, OGG dari perangkat',
+          onTap: () => Navigator.of(context).pop('file'),
+        ),
+        const SizedBox(height: AppTokens.space8),
+        SheetRow(
+          icon: Icons.close,
+          label: 'Batal',
+          trailing: false,
+          onTap: () => Navigator.of(context).pop(),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Sheet Sumber Video (mockup 24): Rekam video / Galeri / Batal.
 Future<String?> showVideoSource(BuildContext context) {
   return showAppSheet<String>(

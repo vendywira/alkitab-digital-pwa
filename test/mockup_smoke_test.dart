@@ -69,6 +69,9 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text('Rekaman suara'));
       await tester.pumpAndSettle();
+      expect(find.text('Pilih file audio'), findsOneWidget);
+      await tester.tap(find.text('Rekam suara'));
+      await tester.pumpAndSettle();
       // Di host test (bukan web) perekaman tidak tersedia: dialog harus
       // menampilkan pesan yang jelas, bukan diam saja.
       expect(find.text('Rekam suara'), findsOneWidget);

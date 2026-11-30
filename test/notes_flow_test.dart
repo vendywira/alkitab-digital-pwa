@@ -754,4 +754,19 @@ void main() {
     // Baris kosong baru memunculkan segmen kedua di bawah blok.
     expect(find.byKey(const Key('note-body-1')), findsOneWidget);
   });
+
+  testWidgets('lampiran suara bisa dipilih dari file audio', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app('/catatan/baru'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byIcon(Icons.attach_file));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rekaman suara'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Rekam suara'), findsOneWidget);
+    expect(find.text('Pilih file audio'), findsOneWidget);
+  });
 }
