@@ -23,6 +23,18 @@ class FakeServer implements HttpClientAdapter {
   int manifestCalls = 0;
   List<Map<String, dynamic>>? catalogueOverride;
 
+  Map<String, dynamic> audioTimings = {
+    'version': 'tbsuara',
+    'book': 1,
+    'chapter': 1,
+    'audio_url':
+        'https://media.sabda.org/alkitab_audio/tb_alkitabsuara/pl/mp3/mobile/01_kejadian/01_kej01.mp3',
+    'verses': [
+      {'verse': 1, 'begin': 10.0, 'end': 20.0},
+      {'verse': 2, 'begin': 20.0, 'end': 35.0},
+    ],
+  };
+
   Map<String, dynamic> entry({
     String id = 'tb',
     String name = 'Terjemahan Baru',
@@ -40,6 +52,13 @@ class FakeServer implements HttpClientAdapter {
       'zip_size': zip.length,
       'zip_checksum': checksum,
       'db_schema_version': schemaVersion,
+    },
+    'audio': {
+      'id': 'tbsuara',
+      'name': 'TB Alkitab Suara',
+      'base_url': 'https://media.sabda.org/alkitab_audio/tb_alkitabsuara',
+      'karaoke_version': 'tbsuara',
+      'has_timings': true,
     },
     'audio_packages': <Object>[],
   };
@@ -77,6 +96,9 @@ class FakeServer implements HttpClientAdapter {
         return json({'message': 'Terjemahan tidak tersedia.'}, 404);
       }
       return json(match.first);
+    }
+    if (options.path.endsWith('/api/audio/timings')) {
+      return json(audioTimings);
     }
     return ResponseBody.fromBytes(zip, 200);
   }

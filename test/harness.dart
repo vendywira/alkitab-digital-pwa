@@ -6,6 +6,7 @@ import 'package:alkitab_pwa/app/scope.dart';
 import 'package:alkitab_pwa/core/db/content_db.dart';
 import 'package:alkitab_pwa/core/db/seed.dart';
 import 'package:alkitab_pwa/core/db/user_db.dart';
+import 'package:alkitab_pwa/core/services/audio_chapter_service.dart';
 import 'package:alkitab_pwa/core/services/audio_service.dart';
 import 'package:alkitab_pwa/core/services/download_service.dart';
 import 'package:alkitab_pwa/core/services/storage_service.dart';
@@ -88,14 +89,25 @@ Future<Harness> makeHarness({bool demo = true, ApiClient? client}) async {
   final audioService = AudioService(storage);
   final api = client ?? ApiClient();
   final downloadService = DownloadService(api, storage);
+  await AudioChapterService.ensureDefaults(user);
+  final chapters = AudioChapterService(api, storage, user);
 
   final deps = AppDeps(
     bible: bible,
     highlights: highlights,
     settings: settings,
-    downloads: DownloadStore(api, downloadService, prefs: prefs),
+    downloads: DownloadStore(
+      api,
+      downloadService,
+      prefs: prefs,
+      user: user,
+    ),
     sync: SyncStore(SyncService(api, downloadService, user, prefs, storage)),
-    audio: AudioStore(audioService),
+    audio: AudioStore(
+      audioService,
+      chapters: chapters,
+      nextChapterOf: bible.nextChapter,
+    ),
     video: VideoStore(VideoService()),
     storage: storage,
     audioService: audioService,

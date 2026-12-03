@@ -129,6 +129,114 @@ mixin _$AudioStore on _AudioStore, Store {
     });
   }
 
+  late final _$activeVerseAtom = Atom(
+    name: '_AudioStore.activeVerse',
+    context: context,
+  );
+
+  @override
+  int get activeVerse {
+    _$activeVerseAtom.reportRead();
+    return super.activeVerse;
+  }
+
+  @override
+  set activeVerse(int value) {
+    _$activeVerseAtom.reportWrite(value, super.activeVerse, () {
+      super.activeVerse = value;
+    });
+  }
+
+  late final _$followAudioAtom = Atom(
+    name: '_AudioStore.followAudio',
+    context: context,
+  );
+
+  @override
+  bool get followAudio {
+    _$followAudioAtom.reportRead();
+    return super.followAudio;
+  }
+
+  @override
+  set followAudio(bool value) {
+    _$followAudioAtom.reportWrite(value, super.followAudio, () {
+      super.followAudio = value;
+    });
+  }
+
+  late final _$downloadingAtom = Atom(
+    name: '_AudioStore.downloading',
+    context: context,
+  );
+
+  @override
+  bool get downloading {
+    _$downloadingAtom.reportRead();
+    return super.downloading;
+  }
+
+  @override
+  set downloading(bool value) {
+    _$downloadingAtom.reportWrite(value, super.downloading, () {
+      super.downloading = value;
+    });
+  }
+
+  late final _$downloadProgressAtom = Atom(
+    name: '_AudioStore.downloadProgress',
+    context: context,
+  );
+
+  @override
+  double get downloadProgress {
+    _$downloadProgressAtom.reportRead();
+    return super.downloadProgress;
+  }
+
+  @override
+  set downloadProgress(double value) {
+    _$downloadProgressAtom.reportWrite(value, super.downloadProgress, () {
+      super.downloadProgress = value;
+    });
+  }
+
+  late final _$activeBookIdAtom = Atom(
+    name: '_AudioStore.activeBookId',
+    context: context,
+  );
+
+  @override
+  int get activeBookId {
+    _$activeBookIdAtom.reportRead();
+    return super.activeBookId;
+  }
+
+  @override
+  set activeBookId(int value) {
+    _$activeBookIdAtom.reportWrite(value, super.activeBookId, () {
+      super.activeBookId = value;
+    });
+  }
+
+  late final _$activeChapterAtom = Atom(
+    name: '_AudioStore.activeChapter',
+    context: context,
+  );
+
+  @override
+  int get activeChapter {
+    _$activeChapterAtom.reportRead();
+    return super.activeChapter;
+  }
+
+  @override
+  set activeChapter(int value) {
+    _$activeChapterAtom.reportWrite(value, super.activeChapter, () {
+      super.activeChapter = value;
+    });
+  }
+
   late final _$loadKeyAsyncAction = AsyncAction(
     '_AudioStore.loadKey',
     context: context,
@@ -187,6 +295,46 @@ mixin _$AudioStore on _AudioStore, Store {
     return _$seekToAsyncAction.run(() => super.seekTo(target));
   }
 
+  late final _$prepareChapterAsyncAction = AsyncAction(
+    '_AudioStore.prepareChapter',
+    context: context,
+  );
+
+  @override
+  Future<bool> prepareChapter({
+    required String translationId,
+    required int bookId,
+    required int chapter,
+  }) {
+    return _$prepareChapterAsyncAction.run(
+      () => super.prepareChapter(
+        translationId: translationId,
+        bookId: bookId,
+        chapter: chapter,
+      ),
+    );
+  }
+
+  late final _$playChapterAsyncAction = AsyncAction(
+    '_AudioStore.playChapter',
+    context: context,
+  );
+
+  @override
+  Future<void> playChapter({
+    required String translationId,
+    required int bookId,
+    required int chapter,
+  }) {
+    return _$playChapterAsyncAction.run(
+      () => super.playChapter(
+        translationId: translationId,
+        bookId: bookId,
+        chapter: chapter,
+      ),
+    );
+  }
+
   late final _$cycleSpeedAsyncAction = AsyncAction(
     '_AudioStore.cycleSpeed',
     context: context,
@@ -225,12 +373,24 @@ mixin _$AudioStore on _AudioStore, Store {
   }
 
   @override
-  Future<void> playChapter({required int bookId, required int chapter}) {
+  void setFollowAudio(bool value) {
     final _$actionInfo = _$_AudioStoreActionController.startAction(
-      name: '_AudioStore.playChapter',
+      name: '_AudioStore.setFollowAudio',
     );
     try {
-      return super.playChapter(bookId: bookId, chapter: chapter);
+      return super.setFollowAudio(value);
+    } finally {
+      _$_AudioStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
+  void resumeFollowing() {
+    final _$actionInfo = _$_AudioStoreActionController.startAction(
+      name: '_AudioStore.resumeFollowing',
+    );
+    try {
+      return super.resumeFollowing();
     } finally {
       _$_AudioStoreActionController.endAction(_$actionInfo);
     }
@@ -269,7 +429,13 @@ position: ${position},
 duration: ${duration},
 speed: ${speed},
 error: ${error},
-currentKey: ${currentKey}
+currentKey: ${currentKey},
+activeVerse: ${activeVerse},
+followAudio: ${followAudio},
+downloading: ${downloading},
+downloadProgress: ${downloadProgress},
+activeBookId: ${activeBookId},
+activeChapter: ${activeChapter}
     ''';
   }
 }

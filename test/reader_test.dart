@@ -500,4 +500,41 @@ void main() {
     expect(h.deps.bible.bookId, 1);
     expect(h.deps.bible.chapter, 50);
   });
+
+  testWidgets('ayat aktif memakai penanda audio', (tester) async {
+    const rows = [
+      VerseRow(id: 40005001, bookId: 40, chapter: 5, verse: 1, verseText: 'a'),
+      VerseRow(id: 40005002, bookId: 40, chapter: 5, verse: 2, verseText: 'b'),
+    ];
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: VerseList(
+            verses: rows,
+            activeVerse: 2,
+            activeChapter: 5,
+            followAudio: false,
+            highlightColorOf: (_) => null,
+            isSelected: (_) => false,
+            onTapVerse: (_) {},
+          ),
+        ),
+      ),
+    );
+    final active = tester.widget<ui.VerseRow>(find.byType(ui.VerseRow).last);
+    expect(active.active, isTrue);
+  });
+
+  testWidgets('ikon audio app bar membuka sheet pasal aktif', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('open-audio')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kejadian 1 · TB'), findsOneWidget);
+  });
 }

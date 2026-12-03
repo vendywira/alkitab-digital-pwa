@@ -1,9 +1,12 @@
 import 'dart:io';
 
+import 'package:alkitab_pwa/core/db/user_db.dart';
 import 'package:alkitab_pwa/core/network/api_client.dart';
 import 'package:alkitab_pwa/core/services/download_service.dart';
 import 'package:alkitab_pwa/features/download_manager/download_store.dart';
 import 'package:dio/dio.dart';
+import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/native.dart' show NativeDatabase;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -128,5 +131,29 @@ void main() {
     expect(store.manifest, isNotNull);
     expect(store.manifest!.translationId, 'tb');
     expect(server.manifestCalls, 1);
+  });
+
+  test('manifest audio disimpan ke user DB', () async {
+    final good = await fullContentBytes();
+    final zip = buildZip(good);
+    final server = FakeServer(zip: zip, checksum: checksumOf(zip));
+    final user = UserDb(DatabaseConnection(NativeDatabase.memory()));
+    addTearDown(user.close);
+    SharedPreferences.setMockInitialValues({'content_version': 2});
+    final prefs = await SharedPreferences.getInstance();
+    final api = client(server);
+    final store = DownloadStore(
+      api,
+      DownloadService(api, MemoryStorage()),
+      prefs: prefs,
+      user: user,
+    );
+
+    await store.loadManifest();
+
+    final source = await user.audioSourceFor('tb');
+    expect(source, isNotNull);
+    expect(source!.audioId, 'tbsuara');
+    expect(source.karaokeVersion, 'tbsuara');
   });
 }

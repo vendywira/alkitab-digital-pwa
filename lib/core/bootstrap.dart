@@ -14,6 +14,7 @@ import 'db/content_db.dart';
 import 'db/db_manager.dart';
 import 'db/package_file.dart';
 import 'network/api_client.dart';
+import 'services/audio_chapter_service.dart';
 import 'services/audio_service.dart';
 import 'services/content_package.dart';
 import 'services/download_service.dart';
@@ -116,16 +117,30 @@ Future<AppDeps> bootstrap(
   final highlights = HighlightStore(manager.user, manager.content);
   await highlights.load();
 
+  await AudioChapterService.ensureDefaults(manager.user);
   final audioService = AudioService(storage);
+  final chapters = AudioChapterService(client, storage, manager.user);
   final deps = AppDeps(
     bible: bible,
     highlights: highlights,
     settings: settings,
-    downloads: DownloadStore(client, downloader, prefs: prefs),
+    downloads: DownloadStore(
+      client,
+      downloader,
+      prefs: prefs,
+      user: manager.user,
+    ),
     sync: SyncStore(
       SyncService(client, downloader, manager.user, prefs, storage),
     ),
-    audio: AudioStore(audioService),
+    audio: AudioStore(
+      audioService,
+      chapters: chapters,
+      nextChapterOf: bible.nextChapter,
+      onChapterAdvanced: (bookId, chapter) {
+        unawaited(bible.open(bookId, chapter));
+      },
+    ),
     video: VideoStore(VideoService()),
     storage: storage,
     audioService: audioService,

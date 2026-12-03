@@ -124,6 +124,25 @@ Response 200:
 - Response: file ZIP (`application/zip`, `as_attachment=True`).
 - Jika tidak ada → 404.
 
+### `GET /api/audio/timings`
+
+Query: `version` (mis. `tbsuara`), `book` (1–66 urutan kanonik), `chapter`.
+
+Response 200:
+
+    {
+      "version": "tbsuara",
+      "book": 1,
+      "chapter": 1,
+      "audio_url": "https://media.sabda.org/.../mp3/mobile/01_kejadian/01_kej01.mp3",
+      "verses": [{"verse": 1, "begin": 30.52, "end": 37.06}]
+    }
+
+Server mem-parse halaman karaoke SABDA sekali lalu menyimpan cache JSON di
+`data/cache/audio_timings/`. Parameter tidak valid → 400; upstream gagal →
+502. Manifest punya blok `audio` (`id`, `name`, `base_url`,
+`karaoke_version`, `has_timings`) untuk memetakan terjemahan ke sumber audio.
+
 ### `GET /api/health`
 
 Response 200:

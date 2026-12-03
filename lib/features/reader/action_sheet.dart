@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:go_router/go_router.dart';
@@ -127,10 +129,29 @@ Future<void> showVerseActions(
                   const SizedBox(width: AppTokens.space4),
                   _ActionBox(
                     icon: Icons.headphones_outlined,
-                    label: 'Dengar',
-                    onTap: () {
+                    label: 'Dengar ayat ini',
+                    onTap: () async {
+                      final scope = AppScope.of(context);
                       Navigator.of(context).pop();
-                      showAudioSheet(context);
+                      // Pastikan pasal ayat ini tampil agar sorotannya terlihat.
+                      if (scope.bible.bookId != verse.bookId ||
+                          scope.bible.chapter != verse.chapter) {
+                        await scope.bible.open(verse.bookId, verse.chapter);
+                      }
+                      if (!context.mounted) return;
+                      unawaited(
+                        scope.audio.playVerse(
+                          translationId: scope.downloads.activeTranslation,
+                          bookId: verse.bookId,
+                          chapter: verse.chapter,
+                          verse: verse.verse,
+                        ),
+                      );
+                      showAudioSheet(
+                        context,
+                        bookId: verse.bookId,
+                        chapter: verse.chapter,
+                      );
                     },
                   ),
                 ],

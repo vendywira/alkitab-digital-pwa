@@ -3,12 +3,28 @@ import 'package:flutter_mobx/flutter_mobx.dart';
 
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
+import '../../core/services/audio_chapter_service.dart';
 import '../../shared/widgets/sheet.dart';
 
 /// Sheet Audio Pasal: progress, -15/+15, kecepatan 1×, unduh audio.
-Future<void> showAudioSheet(BuildContext context) {
+///
+/// [bookId]/[chapter] opsional: dipakai saat dibuka dari ayat di pasal yang
+/// sudah ikut termuat di bawah daftar, supaya audio tidak selalu pasal app bar.
+Future<void> showAudioSheet(
+  BuildContext context, {
+  int? bookId,
+  int? chapter,
+}) {
   final scope = AppScope.of(context);
   final store = scope.audio;
+  final targetBook = bookId ?? scope.bible.bookId;
+  final targetChapter = chapter ?? scope.bible.chapter;
+  final bookName =
+      scope.bible.books
+          .where((b) => b.id == targetBook)
+          .map((b) => b.name)
+          .firstOrNull ??
+      scope.bible.title;
   return showAppSheet<void>(
     context,
     title: 'Audio Pasal',
@@ -18,7 +34,7 @@ Future<void> showAudioSheet(BuildContext context) {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Text(
-            '${scope.bible.title} · ${scope.bible.translation}',
+            '$bookName $targetChapter · ${scope.bible.translation}',
             style: AppText.meta11,
           ),
           const SizedBox(height: AppTokens.space16),
@@ -31,13 +47,27 @@ Future<void> showAudioSheet(BuildContext context) {
                   : store.duration.inMilliseconds;
               return Column(
                 children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(3),
-                    child: LinearProgressIndicator(
-                      value: (position.inMilliseconds / total).clamp(0.0, 1.0),
-                      minHeight: 6,
-                      backgroundColor: AppTokens.primarySoft,
-                      color: AppTokens.primary,
+                  SliderTheme(
+                    data: SliderTheme.of(context).copyWith(
+                      trackHeight: 4,
+                      thumbShape: const RoundSliderThumbShape(
+                        enabledThumbRadius: 7,
+                      ),
+                      overlayShape: const RoundSliderOverlayShape(
+                        overlayRadius: 14,
+                      ),
+                      activeTrackColor: AppTokens.primary,
+                      inactiveTrackColor: AppTokens.primarySoft,
+                      thumbColor: AppTokens.primary,
+                    ),
+                    child: Slider(
+                      value: position.inMilliseconds
+                          .clamp(0, total)
+                          .toDouble(),
+                      max: total.toDouble(),
+                      onChanged: (v) => store.seekTo(
+                        Duration(milliseconds: v.round()),
+                      ),
                     ),
                   ),
                   const SizedBox(height: AppTokens.space6),
@@ -65,8 +95,13 @@ Future<void> showAudioSheet(BuildContext context) {
               const SizedBox(width: AppTokens.space8),
               GestureDetector(
                 onTap: () async {
-                  final key =
-                      'audio_${scope.bible.bookId}_${scope.bible.chapter}';
+                  // Sedang mengunduh: abaikan ketukan ganda.
+                  if (store.downloading) return;
+                  final key = AudioChapterService.audioKey(
+                    store.audioId,
+                    targetBook,
+                    targetChapter,
+                  );
                   final ended =
                       store.completed ||
                       (store.duration > Duration.zero &&
@@ -74,11 +109,15 @@ Future<void> showAudioSheet(BuildContext context) {
                   if (ended) {
                     // Selesai: putar ulang dari awal, jangan lanjut dari akhir.
                     await store.toggleKey(key, mime: 'audio/mpeg');
-                  } else if (store.position == Duration.zero &&
-                      !store.playing) {
+                  } else if (store.currentKey != key) {
+                    if (scope.bible.bookId != targetBook ||
+                        scope.bible.chapter != targetChapter) {
+                      await scope.bible.open(targetBook, targetChapter);
+                    }
                     await store.playChapter(
-                      bookId: scope.bible.bookId,
-                      chapter: scope.bible.chapter,
+                      translationId: scope.downloads.activeTranslation,
+                      bookId: targetBook,
+                      chapter: targetChapter,
                     );
                   } else {
                     await store.toggle();
@@ -135,20 +174,44 @@ Future<void> showAudioSheet(BuildContext context) {
               ),
             ),
           const SizedBox(height: AppTokens.space16),
-          SheetAction(
-            icon: Icons.download_outlined,
-            label: 'Unduh audio pasal',
-            onTap: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'Paket audio belum tersedia di server. Audio pasal hanya '
-                    'bisa diputar bila paketnya sudah diunduh.',
+          if (store.downloading)
+            Padding(
+              padding: const EdgeInsets.only(top: AppTokens.space8),
+              child: Column(
+                children: [
+                  LinearProgressIndicator(
+                    value: store.downloadProgress > 0
+                        ? store.downloadProgress
+                        : null,
+                    minHeight: 6,
+                    backgroundColor: AppTokens.primarySoft,
+                    color: AppTokens.primary,
                   ),
-                ),
-              );
-            },
+                  const SizedBox(height: AppTokens.space4),
+                  Text(
+                    store.downloadProgress > 0
+                        ? 'Mengunduh ${(store.downloadProgress * 100).round()}%'
+                        : 'Mengunduh audio…',
+                    style: AppText.meta11,
+                  ),
+                ],
+              ),
+            ),
+          SheetAction(
+            icon: Icons.my_location,
+            label: store.followAudio
+                ? 'Ikuti audio: aktif'
+                : 'Ikuti audio: nonaktif',
+            onTap: () => store.setFollowAudio(!store.followAudio),
           ),
+          if (store.activeVerse > 0)
+            Padding(
+              padding: const EdgeInsets.only(top: AppTokens.space4),
+              child: Text(
+                'Sedang dibacakan: ayat ${store.activeVerse}',
+                style: AppText.meta11.copyWith(color: AppTokens.primary),
+              ),
+            ),
         ],
       ),
     ),

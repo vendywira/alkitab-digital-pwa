@@ -170,6 +170,10 @@ abstract class _BibleStore with Store {
     selectionChapter = newChapter;
   }
 
+  /// Pasal berikutnya, lintas kitab; null di akhir Alkitab.
+  (int, int)? nextChapter(int bookId, int chapter) =>
+      _shift(bookId, chapter, 1);
+
   /// Pasal `delta` langkah dari posisi tertentu, lintas kitab.
   (int, int)? _shift(int fromBookId, int fromChapter, int delta) {
     var index = books.indexWhere((b) => b.id == fromBookId);

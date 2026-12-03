@@ -19,6 +19,10 @@ class VerseList extends StatefulWidget {
     this.hasMore = false,
     this.focusVerse = 0,
     this.focusToken = 0,
+    this.activeVerse = 0,
+    this.activeChapter = 0,
+    this.followAudio = true,
+    this.onFollowAudio,
     this.textScale = 1.0,
     this.physics,
     super.key,
@@ -50,6 +54,18 @@ class VerseList extends StatefulWidget {
   /// Berubah setiap ada permintaan fokus baru, walau ayatnya sama.
   final int focusToken;
 
+  /// Nomor ayat yang sedang dibacakan (0 = tidak ada).
+  final int activeVerse;
+
+  /// Pasal dari ayat aktif, agar ayat bernomor sama di pasal lain tidak ikut.
+  final int activeChapter;
+
+  /// Gulir otomatis mengikuti ayat aktif.
+  final bool followAudio;
+
+  /// Dipanggil saat pengguna menggulir manual (untuk berhenti mengikuti).
+  final void Function(bool follow)? onFollowAudio;
+
   /// Faktor zoom teks ayat (1.0 = 100%).
   final double textScale;
 
@@ -72,6 +88,9 @@ class _VerseListState extends State<VerseList> {
   int _handledToken = 0;
   String? _visibleChapterKey;
   bool _requestingMore = false;
+  int _lastActiveVerse = 0;
+  int _lastActiveChapter = 0;
+  bool _wasFollowing = true;
 
   /// Saat fokus diminta, semua baris dibangun dulu supaya baris tujuan punya
   /// context dan bisa digulir tepat ke atas (ListView normal hanya membangun
@@ -104,6 +123,20 @@ class _VerseListState extends State<VerseList> {
       _handledToken = widget.focusToken;
       _revealPending = true;
       _scheduleReveal();
+    }
+
+    final activeChanged =
+        widget.activeVerse != _lastActiveVerse ||
+        widget.activeChapter != _lastActiveChapter;
+    final followChanged = widget.followAudio && !_wasFollowing;
+    _wasFollowing = widget.followAudio;
+    if (widget.followAudio && (activeChanged || followChanged)) {
+      _lastActiveVerse = widget.activeVerse;
+      _lastActiveChapter = widget.activeChapter;
+      _scheduleActiveReveal();
+    } else if (!widget.followAudio) {
+      _lastActiveVerse = widget.activeVerse;
+      _lastActiveChapter = widget.activeChapter;
     }
   }
 
@@ -143,8 +176,42 @@ class _VerseListState extends State<VerseList> {
     return Duration(milliseconds: ms);
   }
 
+  void _scheduleActiveReveal() {
+    if (widget.activeVerse <= 0) return;
+    // Bangun semua baris dulu: ayat aktif bisa berada jauh di luar viewport
+    // sehingga belum punya context dan tidak bisa digulir ke sana.
+    _revealPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (widget.followAudio) {
+        final id = widget.verses
+            .where(
+              (v) =>
+                  v.verse == widget.activeVerse &&
+                  v.chapter == widget.activeChapter,
+            )
+            .map((v) => v.id)
+            .firstOrNull;
+        final target = id == null ? null : _keys[id]?.currentContext;
+        if (target != null) {
+          Scrollable.ensureVisible(
+            target,
+            alignment: 0.35,
+            duration: const Duration(milliseconds: 250),
+            curve: Curves.easeOut,
+          );
+        }
+      }
+      setState(() => _revealPending = false);
+    });
+  }
+
   bool _onScroll(ScrollNotification notification) {
     if (notification.metrics.axis != Axis.vertical) return false;
+    if (notification is ScrollStartNotification &&
+        notification.dragDetails != null) {
+      widget.onFollowAudio?.call(false);
+    }
     _reportVisibleChapter();
     if (widget.hasMore && notification.metrics.extentAfter < 320) {
       _requestMore();
@@ -253,6 +320,9 @@ class _VerseListState extends State<VerseList> {
             highlightColor: color,
             bookmarked: widget.bookmarkedVerseIds.contains(v.id),
             selected: widget.isSelected(v),
+            active:
+                v.verse == widget.activeVerse &&
+                v.chapter == widget.activeChapter,
             onTap: () => widget.onTapVerse(v),
             onLongPress: widget.onLongPressVerse == null
                 ? null

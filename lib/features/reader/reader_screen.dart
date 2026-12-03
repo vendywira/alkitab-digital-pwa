@@ -10,6 +10,7 @@ import '../../app/theme/tokens.dart';
 import '../../core/db/content_db.dart';
 import '../../shared/widgets/app_top_bar.dart';
 import '../../shared/widgets/sheet.dart';
+import '../audio_player/audio_sheet.dart';
 import '../settings/translation_sheet.dart';
 import 'action_sheet.dart';
 import 'reference_picker_sheet.dart';
@@ -138,6 +139,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
           for (final h in scope.highlights.highlights)
             h.verseId: swatchColor(h.color),
         };
+        // Audio hanya menyorot ayat bila pasal yang diputar sama dengan
+        // pasal yang sedang tampil.
+        final audioHere =
+            scope.audio.activeBookId == bible.bookId &&
+            scope.audio.activeChapter == bible.chapter;
         // Snapshot di dalam builder: membaca isi ObservableList mendaftarkan
         // Observer sebagai pendengar, bukan hanya membaca referensinya.
         return Scaffold(
@@ -147,6 +153,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
               onTap: () => showReferencePicker(context),
             ),
             actions: [
+              _AudioChip(onTap: () => showAudioSheet(context)),
               _TranslationChip(
                 label: scope.settings.translation,
                 onTap: () => showTranslationSheet(context),
@@ -231,6 +238,14 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   hasMore: bible.hasNextChapter,
                                   focusVerse: bible.focusVerse,
                                   focusToken: bible.focusToken,
+                                  activeVerse: audioHere
+                                      ? scope.audio.activeVerse
+                                      : 0,
+                                  activeChapter: audioHere
+                                      ? scope.audio.activeChapter
+                                      : 0,
+                                  followAudio: scope.audio.followAudio,
+                                  onFollowAudio: scope.audio.setFollowAudio,
                                   textScale: scope.settings.textScale,
                                   physics: _pinching
                                       ? const NeverScrollableScrollPhysics()
@@ -393,6 +408,32 @@ class _Breadcrumb extends StatelessWidget {
               color: Colors.white.withValues(alpha: 0.70),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Ikon headphone di app bar untuk membuka sheet audio pasal aktif.
+class _AudioChip extends StatelessWidget {
+  const _AudioChip({required this.onTap});
+
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      key: const Key('open-audio'),
+      onTap: onTap,
+      behavior: HitTestBehavior.opaque,
+      child: const Center(
+        child: Padding(
+          padding: EdgeInsets.only(right: AppTokens.space10),
+          child: Icon(
+            Icons.headphones_outlined,
+            size: 20,
+            color: Colors.white,
+          ),
         ),
       ),
     );

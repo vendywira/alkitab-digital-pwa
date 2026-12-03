@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:just_audio/just_audio.dart' show ProcessingState;
 import 'package:mobx/mobx.dart';
 
+import '../../core/services/audio_chapter.dart';
+import '../../core/services/audio_chapter_service.dart';
 import '../../core/services/audio_service.dart';
 
 part 'audio_store.g.dart';
@@ -10,13 +12,51 @@ part 'audio_store.g.dart';
 class AudioStore = _AudioStore with _$AudioStore;
 
 abstract class _AudioStore with Store {
-  _AudioStore(this.service);
+  _AudioStore(
+    this.service, {
+    this.chapters,
+    this.nextChapterOf,
+    this.onChapterAdvanced,
+  });
+
+  /// Pasal setelah [bookId]/[chapter], lintas kitab (null = akhir Alkitab).
+  final (int, int)? Function(int bookId, int chapter)? nextChapterOf;
+
+  /// Dipanggil setelah auto-lanjut agar layar baca ikut pindah pasal.
+  final void Function(int bookId, int chapter)? onChapterAdvanced;
+
+  /// Terjemahan aktif untuk unduhan/auto-lanjut.
+  String _translationId = 'tb';
+
+  String _karaokeVersion = '';
+
+  bool _advancing = false;
+
+  /// Unduhan pasal berikutnya di latar belakang.
+  Future<void>? _prefetchFuture;
+
+  /// Batas akhir pemutaran satu ayat (detik); 0 = seluruh pasal.
+  double _limitEnd = 0;
+
+  int _limitVerse = 0;
 
   /// Dipanggil setelah app jalan; tes tidak perlu plugin audio.
   void init() {
     _subs.add(
       service.player.positionStream.listen((p) {
-        runInAction(() => position = p);
+        runInAction(() {
+          position = p;
+          if (_limitEnd > 0 && p.inMilliseconds / 1000.0 >= _limitEnd) {
+            // Selesai membaca satu ayat: berhenti dan pertahankan sorotan.
+            final keep = _limitVerse;
+            _limitEnd = 0;
+            _limitVerse = 0;
+            activeVerse = keep;
+            unawaited(service.pause());
+            return;
+          }
+          _syncActiveVerse(p);
+        });
       }),
     );
     _subs.add(
@@ -56,12 +96,95 @@ abstract class _AudioStore with Store {
         (duration <= Duration.zero ||
             position >= duration - const Duration(milliseconds: 250));
     this.position = ended && duration > Duration.zero ? duration : position;
+    _syncActiveVerse(this.position);
     completed = ended;
+    if (ended) {
+      _limitEnd = 0;
+      _limitVerse = 0;
+    }
     this.playing = playing && !ended;
     if (ended && playing) unawaited(service.pause());
+    if (ended && activeBookId > 0) unawaited(_advanceIfPossible());
   }
 
+  /// Lanjut otomatis ke pasal berikutnya; unduh dulu bila belum ada cache.
+  Future<void> _advanceIfPossible() async {
+    if (_advancing) return;
+    final next = nextChapterOf?.call(activeBookId, activeChapter);
+    final service = chapters;
+    if (next == null || service == null) return;
+    _advancing = true;
+    try {
+      // Tunggu prefetch yang mungkin masih berjalan agar tidak unduh dua kali.
+      await _prefetchFuture;
+      await playChapter(
+        translationId: _translationId,
+        bookId: next.$1,
+        chapter: next.$2,
+      );
+      if (activeBookId == next.$1 && activeChapter == next.$2) {
+        onChapterAdvanced?.call(next.$1, next.$2);
+      }
+    } finally {
+      _advancing = false;
+    }
+  }
+
+  /// Unduh pasal berikutnya diam-diam supaya siap saat pasal ini habis.
+  void _startPrefetch() {
+    if (_prefetchFuture != null) return;
+    final next = nextChapterOf?.call(activeBookId, activeChapter);
+    final service = chapters;
+    if (next == null || service == null || audioId.isEmpty) return;
+    _prefetchFuture = _prefetch(next.$1, next.$2, service);
+  }
+
+  Future<void> _prefetch(
+    int bookId,
+    int chapter,
+    AudioChapterService service,
+  ) async {
+    try {
+      if (await service.isCached(
+        audioId: audioId,
+        bookId: bookId,
+        chapter: chapter,
+      )) {
+        return;
+      }
+      await service.downloadChapter(
+        audioId: audioId,
+        karaokeVersion: _karaokeVersion,
+        bookId: bookId,
+        chapter: chapter,
+      );
+    } catch (_) {
+      // Offline atau gagal: auto-lanjut akan mencoba lagi saat pasal habis.
+    } finally {
+      _prefetchFuture = null;
+    }
+  }
+
+  void _syncActiveVerse(Duration p) {
+    activeVerse = verseAt(p, chapterTimings) ?? 0;
+  }
+
+  @action
+  void setFollowAudio(bool value) => followAudio = value;
+
+  @action
+  void resumeFollowing() => followAudio = true;
+
   final AudioService service;
+
+  /// Layanan pasal audio; null pada tes yang tidak menguji unduhan.
+  final AudioChapterService? chapters;
+
+  /// Audio id versi yang sedang dipakai.
+  String audioId = '';
+
+  List<VerseTiming> chapterTimings = const [];
+
   final List<StreamSubscription<Object?>> _subs = [];
 
   @observable
@@ -86,6 +209,26 @@ abstract class _AudioStore with Store {
   /// Kunci media yang sedang dimuat, agar kartu lampiran tahu statusnya.
   @observable
   String? currentKey;
+
+  /// Ayat yang sedang dibacakan pada pasal aktif (0 = tidak ada).
+  @observable
+  int activeVerse = 0;
+
+  /// Daftar ayat menggulir mengikuti audio.
+  @observable
+  bool followAudio = true;
+
+  @observable
+  bool downloading = false;
+
+  @observable
+  double downloadProgress = 0;
+
+  @observable
+  int activeBookId = 0;
+
+  @observable
+  int activeChapter = 0;
 
   /// Muat media tanpa memutar; dipakai saat pengguna menggeser timeline.
   /// Durasi asli baru terisi dari `durationStream` setelah ini selesai.
@@ -170,13 +313,123 @@ abstract class _AudioStore with Store {
     // melanjutkan dari posisi ini, bukan replay dari awal.
     completed = false;
     position = clamped;
+    _syncActiveVerse(clamped);
     await service.seek(clamped);
   }
 
-  /// Audio pasal hanya ada bila paket audio diunduh lebih dulu.
+  /// Pastikan mp3 + timing pasal ada di perangkat; unduh sekali bila belum.
   @action
-  Future<void> playChapter({required int bookId, required int chapter}) =>
-      playKey('audio_${bookId}_$chapter');
+  Future<bool> prepareChapter({
+    required String translationId,
+    required int bookId,
+    required int chapter,
+  }) async {
+    error = null;
+    _translationId = translationId;
+    final service = chapters;
+    if (service == null) {
+      error = 'Audio pasal belum tersedia.';
+      return false;
+    }
+    final source = await service.sourceFor(translationId);
+    if (source == null || !source.hasTimings) {
+      error = 'Terjemahan ini belum punya audio.';
+      return false;
+    }
+    audioId = source.audioId;
+    _karaokeVersion = source.karaokeVersion;
+    final cached = await service.isCached(
+      audioId: source.audioId,
+      bookId: bookId,
+      chapter: chapter,
+    )
+        ? await service.loadCached(
+            audioId: source.audioId,
+            bookId: bookId,
+            chapter: chapter,
+          )
+        : null;
+    if (cached != null) {
+      chapterTimings = cached.verses;
+      return true;
+    }
+    downloading = true;
+    downloadProgress = 0;
+    try {
+      final data = await service.downloadChapter(
+        audioId: source.audioId,
+        karaokeVersion: source.karaokeVersion,
+        bookId: bookId,
+        chapter: chapter,
+        onProgress: (p) => downloadProgress = p,
+      );
+      chapterTimings = data.verses;
+      return true;
+    } catch (_) {
+      error = 'Audio gagal diunduh. Periksa koneksi.';
+      return false;
+    } finally {
+      downloading = false;
+    }
+  }
+
+  @action
+  Future<void> playChapter({
+    required String translationId,
+    required int bookId,
+    required int chapter,
+  }) async {
+    if (!await prepareChapter(
+      translationId: translationId,
+      bookId: bookId,
+      chapter: chapter,
+    )) {
+      return;
+    }
+    activeBookId = bookId;
+    activeChapter = chapter;
+    _limitEnd = 0;
+    _limitVerse = 0;
+    activeVerse = verseAt(Duration.zero, chapterTimings) ?? 0;
+    await playKey(AudioChapterService.audioKey(audioId, bookId, chapter));
+    _startPrefetch();
+  }
+
+  /// Putar hanya satu ayat: mulai di `begin` dan berhenti di `end`.
+  @action
+  Future<void> playVerse({
+    required String translationId,
+    required int bookId,
+    required int chapter,
+    required int verse,
+  }) async {
+    if (!await prepareChapter(
+      translationId: translationId,
+      bookId: bookId,
+      chapter: chapter,
+    )) {
+      return;
+    }
+    final timing = chapterTimings
+        .where((t) => t.verse == verse)
+        .firstOrNull;
+    if (timing == null) {
+      error = 'Ayat ini tidak punya timing audio.';
+      return;
+    }
+    activeBookId = bookId;
+    activeChapter = chapter;
+    _limitVerse = verse;
+    _limitEnd = timing.end;
+    final key = AudioChapterService.audioKey(audioId, bookId, chapter);
+    if (currentKey != key) {
+      await loadKey(key);
+      if (currentKey != key) return;
+    }
+    await seekTo(Duration(milliseconds: (timing.begin * 1000).round()));
+    activeVerse = verse;
+    unawaited(service.resume());
+  }
 
   @action
   Future<void> toggle() =>

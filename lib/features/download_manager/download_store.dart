@@ -1,10 +1,12 @@
 import 'dart:typed_data';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:mobx/mobx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/db/content_db.dart';
 import '../../core/db/db_manager.dart';
+import '../../core/db/user_db.dart';
 import '../../core/db/package_file.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/content_package.dart';
@@ -15,10 +17,16 @@ part 'download_store.g.dart';
 class DownloadStore = _DownloadStore with _$DownloadStore;
 
 abstract class _DownloadStore with Store {
-  _DownloadStore(this.api, this.service, {required this.prefs});
+  _DownloadStore(this.api, this.service, {required this.prefs, this.user}) {
+    activeTranslation = activeTranslationId(prefs);
+    activeVersion = prefs.getInt(contentVersionKey) ?? 0;
+  }
 
   final ApiClient api;
   final DownloadService service;
+
+  /// DB pengguna untuk menyimpan mapping audio; null di tes lama.
+  final UserDb? user;
 
   /// Menyimpan terjemahan aktif dan abreviasinya.
   final SharedPreferences prefs;
@@ -60,6 +68,7 @@ abstract class _DownloadStore with Store {
     activeVersion = prefs.getInt(contentVersionKey) ?? 0;
     try {
       manifest = await api.manifest(translationId: activeTranslation);
+      await _saveAudio(manifest!);
     } catch (e) {
       error = 'Manifest tidak bisa dimuat. Periksa koneksi.';
     } finally {
@@ -151,6 +160,7 @@ abstract class _DownloadStore with Store {
         await _cleanup(oldTranslation, oldVersion);
       }
       done = true;
+      await _saveAudio(m);
       return true;
     } catch (e) {
       error = 'Paket tidak bisa diproses: ${e.runtimeType}';
@@ -159,6 +169,22 @@ abstract class _DownloadStore with Store {
       isLoading = false;
       downloadingId = null;
     }
+  }
+
+  Future<void> _saveAudio(Manifest m) async {
+    final audio = m.audio;
+    final db = user;
+    if (audio == null || db == null) return;
+    await db.saveAudioSource(
+      AudioSourcesCompanion.insert(
+        translationId: m.translationId,
+        audioId: audio.id,
+        name: audio.name,
+        baseUrl: audio.baseUrl,
+        karaokeVersion: audio.karaokeVersion,
+        hasTimings: Value(audio.hasTimings),
+      ),
+    );
   }
 
   Future<bool> _usable(Manifest m, Uint8List bytes) async {

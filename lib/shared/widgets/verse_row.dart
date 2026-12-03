@@ -12,6 +12,7 @@ class VerseRow extends StatelessWidget {
     this.highlightColor,
     this.bookmarked = false,
     this.selected = false,
+    this.active = false,
     this.textScale = 1.0,
     this.onTap,
     this.onLongPress,
@@ -27,6 +28,9 @@ class VerseRow extends StatelessWidget {
   final bool bookmarked;
   final bool selected;
 
+  /// Ayat yang sedang dibacakan audio.
+  final bool active;
+
   /// Faktor zoom teks ayat (1.0 = 100%).
   final double textScale;
 
@@ -36,7 +40,9 @@ class VerseRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final dark = AppTokens.isDark(context);
-    final bg = highlighted
+    final bg = active
+        ? AppTokens.selectedBgOf(context)
+        : highlighted
         ? (dark ? AppTokens.accent : (highlightColor ?? AppTokens.highlight))
         : selected
         ? AppTokens.selectedBgOf(context)
@@ -53,7 +59,14 @@ class VerseRow extends StatelessWidget {
       onLongPress: onLongPress,
       behavior: HitTestBehavior.opaque,
       child: Container(
-        color: bg,
+        decoration: BoxDecoration(
+          color: bg,
+          border: active
+              ? const Border(
+                  left: BorderSide(color: AppTokens.primary, width: 3),
+                )
+              : null,
+        ),
         padding: const EdgeInsets.symmetric(
           horizontal: AppTokens.space16,
           vertical: AppTokens.space4,

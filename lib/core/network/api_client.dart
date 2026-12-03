@@ -1,5 +1,31 @@
 import 'package:dio/dio.dart';
 
+import '../services/audio_chapter.dart';
+
+class ManifestAudio {
+  const ManifestAudio({
+    required this.id,
+    required this.name,
+    required this.baseUrl,
+    required this.karaokeVersion,
+    this.hasTimings = true,
+  });
+
+  final String id;
+  final String name;
+  final String baseUrl;
+  final String karaokeVersion;
+  final bool hasTimings;
+
+  factory ManifestAudio.fromJson(Map<String, dynamic> json) => ManifestAudio(
+    id: '${json['id'] ?? ''}',
+    name: '${json['name'] ?? ''}',
+    baseUrl: '${json['base_url'] ?? ''}',
+    karaokeVersion: '${json['karaoke_version'] ?? ''}',
+    hasTimings: json['has_timings'] != false,
+  );
+}
+
 class Manifest {
   const Manifest({
     required this.translationId,
@@ -11,6 +37,7 @@ class Manifest {
     required this.zipChecksum,
     required this.zipSize,
     required this.dbSchemaVersion,
+    this.audio,
   });
 
   final String translationId;
@@ -22,6 +49,9 @@ class Manifest {
   final String zipChecksum;
   final int zipSize;
   final int dbSchemaVersion;
+
+  /// Sumber audio untuk terjemahan ini; null bila tidak ada.
+  final ManifestAudio? audio;
 
   factory Manifest.fromJson(Map<String, dynamic> json) {
     final t = (json['translation'] ?? const {}) as Map<String, dynamic>;
@@ -36,6 +66,9 @@ class Manifest {
       zipChecksum: '${c['zip_checksum'] ?? ''}',
       zipSize: (c['zip_size'] as num?)?.toInt() ?? 0,
       dbSchemaVersion: (c['db_schema_version'] as num?)?.toInt() ?? 1,
+      audio: json['audio'] is Map<String, dynamic>
+          ? ManifestAudio.fromJson(json['audio'] as Map<String, dynamic>)
+          : null,
     );
   }
 }
@@ -81,6 +114,22 @@ class ApiClient {
       for (final item in items)
         if (item is Map<String, dynamic>) Manifest.fromJson(item),
     ];
+  }
+
+  Future<AudioChapter> audioTimings({
+    required String version,
+    required int bookId,
+    required int chapter,
+  }) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '/api/audio/timings',
+      queryParameters: {
+        'version': version,
+        'book': bookId,
+        'chapter': chapter,
+      },
+    );
+    return AudioChapter.fromJson(res.data ?? <String, dynamic>{});
   }
 
   Future<List<int>> download(String path) async {

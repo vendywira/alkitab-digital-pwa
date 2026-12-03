@@ -2231,6 +2231,484 @@ class NoteReferencesCompanion extends UpdateCompanion<NoteReferenceRow> {
   }
 }
 
+class $AudioSourcesTable extends AudioSources
+    with TableInfo<$AudioSourcesTable, AudioSourceRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $AudioSourcesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _translationIdMeta = const VerificationMeta(
+    'translationId',
+  );
+  @override
+  late final GeneratedColumn<String> translationId = GeneratedColumn<String>(
+    'translation_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _audioIdMeta = const VerificationMeta(
+    'audioId',
+  );
+  @override
+  late final GeneratedColumn<String> audioId = GeneratedColumn<String>(
+    'audio_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _baseUrlMeta = const VerificationMeta(
+    'baseUrl',
+  );
+  @override
+  late final GeneratedColumn<String> baseUrl = GeneratedColumn<String>(
+    'base_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _karaokeVersionMeta = const VerificationMeta(
+    'karaokeVersion',
+  );
+  @override
+  late final GeneratedColumn<String> karaokeVersion = GeneratedColumn<String>(
+    'karaoke_version',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hasTimingsMeta = const VerificationMeta(
+    'hasTimings',
+  );
+  @override
+  late final GeneratedColumn<bool> hasTimings = GeneratedColumn<bool>(
+    'has_timings',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("has_timings" IN (0, 1))',
+    ),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta(
+    'updatedAt',
+  );
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+    defaultValue: currentDateAndTime,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    translationId,
+    audioId,
+    name,
+    baseUrl,
+    karaokeVersion,
+    hasTimings,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'audio_sources';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<AudioSourceRow> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('translation_id')) {
+      context.handle(
+        _translationIdMeta,
+        translationId.isAcceptableOrUnknown(
+          data['translation_id']!,
+          _translationIdMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_translationIdMeta);
+    }
+    if (data.containsKey('audio_id')) {
+      context.handle(
+        _audioIdMeta,
+        audioId.isAcceptableOrUnknown(data['audio_id']!, _audioIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_audioIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('base_url')) {
+      context.handle(
+        _baseUrlMeta,
+        baseUrl.isAcceptableOrUnknown(data['base_url']!, _baseUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_baseUrlMeta);
+    }
+    if (data.containsKey('karaoke_version')) {
+      context.handle(
+        _karaokeVersionMeta,
+        karaokeVersion.isAcceptableOrUnknown(
+          data['karaoke_version']!,
+          _karaokeVersionMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_karaokeVersionMeta);
+    }
+    if (data.containsKey('has_timings')) {
+      context.handle(
+        _hasTimingsMeta,
+        hasTimings.isAcceptableOrUnknown(data['has_timings']!, _hasTimingsMeta),
+      );
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(
+        _updatedAtMeta,
+        updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {translationId};
+  @override
+  AudioSourceRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return AudioSourceRow(
+      translationId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}translation_id'],
+      )!,
+      audioId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}audio_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      baseUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}base_url'],
+      )!,
+      karaokeVersion: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}karaoke_version'],
+      )!,
+      hasTimings: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}has_timings'],
+      )!,
+      updatedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}updated_at'],
+      )!,
+    );
+  }
+
+  @override
+  $AudioSourcesTable createAlias(String alias) {
+    return $AudioSourcesTable(attachedDatabase, alias);
+  }
+}
+
+class AudioSourceRow extends DataClass implements Insertable<AudioSourceRow> {
+  final String translationId;
+  final String audioId;
+  final String name;
+  final String baseUrl;
+  final String karaokeVersion;
+  final bool hasTimings;
+  final DateTime updatedAt;
+  const AudioSourceRow({
+    required this.translationId,
+    required this.audioId,
+    required this.name,
+    required this.baseUrl,
+    required this.karaokeVersion,
+    required this.hasTimings,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['translation_id'] = Variable<String>(translationId);
+    map['audio_id'] = Variable<String>(audioId);
+    map['name'] = Variable<String>(name);
+    map['base_url'] = Variable<String>(baseUrl);
+    map['karaoke_version'] = Variable<String>(karaokeVersion);
+    map['has_timings'] = Variable<bool>(hasTimings);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  AudioSourcesCompanion toCompanion(bool nullToAbsent) {
+    return AudioSourcesCompanion(
+      translationId: Value(translationId),
+      audioId: Value(audioId),
+      name: Value(name),
+      baseUrl: Value(baseUrl),
+      karaokeVersion: Value(karaokeVersion),
+      hasTimings: Value(hasTimings),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory AudioSourceRow.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return AudioSourceRow(
+      translationId: serializer.fromJson<String>(json['translationId']),
+      audioId: serializer.fromJson<String>(json['audioId']),
+      name: serializer.fromJson<String>(json['name']),
+      baseUrl: serializer.fromJson<String>(json['baseUrl']),
+      karaokeVersion: serializer.fromJson<String>(json['karaokeVersion']),
+      hasTimings: serializer.fromJson<bool>(json['hasTimings']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'translationId': serializer.toJson<String>(translationId),
+      'audioId': serializer.toJson<String>(audioId),
+      'name': serializer.toJson<String>(name),
+      'baseUrl': serializer.toJson<String>(baseUrl),
+      'karaokeVersion': serializer.toJson<String>(karaokeVersion),
+      'hasTimings': serializer.toJson<bool>(hasTimings),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  AudioSourceRow copyWith({
+    String? translationId,
+    String? audioId,
+    String? name,
+    String? baseUrl,
+    String? karaokeVersion,
+    bool? hasTimings,
+    DateTime? updatedAt,
+  }) => AudioSourceRow(
+    translationId: translationId ?? this.translationId,
+    audioId: audioId ?? this.audioId,
+    name: name ?? this.name,
+    baseUrl: baseUrl ?? this.baseUrl,
+    karaokeVersion: karaokeVersion ?? this.karaokeVersion,
+    hasTimings: hasTimings ?? this.hasTimings,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  AudioSourceRow copyWithCompanion(AudioSourcesCompanion data) {
+    return AudioSourceRow(
+      translationId: data.translationId.present
+          ? data.translationId.value
+          : this.translationId,
+      audioId: data.audioId.present ? data.audioId.value : this.audioId,
+      name: data.name.present ? data.name.value : this.name,
+      baseUrl: data.baseUrl.present ? data.baseUrl.value : this.baseUrl,
+      karaokeVersion: data.karaokeVersion.present
+          ? data.karaokeVersion.value
+          : this.karaokeVersion,
+      hasTimings: data.hasTimings.present
+          ? data.hasTimings.value
+          : this.hasTimings,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AudioSourceRow(')
+          ..write('translationId: $translationId, ')
+          ..write('audioId: $audioId, ')
+          ..write('name: $name, ')
+          ..write('baseUrl: $baseUrl, ')
+          ..write('karaokeVersion: $karaokeVersion, ')
+          ..write('hasTimings: $hasTimings, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    translationId,
+    audioId,
+    name,
+    baseUrl,
+    karaokeVersion,
+    hasTimings,
+    updatedAt,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is AudioSourceRow &&
+          other.translationId == this.translationId &&
+          other.audioId == this.audioId &&
+          other.name == this.name &&
+          other.baseUrl == this.baseUrl &&
+          other.karaokeVersion == this.karaokeVersion &&
+          other.hasTimings == this.hasTimings &&
+          other.updatedAt == this.updatedAt);
+}
+
+class AudioSourcesCompanion extends UpdateCompanion<AudioSourceRow> {
+  final Value<String> translationId;
+  final Value<String> audioId;
+  final Value<String> name;
+  final Value<String> baseUrl;
+  final Value<String> karaokeVersion;
+  final Value<bool> hasTimings;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const AudioSourcesCompanion({
+    this.translationId = const Value.absent(),
+    this.audioId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.baseUrl = const Value.absent(),
+    this.karaokeVersion = const Value.absent(),
+    this.hasTimings = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  AudioSourcesCompanion.insert({
+    required String translationId,
+    required String audioId,
+    required String name,
+    required String baseUrl,
+    required String karaokeVersion,
+    this.hasTimings = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : translationId = Value(translationId),
+       audioId = Value(audioId),
+       name = Value(name),
+       baseUrl = Value(baseUrl),
+       karaokeVersion = Value(karaokeVersion);
+  static Insertable<AudioSourceRow> custom({
+    Expression<String>? translationId,
+    Expression<String>? audioId,
+    Expression<String>? name,
+    Expression<String>? baseUrl,
+    Expression<String>? karaokeVersion,
+    Expression<bool>? hasTimings,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (translationId != null) 'translation_id': translationId,
+      if (audioId != null) 'audio_id': audioId,
+      if (name != null) 'name': name,
+      if (baseUrl != null) 'base_url': baseUrl,
+      if (karaokeVersion != null) 'karaoke_version': karaokeVersion,
+      if (hasTimings != null) 'has_timings': hasTimings,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  AudioSourcesCompanion copyWith({
+    Value<String>? translationId,
+    Value<String>? audioId,
+    Value<String>? name,
+    Value<String>? baseUrl,
+    Value<String>? karaokeVersion,
+    Value<bool>? hasTimings,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return AudioSourcesCompanion(
+      translationId: translationId ?? this.translationId,
+      audioId: audioId ?? this.audioId,
+      name: name ?? this.name,
+      baseUrl: baseUrl ?? this.baseUrl,
+      karaokeVersion: karaokeVersion ?? this.karaokeVersion,
+      hasTimings: hasTimings ?? this.hasTimings,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (translationId.present) {
+      map['translation_id'] = Variable<String>(translationId.value);
+    }
+    if (audioId.present) {
+      map['audio_id'] = Variable<String>(audioId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (baseUrl.present) {
+      map['base_url'] = Variable<String>(baseUrl.value);
+    }
+    if (karaokeVersion.present) {
+      map['karaoke_version'] = Variable<String>(karaokeVersion.value);
+    }
+    if (hasTimings.present) {
+      map['has_timings'] = Variable<bool>(hasTimings.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('AudioSourcesCompanion(')
+          ..write('translationId: $translationId, ')
+          ..write('audioId: $audioId, ')
+          ..write('name: $name, ')
+          ..write('baseUrl: $baseUrl, ')
+          ..write('karaokeVersion: $karaokeVersion, ')
+          ..write('hasTimings: $hasTimings, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $SettingsTable extends Settings
     with TableInfo<$SettingsTable, SettingRow> {
   @override
@@ -2855,6 +3333,7 @@ abstract class _$UserDb extends GeneratedDatabase {
   late final $NoteTagsTable noteTags = $NoteTagsTable(this);
   late final $AttachmentsTable attachments = $AttachmentsTable(this);
   late final $NoteReferencesTable noteReferences = $NoteReferencesTable(this);
+  late final $AudioSourcesTable audioSources = $AudioSourcesTable(this);
   late final $SettingsTable settings = $SettingsTable(this);
   late final $SyncLogsTable syncLogs = $SyncLogsTable(this);
   @override
@@ -2869,6 +3348,7 @@ abstract class _$UserDb extends GeneratedDatabase {
     noteTags,
     attachments,
     noteReferences,
+    audioSources,
     settings,
     syncLogs,
   ];
@@ -4106,6 +4586,250 @@ typedef $$NoteReferencesTableProcessedTableManager =
       NoteReferenceRow,
       PrefetchHooks Function()
     >;
+typedef $$AudioSourcesTableCreateCompanionBuilder =
+    AudioSourcesCompanion Function({
+      required String translationId,
+      required String audioId,
+      required String name,
+      required String baseUrl,
+      required String karaokeVersion,
+      Value<bool> hasTimings,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+typedef $$AudioSourcesTableUpdateCompanionBuilder =
+    AudioSourcesCompanion Function({
+      Value<String> translationId,
+      Value<String> audioId,
+      Value<String> name,
+      Value<String> baseUrl,
+      Value<String> karaokeVersion,
+      Value<bool> hasTimings,
+      Value<DateTime> updatedAt,
+      Value<int> rowid,
+    });
+
+class $$AudioSourcesTableFilterComposer
+    extends Composer<_$UserDb, $AudioSourcesTable> {
+  $$AudioSourcesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get translationId => $composableBuilder(
+    column: $table.translationId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get audioId => $composableBuilder(
+    column: $table.audioId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get baseUrl => $composableBuilder(
+    column: $table.baseUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get karaokeVersion => $composableBuilder(
+    column: $table.karaokeVersion,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get hasTimings => $composableBuilder(
+    column: $table.hasTimings,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$AudioSourcesTableOrderingComposer
+    extends Composer<_$UserDb, $AudioSourcesTable> {
+  $$AudioSourcesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get translationId => $composableBuilder(
+    column: $table.translationId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get audioId => $composableBuilder(
+    column: $table.audioId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get baseUrl => $composableBuilder(
+    column: $table.baseUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get karaokeVersion => $composableBuilder(
+    column: $table.karaokeVersion,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get hasTimings => $composableBuilder(
+    column: $table.hasTimings,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
+    column: $table.updatedAt,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$AudioSourcesTableAnnotationComposer
+    extends Composer<_$UserDb, $AudioSourcesTable> {
+  $$AudioSourcesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get translationId => $composableBuilder(
+    column: $table.translationId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get audioId =>
+      $composableBuilder(column: $table.audioId, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get baseUrl =>
+      $composableBuilder(column: $table.baseUrl, builder: (column) => column);
+
+  GeneratedColumn<String> get karaokeVersion => $composableBuilder(
+    column: $table.karaokeVersion,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get hasTimings => $composableBuilder(
+    column: $table.hasTimings,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+}
+
+class $$AudioSourcesTableTableManager
+    extends
+        RootTableManager<
+          _$UserDb,
+          $AudioSourcesTable,
+          AudioSourceRow,
+          $$AudioSourcesTableFilterComposer,
+          $$AudioSourcesTableOrderingComposer,
+          $$AudioSourcesTableAnnotationComposer,
+          $$AudioSourcesTableCreateCompanionBuilder,
+          $$AudioSourcesTableUpdateCompanionBuilder,
+          (
+            AudioSourceRow,
+            BaseReferences<_$UserDb, $AudioSourcesTable, AudioSourceRow>,
+          ),
+          AudioSourceRow,
+          PrefetchHooks Function()
+        > {
+  $$AudioSourcesTableTableManager(_$UserDb db, $AudioSourcesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$AudioSourcesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$AudioSourcesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$AudioSourcesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> translationId = const Value.absent(),
+                Value<String> audioId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> baseUrl = const Value.absent(),
+                Value<String> karaokeVersion = const Value.absent(),
+                Value<bool> hasTimings = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AudioSourcesCompanion(
+                translationId: translationId,
+                audioId: audioId,
+                name: name,
+                baseUrl: baseUrl,
+                karaokeVersion: karaokeVersion,
+                hasTimings: hasTimings,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String translationId,
+                required String audioId,
+                required String name,
+                required String baseUrl,
+                required String karaokeVersion,
+                Value<bool> hasTimings = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => AudioSourcesCompanion.insert(
+                translationId: translationId,
+                audioId: audioId,
+                name: name,
+                baseUrl: baseUrl,
+                karaokeVersion: karaokeVersion,
+                hasTimings: hasTimings,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$AudioSourcesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$UserDb,
+      $AudioSourcesTable,
+      AudioSourceRow,
+      $$AudioSourcesTableFilterComposer,
+      $$AudioSourcesTableOrderingComposer,
+      $$AudioSourcesTableAnnotationComposer,
+      $$AudioSourcesTableCreateCompanionBuilder,
+      $$AudioSourcesTableUpdateCompanionBuilder,
+      (
+        AudioSourceRow,
+        BaseReferences<_$UserDb, $AudioSourcesTable, AudioSourceRow>,
+      ),
+      AudioSourceRow,
+      PrefetchHooks Function()
+    >;
 typedef $$SettingsTableCreateCompanionBuilder =
     SettingsCompanion Function({
       required String settingKey,
@@ -4469,6 +5193,8 @@ class $UserDbManager {
       $$AttachmentsTableTableManager(_db, _db.attachments);
   $$NoteReferencesTableTableManager get noteReferences =>
       $$NoteReferencesTableTableManager(_db, _db.noteReferences);
+  $$AudioSourcesTableTableManager get audioSources =>
+      $$AudioSourcesTableTableManager(_db, _db.audioSources);
   $$SettingsTableTableManager get settings =>
       $$SettingsTableTableManager(_db, _db.settings);
   $$SyncLogsTableTableManager get syncLogs =>

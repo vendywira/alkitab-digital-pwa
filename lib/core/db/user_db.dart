@@ -75,6 +75,20 @@ class NoteReferences extends Table {
   IntColumn get position => integer().nullable()();
 }
 
+@DataClassName('AudioSourceRow')
+class AudioSources extends Table {
+  TextColumn get translationId => text()();
+  TextColumn get audioId => text()();
+  TextColumn get name => text()();
+  TextColumn get baseUrl => text()();
+  TextColumn get karaokeVersion => text()();
+  BoolColumn get hasTimings => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
+
+  @override
+  Set<Column> get primaryKey => {translationId};
+}
+
 @DataClassName('SettingRow')
 class Settings extends Table {
   TextColumn get settingKey => text().named('key')();
@@ -104,6 +118,7 @@ class SyncLogs extends Table {
     NoteTags,
     Attachments,
     NoteReferences,
+    AudioSources,
     Settings,
     SyncLogs,
   ],
@@ -112,7 +127,7 @@ class UserDb extends _$UserDb {
   UserDb(super.e);
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -141,6 +156,9 @@ class UserDb extends _$UserDb {
             ),
           );
         }
+      }
+      if (from < 6) {
+        await m.createTable(audioSources);
       }
     },
   );
@@ -346,6 +364,14 @@ class UserDb extends _$UserDb {
       await into(noteReferences).insertOnConflictUpdate(r);
     }
   }
+
+  Future<void> saveAudioSource(AudioSourcesCompanion row) =>
+      into(audioSources).insertOnConflictUpdate(row);
+
+  Future<AudioSourceRow?> audioSourceFor(String translationId) =>
+      (select(audioSources)
+            ..where((a) => a.translationId.equals(translationId)))
+          .getSingleOrNull();
 
   Future<String?> setting(String key) async {
     final row = await (select(
