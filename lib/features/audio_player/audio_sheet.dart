@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 
@@ -25,6 +27,15 @@ Future<void> showAudioSheet(
           .map((b) => b.name)
           .firstOrNull ??
       scope.bible.title;
+  // Unduh di latar sejak sheet dibuka supaya saat tombol play ditekan audio
+  // sudah lokal (play setelah unduhan panjang bisa ditolak kebijakan autoplay).
+  unawaited(
+    store.prepareChapter(
+      translationId: scope.downloads.activeTranslation,
+      bookId: targetBook,
+      chapter: targetChapter,
+    ),
+  );
   return showAppSheet<void>(
     context,
     title: 'Audio Pasal',
@@ -103,9 +114,10 @@ Future<void> showAudioSheet(
                     targetChapter,
                   );
                   final ended =
-                      store.completed ||
-                      (store.duration > Duration.zero &&
-                          store.position >= store.duration);
+                      store.currentKey == key &&
+                      (store.completed ||
+                          (store.duration > Duration.zero &&
+                              store.position >= store.duration));
                   if (ended) {
                     // Selesai: putar ulang dari awal, jangan lanjut dari akhir.
                     await store.toggleKey(key, mime: 'audio/mpeg');
@@ -131,7 +143,15 @@ Future<void> showAudioSheet(
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
-                    store.playing ? Icons.pause : Icons.play_arrow,
+                    store.playing &&
+                            store.currentKey ==
+                                AudioChapterService.audioKey(
+                                  store.audioId,
+                                  targetBook,
+                                  targetChapter,
+                                )
+                        ? Icons.pause
+                        : Icons.play_arrow,
                     size: 30,
                     color: Colors.white,
                   ),

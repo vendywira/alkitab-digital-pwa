@@ -81,6 +81,7 @@ class AudioChapterService {
       },
     );
     final mp3 = Uint8List.fromList(res.data ?? const []);
+    if (mp3.isEmpty) throw StateError('audio kosong');
     await storage.saveFile(audioKey(audioId, bookId, chapter), mp3);
     await storage.saveFile(
       timingKey(audioId, bookId, chapter),

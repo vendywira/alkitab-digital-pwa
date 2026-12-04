@@ -35,6 +35,9 @@ abstract class _AudioStore with Store {
   /// Unduhan pasal berikutnya di latar belakang.
   Future<void>? _prefetchFuture;
 
+  /// Unduhan pasal yang sedang berjalan, agar tidak dobel.
+  final Map<String, Future<bool>> _preparing = {};
+
   /// Batas akhir pemutaran satu ayat (detik); 0 = seluruh pasal.
   double _limitEnd = 0;
 
@@ -44,19 +47,7 @@ abstract class _AudioStore with Store {
   void init() {
     _subs.add(
       service.player.positionStream.listen((p) {
-        runInAction(() {
-          position = p;
-          if (_limitEnd > 0 && p.inMilliseconds / 1000.0 >= _limitEnd) {
-            // Selesai membaca satu ayat: berhenti dan pertahankan sorotan.
-            final keep = _limitVerse;
-            _limitEnd = 0;
-            _limitVerse = 0;
-            activeVerse = keep;
-            unawaited(service.pause());
-            return;
-          }
-          _syncActiveVerse(p);
-        });
+        runInAction(() => _applyPosition(p));
       }),
     );
     _subs.add(
@@ -74,6 +65,28 @@ abstract class _AudioStore with Store {
         );
       }),
     );
+    // posisiStream di sebagian browser jarang terpicu; polling ringan
+    // memastikan sorotan & gulir tetap mengikuti audio.
+    _ticker = Timer.periodic(const Duration(milliseconds: 300), (_) {
+      if (!playing) return;
+      final p = service.player.position;
+      if (p == position) return;
+      runInAction(() => _applyPosition(p));
+    });
+  }
+
+  void _applyPosition(Duration p) {
+    position = p;
+    if (_limitEnd > 0 && p.inMilliseconds / 1000.0 >= _limitEnd) {
+      // Selesai membaca satu ayat: berhenti dan pertahankan sorotan.
+      final keep = _limitVerse;
+      _limitEnd = 0;
+      _limitVerse = 0;
+      activeVerse = keep;
+      unawaited(service.pause());
+      return;
+    }
+    _syncActiveVerse(p);
   }
 
   /// Selaraskan state UI dari event pemutar.
@@ -186,6 +199,7 @@ abstract class _AudioStore with Store {
   List<VerseTiming> chapterTimings = const [];
 
   final List<StreamSubscription<Object?>> _subs = [];
+  Timer? _ticker;
 
   @observable
   bool playing = false;
@@ -318,8 +332,26 @@ abstract class _AudioStore with Store {
   }
 
   /// Pastikan mp3 + timing pasal ada di perangkat; unduh sekali bila belum.
+  /// Panggilan ganda untuk pasal yang sama memakai unduhan yang sama.
   @action
   Future<bool> prepareChapter({
+    required String translationId,
+    required int bookId,
+    required int chapter,
+  }) {
+    final key = '$translationId:$bookId:$chapter';
+    final existing = _preparing[key];
+    if (existing != null) return existing;
+    final future = _prepareChapter(
+      translationId: translationId,
+      bookId: bookId,
+      chapter: chapter,
+    );
+    _preparing[key] = future;
+    return future.whenComplete(() => _preparing.remove(key));
+  }
+
+  Future<bool> _prepareChapter({
     required String translationId,
     required int bookId,
     required int chapter,
@@ -388,6 +420,7 @@ abstract class _AudioStore with Store {
     }
     activeBookId = bookId;
     activeChapter = chapter;
+    followAudio = true;
     _limitEnd = 0;
     _limitVerse = 0;
     activeVerse = verseAt(Duration.zero, chapterTimings) ?? 0;
@@ -419,6 +452,7 @@ abstract class _AudioStore with Store {
     }
     activeBookId = bookId;
     activeChapter = chapter;
+    followAudio = true;
     _limitVerse = verse;
     _limitEnd = timing.end;
     final key = AudioChapterService.audioKey(audioId, bookId, chapter);
@@ -450,6 +484,7 @@ abstract class _AudioStore with Store {
   }
 
   void dispose() {
+    _ticker?.cancel();
     for (final s in _subs) {
       s.cancel();
     }

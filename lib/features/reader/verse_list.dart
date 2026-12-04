@@ -16,8 +16,10 @@ class VerseList extends StatefulWidget {
     this.onLongPressVerse,
     this.onChapterVisible,
     this.onLoadMore,
+    this.onLoadPrevious,
     this.hasMore = false,
     this.focusVerse = 0,
+    this.focusChapter = 0,
     this.focusToken = 0,
     this.activeVerse = 0,
     this.activeChapter = 0,
@@ -45,11 +47,17 @@ class VerseList extends StatefulWidget {
   /// Dipanggil saat guliran mendekati ayat terakhir.
   final VoidCallback? onLoadMore;
 
+  /// Muat pasal sebelumnya saat pengguna menggulir ke atas; null di awal ALkitab.
+  final Future<bool> Function()? onLoadPrevious;
+
   /// Masih ada pasal setelah yang terakhir dimuat.
   final bool hasMore;
 
   /// Ayat yang dibawa ke urutan teratas layar (0 = tidak ada).
   final int focusVerse;
+
+  /// Pasal dari ayat fokus; 0 = pasal mana pun yang cocok.
+  final int focusChapter;
 
   /// Berubah setiap ada permintaan fokus baru, walau ayatnya sama.
   final int focusToken;
@@ -84,6 +92,11 @@ class _Pericope {
 
 class _VerseListState extends State<VerseList> {
   final _keys = <int, GlobalKey>{};
+  final _controller = ScrollController();
+  bool _requestingPrevious = false;
+
+  /// Menahan pembaruan breadcrumb saat daftar bergeser karena prepend.
+  bool _suppressChapterReport = false;
 
   int _handledToken = 0;
   String? _visibleChapterKey;
@@ -109,6 +122,12 @@ class _VerseListState extends State<VerseList> {
       _revealPending = true;
       _scheduleReveal();
     }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
   }
 
   @override
@@ -144,7 +163,12 @@ class _VerseListState extends State<VerseList> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final focusId = widget.verses
-          .where((v) => v.verse == widget.focusVerse)
+          .where(
+            (v) =>
+                v.verse == widget.focusVerse &&
+                (widget.focusChapter == 0 ||
+                    v.chapter == widget.focusChapter),
+          )
           .map((v) => v.id)
           .firstOrNull;
       final target = focusId == null ? null : _keys[focusId]?.currentContext;
@@ -213,6 +237,13 @@ class _VerseListState extends State<VerseList> {
       widget.onFollowAudio?.call(false);
     }
     _reportVisibleChapter();
+    if (widget.onLoadPrevious != null &&
+        notification.metrics.extentBefore <= 0 &&
+        (notification is OverscrollNotification ||
+            (notification is ScrollUpdateNotification &&
+                (notification.scrollDelta ?? 0) < 0))) {
+      _requestPrevious();
+    }
     if (widget.hasMore && notification.metrics.extentAfter < 320) {
       _requestMore();
     }
@@ -223,6 +254,7 @@ class _VerseListState extends State<VerseList> {
   /// penanda pasal, karena baris di area terlihat selalu ter-mount sedangkan
   /// penanda bisa sudah dilepas dari pohon widget.
   void _reportVisibleChapter() {
+    if (_suppressChapterReport) return;
     int? bookId;
     int? chapter;
     int? fallbackBook;
@@ -258,6 +290,69 @@ class _VerseListState extends State<VerseList> {
       widget.onLoadMore?.call();
     } finally {
       _requestingMore = false;
+    }
+  }
+
+  /// Ayat teratas yang masih terlihat, dipakai sebagai jangkar posisi.
+  int? _topVisibleVerseId() {
+    for (final v in widget.verses) {
+      final ctx = _keys[v.id]?.currentContext;
+      if (ctx == null) continue;
+      final box = ctx.findRenderObject();
+      if (box is! RenderBox || !box.hasSize) continue;
+      if (box.localToGlobal(Offset.zero).dy >= 0) return v.id;
+    }
+    return null;
+  }
+
+  double? _globalTopOf(int? verseId) {
+    if (verseId == null) return null;
+    final ctx = _keys[verseId]?.currentContext;
+    if (ctx == null) return null;
+    final box = ctx.findRenderObject();
+    if (box is! RenderBox || !box.hasSize) return null;
+    return box.localToGlobal(Offset.zero).dy;
+  }
+
+  /// Muat pasal sebelumnya tanpa membuat isi yang sedang dilihat melompat.
+  ///
+  /// Offset daftar disesuaikan memakai posisi layar ayat jangkar, bukan
+  /// `maxScrollExtent` (estimasi ListView bisa berubah saat item ditambah).
+  Future<void> _requestPrevious() async {
+    if (_requestingPrevious) return;
+    final load = widget.onLoadPrevious;
+    if (load == null) return;
+    _requestingPrevious = true;
+    _suppressChapterReport = true;
+    try {
+      // Bangun semua baris agar ayat jangkar tetap punya context.
+      if (!_revealPending) {
+        setState(() => _revealPending = true);
+        await WidgetsBinding.instance.endOfFrame;
+      }
+      final anchorId = _topVisibleVerseId();
+      final beforeTop = _globalTopOf(anchorId);
+      final added = await load();
+      if (!added || !mounted) return;
+      await WidgetsBinding.instance.endOfFrame;
+      final afterTop = _globalTopOf(anchorId);
+      if (_controller.hasClients && beforeTop != null && afterTop != null) {
+        final pos = _controller.position;
+        pos.jumpTo(
+          (pos.pixels + (afterTop - beforeTop)).clamp(
+            pos.minScrollExtent,
+            pos.maxScrollExtent,
+          ),
+        );
+        await WidgetsBinding.instance.endOfFrame;
+      }
+    } finally {
+      _suppressChapterReport = false;
+      if (mounted) {
+        _reportVisibleChapter();
+        setState(() => _revealPending = false);
+      }
+      _requestingPrevious = false;
     }
   }
 
@@ -301,6 +396,7 @@ class _VerseListState extends State<VerseList> {
     return NotificationListener<ScrollNotification>(
       onNotification: _onScroll,
       child: ListView.builder(
+        controller: _controller,
         padding: EdgeInsets.zero,
         physics: widget.physics,
         cacheExtent: _revealPending ? _buildAllExtent : null,

@@ -147,6 +147,24 @@ mixin _$BibleStore on _BibleStore, Store {
     });
   }
 
+  late final _$focusChapterAtom = Atom(
+    name: '_BibleStore.focusChapter',
+    context: context,
+  );
+
+  @override
+  int get focusChapter {
+    _$focusChapterAtom.reportRead();
+    return super.focusChapter;
+  }
+
+  @override
+  set focusChapter(int value) {
+    _$focusChapterAtom.reportWrite(value, super.focusChapter, () {
+      super.focusChapter = value;
+    });
+  }
+
   late final _$focusTokenAtom = Atom(
     name: '_BibleStore.focusToken',
     context: context,
@@ -295,6 +313,18 @@ mixin _$BibleStore on _BibleStore, Store {
     return _$appendNextChapterAsyncAction.run(() => super.appendNextChapter());
   }
 
+  late final _$prependPreviousChapterAsyncAction = AsyncAction(
+    '_BibleStore.prependPreviousChapter',
+    context: context,
+  );
+
+  @override
+  Future<bool> prependPreviousChapter() {
+    return _$prependPreviousChapterAsyncAction.run(
+      () => super.prependPreviousChapter(),
+    );
+  }
+
   late final _$openVerseAsyncAction = AsyncAction(
     '_BibleStore.openVerse',
     context: context,
@@ -401,6 +431,7 @@ translation: ${translation},
 rangeStart: ${rangeStart},
 rangeEnd: ${rangeEnd},
 focusVerse: ${focusVerse},
+focusChapter: ${focusChapter},
 focusToken: ${focusToken},
 multiSelect: ${multiSelect},
 selectionAnchor: ${selectionAnchor},

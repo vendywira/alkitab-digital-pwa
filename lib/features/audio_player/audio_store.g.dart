@@ -335,6 +335,28 @@ mixin _$AudioStore on _AudioStore, Store {
     );
   }
 
+  late final _$playVerseAsyncAction = AsyncAction(
+    '_AudioStore.playVerse',
+    context: context,
+  );
+
+  @override
+  Future<void> playVerse({
+    required String translationId,
+    required int bookId,
+    required int chapter,
+    required int verse,
+  }) {
+    return _$playVerseAsyncAction.run(
+      () => super.playVerse(
+        translationId: translationId,
+        bookId: bookId,
+        chapter: chapter,
+        verse: verse,
+      ),
+    );
+  }
+
   late final _$cycleSpeedAsyncAction = AsyncAction(
     '_AudioStore.cycleSpeed',
     context: context,

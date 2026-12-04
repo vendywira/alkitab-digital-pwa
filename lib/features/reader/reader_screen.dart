@@ -235,8 +235,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   },
                                   onChapterVisible: bible.showChapter,
                                   onLoadMore: bible.appendNextChapter,
+                                  onLoadPrevious: bible.hasPreviousChapter
+                                      ? bible.prependPreviousChapter
+                                      : null,
                                   hasMore: bible.hasNextChapter,
                                   focusVerse: bible.focusVerse,
+                                  focusChapter: bible.focusChapter,
                                   focusToken: bible.focusToken,
                                   activeVerse: audioHere
                                       ? scope.audio.activeVerse

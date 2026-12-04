@@ -42,6 +42,10 @@ abstract class _BibleStore with Store {
   @observable
   int focusVerse = 0;
 
+  /// Pasal dari [focusVerse]; 0 = pasal mana pun.
+  @observable
+  int focusChapter = 0;
+
   /// Dinaikkan setiap kali ada permintaan fokus, termasuk untuk ayat yang sama.
   @observable
   int focusToken = 0;
@@ -107,6 +111,7 @@ abstract class _BibleStore with Store {
     rangeStart = 0;
     rangeEnd = 0;
     focusVerse = 0;
+    focusChapter = 0;
     multiSelect = false;
     selectionAnchor = 0;
     selectionBookId = bookId;
@@ -146,6 +151,33 @@ abstract class _BibleStore with Store {
     } finally {
       appending = false;
     }
+  }
+
+  /// Muat pasal sebelum ayat pertama yang sedang tampil (gulir ke atas).
+  @action
+  Future<bool> prependPreviousChapter() async {
+    if (isLoading || appending || verses.isEmpty) return false;
+    final first = verses.first;
+    final target = _shift(first.bookId, first.chapter, -1);
+    if (target == null) return false;
+    appending = true;
+    try {
+      final before = await db.chapterVerses(target.$1, target.$2);
+      if (before.isEmpty) return false;
+      verses.insertAll(0, before);
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      appending = false;
+    }
+  }
+
+  /// Apakah masih ada pasal sebelum yang pertama dimuat.
+  bool get hasPreviousChapter {
+    if (verses.isEmpty) return false;
+    final first = verses.first;
+    return _shift(first.bookId, first.chapter, -1) != null;
   }
 
   /// Apakah masih ada pasal setelah yang terakhir dimuat.
@@ -193,6 +225,8 @@ abstract class _BibleStore with Store {
   @action
   Future<void> openVerse(int newBookId, int newChapter, int verse) async {
     await open(newBookId, newChapter);
+    // Pasal sebelumnya ikut dimuat di atas agar bisa digulir ke belakang.
+    await prependPreviousChapter();
     rangeStart = verse;
     rangeEnd = verse;
     _focusOn(verse);
@@ -239,6 +273,7 @@ abstract class _BibleStore with Store {
   @action
   void _focusOn(int verse) {
     focusVerse = verse;
+    focusChapter = chapter;
     focusToken++;
   }
 
@@ -279,8 +314,10 @@ abstract class _BibleStore with Store {
     final book = books.where((b) => b.name == name).firstOrNull;
     if (book == null) return;
     await open(book.id, ref.chapter);
+    await prependPreviousChapter();
     rangeStart = ref.wholeChapter ? 0 : ref.startVerse;
     rangeEnd = ref.wholeChapter ? 0 : ref.endVerse;
-    if (!ref.wholeChapter) _focusOn(ref.startVerse);
+    // Fokus ke ayat awal pasal ini supaya tidak mendarat di pasal sebelumnya.
+    _focusOn(ref.wholeChapter ? 1 : ref.startVerse);
   }
 }
