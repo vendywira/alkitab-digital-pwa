@@ -139,11 +139,16 @@ class _ReaderScreenState extends State<ReaderScreen> {
           for (final h in scope.highlights.highlights)
             h.verseId: swatchColor(h.color),
         };
-        // Audio hanya menyorot ayat bila pasal yang diputar sama dengan
-        // pasal yang sedang tampil.
+        // Audio boleh menyorot selama pasal yang diputar termuat di daftar.
+        // Jangan bergantung pada breadcrumb: guliran transien bisa sempat
+        // menunjuk pasal sebelumnya dan mematikan sorotan/gulir audio.
         final audioHere =
-            scope.audio.activeBookId == bible.bookId &&
-            scope.audio.activeChapter == bible.chapter;
+            scope.audio.activeBookId > 0 &&
+            verses.any(
+              (v) =>
+                  v.bookId == scope.audio.activeBookId &&
+                  v.chapter == scope.audio.activeChapter,
+            );
         // Snapshot di dalam builder: membaca isi ObservableList mendaftarkan
         // Observer sebagai pendengar, bukan hanya membaca referensinya.
         return Scaffold(
@@ -241,6 +246,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   hasMore: bible.hasNextChapter,
                                   focusVerse: bible.focusVerse,
                                   focusChapter: bible.focusChapter,
+                                  focusBookId: bible.focusBookId,
                                   focusToken: bible.focusToken,
                                   activeVerse: audioHere
                                       ? scope.audio.activeVerse
@@ -248,6 +254,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   activeChapter: audioHere
                                       ? scope.audio.activeChapter
                                       : 0,
+                                  activeBookId: audioHere
+                                      ? scope.audio.activeBookId
+                                      : 0,
+                                  activeToken: scope.audio.recenterToken,
                                   followAudio: scope.audio.followAudio,
                                   onFollowAudio: scope.audio.setFollowAudio,
                                   textScale: scope.settings.textScale,

@@ -235,7 +235,7 @@ Future<void> showAudioSheet(
         ],
       ),
     ),
-  );
+  ).whenComplete(store.recenter);
 }
 
 String _clock(Duration d) {

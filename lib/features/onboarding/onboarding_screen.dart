@@ -43,6 +43,10 @@ class OnboardingScreen extends StatelessWidget {
       icon: Icons.touch_app_outlined,
       text: 'Ketuk ayat untuk highlight, catatan, dan bagikan',
     ),
+    (
+      icon: Icons.headphones_outlined,
+      text: 'Tersedia audio pembaca alkitab',
+    ),
   ];
 
   @override
@@ -68,7 +72,7 @@ class OnboardingScreen extends StatelessWidget {
               ),
             ),
             const SizedBox(height: AppTokens.space16),
-            Text('Selamat datang di Alkitab', style: AppText.title28),
+            Text('Selamat datang di Alkitab Digital', style: AppText.title28),
             const SizedBox(height: AppTokens.space16),
             Text(
               'Baca firman dengan tenang. Huruf bisa dibesarkan, '
@@ -110,8 +114,6 @@ class OnboardingScreen extends StatelessWidget {
               ),
               const SizedBox(height: AppTokens.space8),
             ],
-            const SizedBox(height: AppTokens.space8),
-            if (!blocked) _choices(context),
             const SizedBox(height: AppTokens.space12),
             Text(
               'Tanpa daftar akun. Langsung baca.',
@@ -124,6 +126,21 @@ class OnboardingScreen extends StatelessWidget {
           ],
         ),
       ),
+      // Tombol aksi selalu terlihat walau daftar fitur perlu digulir.
+      bottomNavigationBar: blocked
+          ? null
+          : SafeArea(
+              top: false,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  AppTokens.space24,
+                  0,
+                  AppTokens.space24,
+                  AppTokens.space16,
+                ),
+                child: _choices(context),
+              ),
+            ),
     );
   }
 

@@ -256,6 +256,85 @@
       }, 10 * 60 * 1000);
     })();
   </script>
+  <!--
+    Layar tetap menyala selama audio pasal diputar (Screen Wake Lock API).
+    Sentinel dilepas browser saat tab disembunyikan; diperoleh lagi saat
+    kembali terlihat dan masih diinginkan.
+  -->
+  <script>
+    (function () {
+      var sentinel = null;
+      var want = false;
+
+      function acquire() {
+        if (!want || sentinel || !('wakeLock' in navigator)) return;
+        navigator.wakeLock.request('screen').then(function (lock) {
+          sentinel = lock;
+          lock.addEventListener('release', function () { sentinel = null; });
+        }).catch(function () {
+          sentinel = null;
+        });
+      }
+
+      function release() {
+        if (sentinel) {
+          sentinel.release().catch(function () {});
+          sentinel = null;
+        }
+      }
+
+      window.alkitabWakeLock = function (on) {
+        want = !!on;
+        if (want) acquire(); else release();
+      };
+
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && want) acquire();
+      });
+    })();
+  </script>
+  <!--
+    Media Session: metadata + kontrol play/pause/next/prev di notifikasi media
+    dan layar kunci. Aksi diteruskan ke Dart lewat window.alkitabMediaAction.
+  -->
+  <script>
+    (function () {
+      if (!('mediaSession' in navigator)) return;
+
+      function icon(size) {
+        return 'icons/Icon-' + size + '.png';
+      }
+
+      window.alkitabMediaSession = function (opts) {
+        try {
+          if (opts.title || opts.artist) {
+            navigator.mediaSession.metadata = new MediaMetadata({
+              title: opts.title || '',
+              artist: opts.artist || '',
+              album: 'Alkitab Digital',
+              artwork: [
+                { src: icon(192), sizes: '192x192', type: 'image/png' },
+                { src: icon(512), sizes: '512x512', type: 'image/png' }
+              ]
+            });
+          }
+          if (opts.playbackState) {
+            navigator.mediaSession.playbackState = opts.playbackState;
+          }
+        } catch (e) {}
+      };
+
+      ['play', 'pause', 'nexttrack', 'previoustrack', 'stop'].forEach(function (a) {
+        try {
+          navigator.mediaSession.setActionHandler(a, function () {
+            window.dispatchEvent(
+              new CustomEvent('alkitab-media-action', { detail: a })
+            );
+          });
+        } catch (e) {}
+      });
+    })();
+  </script>
   <script src="voice/mp3_recorder.js" defer></script>
 </body>
 </html>

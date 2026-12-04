@@ -165,6 +165,24 @@ mixin _$BibleStore on _BibleStore, Store {
     });
   }
 
+  late final _$focusBookIdAtom = Atom(
+    name: '_BibleStore.focusBookId',
+    context: context,
+  );
+
+  @override
+  int get focusBookId {
+    _$focusBookIdAtom.reportRead();
+    return super.focusBookId;
+  }
+
+  @override
+  set focusBookId(int value) {
+    _$focusBookIdAtom.reportWrite(value, super.focusBookId, () {
+      super.focusBookId = value;
+    });
+  }
+
   late final _$focusTokenAtom = Atom(
     name: '_BibleStore.focusToken',
     context: context,
@@ -432,6 +450,7 @@ rangeStart: ${rangeStart},
 rangeEnd: ${rangeEnd},
 focusVerse: ${focusVerse},
 focusChapter: ${focusChapter},
+focusBookId: ${focusBookId},
 focusToken: ${focusToken},
 multiSelect: ${multiSelect},
 selectionAnchor: ${selectionAnchor},

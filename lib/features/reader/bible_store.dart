@@ -46,6 +46,10 @@ abstract class _BibleStore with Store {
   @observable
   int focusChapter = 0;
 
+  /// Kitab dari [focusVerse]; 0 = kitab mana pun.
+  @observable
+  int focusBookId = 0;
+
   /// Dinaikkan setiap kali ada permintaan fokus, termasuk untuk ayat yang sama.
   @observable
   int focusToken = 0;
@@ -112,6 +116,7 @@ abstract class _BibleStore with Store {
     rangeEnd = 0;
     focusVerse = 0;
     focusChapter = 0;
+    focusBookId = 0;
     multiSelect = false;
     selectionAnchor = 0;
     selectionBookId = bookId;
@@ -193,18 +198,27 @@ abstract class _BibleStore with Store {
     if (newBookId == bookId && newChapter == chapter) return;
     bookId = newBookId;
     chapter = newChapter;
-    rangeStart = 0;
-    rangeEnd = 0;
-    focusVerse = 0;
-    multiSelect = false;
-    selectionAnchor = 0;
-    selectionBookId = newBookId;
-    selectionChapter = newChapter;
+    // Hanya breadcrumb yang berubah. Rentang/fokus jangan direset di sini:
+    // guliran transien saat prepend bisa terjadi sebelum ayat target sempat
+    // dibawa ke atas, dan reset akan menghapus sorotan pencarian/pemutar.
   }
 
   /// Pasal berikutnya, lintas kitab; null di akhir Alkitab.
   (int, int)? nextChapter(int bookId, int chapter) =>
       _shift(bookId, chapter, 1);
+
+  /// Pasal sebelumnya, lintas kitab; null di awal Alkitab.
+  (int, int)? previousChapter(int bookId, int chapter) =>
+      _shift(bookId, chapter, -1);
+
+  /// Judul pasal untuk metadata media, mis. "Kejadian 1".
+  String chapterTitle(int bookId, int chapter) {
+    final name = books
+        .where((b) => b.id == bookId)
+        .map((b) => b.name)
+        .firstOrNull;
+    return '${name ?? 'Alkitab'} $chapter';
+  }
 
   /// Pasal `delta` langkah dari posisi tertentu, lintas kitab.
   (int, int)? _shift(int fromBookId, int fromChapter, int delta) {
@@ -274,6 +288,7 @@ abstract class _BibleStore with Store {
   void _focusOn(int verse) {
     focusVerse = verse;
     focusChapter = chapter;
+    focusBookId = bookId;
     focusToken++;
   }
 

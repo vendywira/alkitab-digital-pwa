@@ -237,6 +237,24 @@ mixin _$AudioStore on _AudioStore, Store {
     });
   }
 
+  late final _$recenterTokenAtom = Atom(
+    name: '_AudioStore.recenterToken',
+    context: context,
+  );
+
+  @override
+  int get recenterToken {
+    _$recenterTokenAtom.reportRead();
+    return super.recenterToken;
+  }
+
+  @override
+  set recenterToken(int value) {
+    _$recenterTokenAtom.reportWrite(value, super.recenterToken, () {
+      super.recenterToken = value;
+    });
+  }
+
   late final _$loadKeyAsyncAction = AsyncAction(
     '_AudioStore.loadKey',
     context: context,
@@ -293,26 +311,6 @@ mixin _$AudioStore on _AudioStore, Store {
   @override
   Future<void> seekTo(Duration target) {
     return _$seekToAsyncAction.run(() => super.seekTo(target));
-  }
-
-  late final _$prepareChapterAsyncAction = AsyncAction(
-    '_AudioStore.prepareChapter',
-    context: context,
-  );
-
-  @override
-  Future<bool> prepareChapter({
-    required String translationId,
-    required int bookId,
-    required int chapter,
-  }) {
-    return _$prepareChapterAsyncAction.run(
-      () => super.prepareChapter(
-        translationId: translationId,
-        bookId: bookId,
-        chapter: chapter,
-      ),
-    );
   }
 
   late final _$playChapterAsyncAction = AsyncAction(
@@ -419,6 +417,38 @@ mixin _$AudioStore on _AudioStore, Store {
   }
 
   @override
+  void recenter() {
+    final _$actionInfo = _$_AudioStoreActionController.startAction(
+      name: '_AudioStore.recenter',
+    );
+    try {
+      return super.recenter();
+    } finally {
+      _$_AudioStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
+  Future<bool> prepareChapter({
+    required String translationId,
+    required int bookId,
+    required int chapter,
+  }) {
+    final _$actionInfo = _$_AudioStoreActionController.startAction(
+      name: '_AudioStore.prepareChapter',
+    );
+    try {
+      return super.prepareChapter(
+        translationId: translationId,
+        bookId: bookId,
+        chapter: chapter,
+      );
+    } finally {
+      _$_AudioStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
   Future<void> toggle() {
     final _$actionInfo = _$_AudioStoreActionController.startAction(
       name: '_AudioStore.toggle',
@@ -457,7 +487,8 @@ followAudio: ${followAudio},
 downloading: ${downloading},
 downloadProgress: ${downloadProgress},
 activeBookId: ${activeBookId},
-activeChapter: ${activeChapter}
+activeChapter: ${activeChapter},
+recenterToken: ${recenterToken}
     ''';
   }
 }

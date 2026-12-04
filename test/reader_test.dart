@@ -1,4 +1,5 @@
 import 'package:alkitab_pwa/app/theme/tokens.dart';
+import 'package:alkitab_pwa/core/services/audio_chapter.dart';
 import 'package:alkitab_pwa/core/db/content_db.dart';
 import 'package:alkitab_pwa/core/utils/verse_id.dart';
 import 'package:alkitab_pwa/features/reader/verse_list.dart';
@@ -6,6 +7,7 @@ import 'package:alkitab_pwa/shared/widgets/verse_row.dart' as ui;
 import 'package:drift/drift.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:just_audio/just_audio.dart' show ProcessingState;
 import 'package:mobx/mobx.dart' show runInAction;
 
 import 'harness.dart';
@@ -573,6 +575,187 @@ void main() {
         .state<ScrollableState>(find.byType(Scrollable).first)
         .position;
     expect(pos.pixels, greaterThan(0));
+  });
+
+  test('guliran antar pasal tidak menghapus sorotan ayat', () async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await h.deps.bible.openVerse(1, 1, 2);
+    expect(h.deps.bible.rangeStart, 2);
+
+    // Breadcrumb berpindah ke pasal lain saat guliran transien.
+    h.deps.bible.showChapter(2, 1);
+
+    expect(h.deps.bible.rangeStart, 2);
+    expect(h.deps.bible.selectionBookId, 1);
+    expect(
+      h.deps.bible.inRange(
+        VerseRow(
+          id: verseId(1, 1, 2),
+          bookId: 1,
+          chapter: 1,
+          verse: 2,
+          verseText: 'x',
+        ),
+      ),
+      isTrue,
+    );
+  });
+
+  testWidgets('ayat yang dibuka sebelum layar baca tampil tetap fokus', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    for (var n = 6; n <= 40; n++) {
+      await h.content
+          .into(h.content.verses)
+          .insert(
+            VersesCompanion.insert(
+              id: Value(verseId(1, 1, n)),
+              bookId: 1,
+              chapter: 1,
+              verse: n,
+              verseText: 'Isi ayat $n. ' * 12,
+            ),
+          );
+    }
+
+    await h.deps.bible.openVerse(1, 1, 30);
+    await tester.pumpWidget(h.app('/baca'));
+    await tester.pumpAndSettle();
+
+    expect(h.deps.bible.focusVerse, 30);
+    final top = tester.getTopLeft(find.text('Isi ayat 30. ' * 12)).dy;
+    expect(top, lessThan(200));
+  });
+
+  testWidgets('fokus ayat tidak tertukar dengan kitab sebelumnya', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    Future<void> insert(int book, String name, int n) => h.content
+        .into(h.content.verses)
+        .insert(
+          VersesCompanion.insert(
+            id: Value(verseId(book, 1, n)),
+            bookId: book,
+            chapter: 1,
+            verse: n,
+            verseText: '$name ayat $n. ' * 10,
+          ),
+        );
+    for (var n = 1; n <= 5; n++) {
+      await insert(65, 'Yudas', n);
+      await insert(66, 'Wahyu', n);
+    }
+
+    // Yudas 1 ikut dimuat di atas Wahyu 1; keduanya bernomor pasal 1.
+    await h.deps.bible.openVerse(66, 1, 1);
+    await tester.pumpWidget(h.app('/baca'));
+    await tester.pumpAndSettle();
+
+    expect(h.deps.bible.focusBookId, 66);
+    expect(h.deps.bible.focusChapter, 1);
+    final top = tester.getTopLeft(find.text('Wahyu ayat 1. ' * 10)).dy;
+    expect(top, lessThan(200));
+  });
+
+  testWidgets('sorotan audio tetap walau breadcrumb menunjuk pasal lain', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app('/baca'));
+    await tester.pumpAndSettle();
+    runInAction(() {
+      h.deps.audio.activeBookId = 1;
+      h.deps.audio.activeChapter = 1;
+      h.deps.audio.followAudio = true;
+      h.deps.audio.activeVerse = 2;
+    });
+    await tester.pumpAndSettle();
+
+    h.deps.bible.showChapter(2, 1);
+    await tester.pumpAndSettle();
+
+    final list = tester.widget<VerseList>(find.byType(VerseList));
+    expect(list.activeVerse, 2);
+    expect(list.activeBookId, 1);
+  });
+
+  testWidgets('posisi audio menyorot ayat yang benar', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app('/baca'));
+    await tester.pumpAndSettle();
+
+    runInAction(() {
+      h.deps.audio.chapterTimings = const [
+        VerseTiming(verse: 1, begin: 0, end: 10),
+        VerseTiming(verse: 2, begin: 10, end: 20),
+      ];
+      h.deps.audio.activeBookId = 1;
+      h.deps.audio.activeChapter = 1;
+      h.deps.audio.followAudio = true;
+    });
+    h.deps.audio.syncPlayerState(
+      processingState: ProcessingState.ready,
+      playing: true,
+      position: const Duration(seconds: 15),
+      duration: const Duration(seconds: 20),
+    );
+    await tester.pumpAndSettle();
+
+    final list = tester.widget<VerseList>(find.byType(VerseList));
+    expect(list.activeVerse, 2);
+    final row = tester.widget<ui.VerseRow>(find.byType(ui.VerseRow).at(1));
+    expect(row.active, isTrue);
+  });
+
+  testWidgets('kembali ke tab baca mengejar ayat audio yang sedang aktif', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    for (var n = 6; n <= 40; n++) {
+      await h.content
+          .into(h.content.verses)
+          .insert(
+            VersesCompanion.insert(
+              id: Value(verseId(1, 1, n)),
+              bookId: 1,
+              chapter: 1,
+              verse: n,
+              verseText: 'Isi ayat $n. ' * 12,
+            ),
+          );
+    }
+    await h.deps.bible.load();
+
+    await tester.pumpWidget(h.app('/baca'));
+    await tester.pumpAndSettle();
+    runInAction(() {
+      h.deps.audio.activeBookId = 1;
+      h.deps.audio.activeChapter = 1;
+      h.deps.audio.followAudio = true;
+      h.deps.audio.activeVerse = 1;
+    });
+    await tester.pumpAndSettle();
+
+    // Pindah tab: layar baca dilepas, audio terus jalan.
+    await tester.pumpWidget(h.app('/cari'));
+    await tester.pumpAndSettle();
+    runInAction(() => h.deps.audio.activeVerse = 25);
+
+    await tester.pumpWidget(h.app('/baca'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Isi ayat 25. ' * 12), findsOneWidget);
   });
 
   testWidgets('ayat audio aktif menggulir layar baca', (tester) async {

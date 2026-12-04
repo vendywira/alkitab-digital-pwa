@@ -137,6 +137,8 @@ Future<AppDeps> bootstrap(
       audioService,
       chapters: chapters,
       nextChapterOf: bible.nextChapter,
+      previousChapterOf: bible.previousChapter,
+      chapterTitleOf: bible.chapterTitle,
       onChapterAdvanced: (bookId, chapter) {
         unawaited(bible.open(bookId, chapter));
       },

@@ -203,4 +203,13 @@ void main() {
     );
     expect(bar.value, 0.3);
   });
+
+  test('menampilkan keterangan audio', () {
+    expect(
+      OnboardingScreen.points.any(
+        (p) => p.text.toLowerCase().contains('audio'),
+      ),
+      isTrue,
+    );
+  });
 }

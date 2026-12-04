@@ -6,6 +6,8 @@ import 'package:mobx/mobx.dart';
 import '../../core/services/audio_chapter.dart';
 import '../../core/services/audio_chapter_service.dart';
 import '../../core/services/audio_service.dart';
+import '../../core/services/media_session.dart';
+import '../../core/services/wake_lock.dart';
 
 part 'audio_store.g.dart';
 
@@ -16,11 +18,19 @@ abstract class _AudioStore with Store {
     this.service, {
     this.chapters,
     this.nextChapterOf,
+    this.previousChapterOf,
+    this.chapterTitleOf,
     this.onChapterAdvanced,
   });
 
   /// Pasal setelah [bookId]/[chapter], lintas kitab (null = akhir Alkitab).
   final (int, int)? Function(int bookId, int chapter)? nextChapterOf;
+
+  /// Pasal sebelum [bookId]/[chapter], lintas kitab (null = awal Alkitab).
+  final (int, int)? Function(int bookId, int chapter)? previousChapterOf;
+
+  /// Judul pasal untuk metadata media, mis. "Kejadian 1".
+  final String Function(int bookId, int chapter)? chapterTitleOf;
 
   /// Dipanggil setelah auto-lanjut agar layar baca ikut pindah pasal.
   final void Function(int bookId, int chapter)? onChapterAdvanced;
@@ -45,6 +55,7 @@ abstract class _AudioStore with Store {
 
   /// Dipanggil setelah app jalan; tes tidak perlu plugin audio.
   void init() {
+    setMediaActionHandler(_onMediaAction);
     _subs.add(
       service.player.positionStream.listen((p) {
         runInAction(() => _applyPosition(p));
@@ -73,6 +84,49 @@ abstract class _AudioStore with Store {
       if (p == position) return;
       runInAction(() => _applyPosition(p));
     });
+  }
+
+  /// Aksi dari notifikasi media / tombol headset.
+  void _onMediaAction(String action) {
+    switch (action) {
+      case 'play':
+        if (!playing) {
+          if (completed) {
+            unawaited(service.replay());
+          } else {
+            unawaited(toggle());
+          }
+        }
+        break;
+      case 'pause':
+      case 'stop':
+        if (playing) unawaited(toggle());
+        break;
+      case 'nexttrack':
+        unawaited(_advanceIfPossible());
+        break;
+      case 'previoustrack':
+        unawaited(_previousIfPossible());
+        break;
+    }
+  }
+
+  Future<void> _previousIfPossible() async {
+    final prev = previousChapterOf?.call(activeBookId, activeChapter);
+    if (prev == null) return;
+    await playChapter(
+      translationId: _translationId,
+      bookId: prev.$1,
+      chapter: prev.$2,
+    );
+  }
+
+  void _publishMedia({int verse = 0}) {
+    final title = chapterTitleOf?.call(activeBookId, activeChapter) ?? 'Alkitab';
+    setMediaSession(
+      title: verse > 0 ? '$title:$verse' : title,
+      artist: 'Audio Alkitab',
+    );
   }
 
   void _applyPosition(Duration p) {
@@ -115,7 +169,13 @@ abstract class _AudioStore with Store {
       _limitEnd = 0;
       _limitVerse = 0;
     }
-    this.playing = playing && !ended;
+    final nextPlaying = playing && !ended;
+    if (nextPlaying != this.playing) {
+      this.playing = nextPlaying;
+      // Layar tetap menyala selama audio dibacakan.
+      setWakeLock(nextPlaying);
+      setMediaSession(state: nextPlaying ? 'playing' : 'paused');
+    }
     if (ended && playing) unawaited(service.pause());
     if (ended && activeBookId > 0) unawaited(_advanceIfPossible());
   }
@@ -188,6 +248,9 @@ abstract class _AudioStore with Store {
   @action
   void resumeFollowing() => followAudio = true;
 
+  @action
+  void recenter() => recenterToken++;
+
   final AudioService service;
 
   /// Layanan pasal audio; null pada tes yang tidak menguji unduhan.
@@ -243,6 +306,11 @@ abstract class _AudioStore with Store {
 
   @observable
   int activeChapter = 0;
+
+  /// Dinaikkan saat pengguna menutup sheet audio, agar daftar kembali ke
+  /// ayat yang sedang dibacakan.
+  @observable
+  int recenterToken = 0;
 
   /// Muat media tanpa memutar; dipakai saat pengguna menggeser timeline.
   /// Durasi asli baru terisi dari `durationStream` setelah ini selesai.
@@ -424,6 +492,7 @@ abstract class _AudioStore with Store {
     _limitEnd = 0;
     _limitVerse = 0;
     activeVerse = verseAt(Duration.zero, chapterTimings) ?? 0;
+    _publishMedia();
     await playKey(AudioChapterService.audioKey(audioId, bookId, chapter));
     _startPrefetch();
   }
@@ -455,6 +524,7 @@ abstract class _AudioStore with Store {
     followAudio = true;
     _limitVerse = verse;
     _limitEnd = timing.end;
+    _publishMedia(verse: verse);
     final key = AudioChapterService.audioKey(audioId, bookId, chapter);
     if (currentKey != key) {
       await loadKey(key);
@@ -484,6 +554,8 @@ abstract class _AudioStore with Store {
   }
 
   void dispose() {
+    setWakeLock(false);
+    setMediaSession(state: 'none');
     _ticker?.cancel();
     for (final s in _subs) {
       s.cancel();
