@@ -199,6 +199,7 @@ abstract class _DownloadStore with Store {
         karaokeVersion: audio.karaokeVersion,
         hasTimings: Value(audio.hasTimings),
         testaments: Value(audio.testaments.join(',')),
+        books: Value(audio.books.join(',')),
       ),
     );
   }

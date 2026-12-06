@@ -59,22 +59,23 @@ Future<void> showManageTagsSheet(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: AppTokens.space8,
-                runSpacing: AppTokens.space8,
-                children: [
-                  for (final t in store.tags)
-                    FilterPill(
-                      label: '#${t.name}',
-                      selected: selectedEverywhere(t.id),
-                      onTap: total == 0
-                          ? null
-                          : () async {
-                              await toggle(t.id);
-                              setState(() {});
-                            },
-                    ),
-                ],
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final t in store.tags)
+                      TagChip(
+                        label: '#${t.name}',
+                        selected: selectedEverywhere(t.id),
+                        onTap: total == 0
+                            ? null
+                            : () async {
+                                await toggle(t.id);
+                                setState(() {});
+                              },
+                      ),
+                  ],
+                ),
               ),
               const SizedBox(height: AppTokens.space16),
               Row(
@@ -82,6 +83,7 @@ Future<void> showManageTagsSheet(
                   Expanded(
                     child: Container(
                       height: AppTokens.searchHeight,
+                      alignment: Alignment.centerLeft,
                       padding: const EdgeInsets.symmetric(
                         horizontal: AppTokens.space12,
                       ),

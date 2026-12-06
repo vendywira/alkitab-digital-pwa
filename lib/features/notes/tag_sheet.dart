@@ -36,6 +36,7 @@ Future<TagRow?> showTagSheet(BuildContext context) async {
                 Expanded(
                   child: Container(
                     height: AppTokens.searchHeight,
+                    alignment: Alignment.centerLeft,
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppTokens.space12,
                     ),

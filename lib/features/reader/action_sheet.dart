@@ -7,8 +7,10 @@ import 'package:go_router/go_router.dart';
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/db/content_db.dart';
+import '../../shared/widgets/kit.dart';
 import '../../shared/widgets/sheet.dart';
 import '../audio_player/audio_sheet.dart';
+import '../notes/manage_tags_sheet.dart';
 import 'reader_screen.dart';
 import 'share_sheet.dart';
 
@@ -77,6 +79,42 @@ Future<void> showVerseActions(
                 ],
               ),
               const SizedBox(height: AppTokens.space16),
+              Text(
+                'Tag ayat',
+                style: AppText.meta11.copyWith(fontSize: AppTokens.fs12),
+              ),
+              const SizedBox(height: AppTokens.space8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final t in scope.highlights.tags)
+                      TagChip(
+                        label: '#${t.name}',
+                        selected:
+                            (scope.highlights.tagsByVerse[verse.id] ?? []).any(
+                              (x) => x.id == t.id,
+                            ),
+                        onTap: () {
+                          final ids = <int>[
+                            for (final x
+                                in scope.highlights.tagsByVerse[verse.id] ?? [])
+                              x.id,
+                          ];
+                          ids.contains(t.id) ? ids.remove(t.id) : ids.add(t.id);
+                          scope.highlights.setVerseTags(verse.id, ids);
+                        },
+                      ),
+                    TagChip(
+                      key: const Key('verse-tag-add'),
+                      label: '+ Tag',
+                      onTap: () =>
+                          showManageTagsSheet(context, verseIds: [verse.id]),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: AppTokens.space16),
               Row(
                 children: [
                   _ActionBox(
@@ -127,7 +165,8 @@ Future<void> showVerseActions(
                     },
                   ),
                   if (scope.audio.hasTimings &&
-                      scope.audio.supportsTestament(
+                      scope.audio.supportsBook(
+                        verse.bookId,
                         scope.bible.testamentOf(verse.bookId),
                       )) ...[
                     const SizedBox(width: AppTokens.space4),

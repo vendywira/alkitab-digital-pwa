@@ -1,5 +1,6 @@
 import 'dart:typed_data';
 
+import 'package:drift/drift.dart' show Value;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../db/content_db.dart';
@@ -51,6 +52,9 @@ class SyncService {
     final translation = activeTranslationId(prefs);
     try {
       final manifest = await api.manifest(translationId: translation);
+      // Metadata audio bisa berubah tanpa versi konten naik; simpan supaya
+      // cakupan perjanjian/kitab di UI ikut terbarui.
+      await _saveAudio(manifest);
       if (manifest.dbSchemaVersion != ContentDb.contentSchemaVersion) {
         await userDb.logSync(
           local,
@@ -116,6 +120,23 @@ class SyncService {
       await userDb.logSync(local, -1, 'failed', e.toString());
       return SyncOutcome.failed;
     }
+  }
+
+  Future<void> _saveAudio(Manifest manifest) async {
+    final audio = manifest.audio;
+    if (audio == null) return;
+    await userDb.saveAudioSource(
+      AudioSourcesCompanion.insert(
+        translationId: manifest.translationId,
+        audioId: audio.id,
+        name: audio.name,
+        baseUrl: audio.baseUrl,
+        karaokeVersion: audio.karaokeVersion,
+        hasTimings: Value(audio.hasTimings),
+        testaments: Value(audio.testaments.join(',')),
+        books: Value(audio.books.join(',')),
+      ),
+    );
   }
 
   Future<bool> _usable(int version, Uint8List bytes, String translation) async {

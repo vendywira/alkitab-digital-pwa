@@ -10,6 +10,7 @@ class ManifestAudio {
     required this.karaokeVersion,
     this.hasTimings = true,
     this.testaments = const {'PL', 'PB'},
+    this.books = const {},
   });
 
   final String id;
@@ -21,8 +22,13 @@ class ManifestAudio {
   /// Perjanjian yang punya audio: `PL`, `PB`, atau keduanya.
   final Set<String> testaments;
 
+  /// Nomor kitab kanonik (1-66) yang punya audio. Kosong = semua kitab di
+  /// [testaments]; dipakai untuk versi yang cakupannya tidak merata.
+  final Set<int> books;
+
   factory ManifestAudio.fromJson(Map<String, dynamic> json) {
     final list = json['testaments'];
+    final bookList = json['books'];
     return ManifestAudio(
       id: '${json['id'] ?? ''}',
       name: '${json['name'] ?? ''}',
@@ -32,6 +38,15 @@ class ManifestAudio {
       testaments: list is List && list.isNotEmpty
           ? {for (final t in list) '$t'}
           : const {'PL', 'PB'},
+      books: bookList is List
+          ? {
+              for (final b in bookList)
+                if (b is num)
+                  b.toInt()
+                else if (b is String && int.tryParse(b) != null)
+                  int.parse(b),
+            }
+          : const {},
     );
   }
 }

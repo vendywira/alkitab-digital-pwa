@@ -111,7 +111,15 @@ Response 200:
         "db_filename": "alkitab_content.db",
         "db_schema_version": 2
       },
-      "audio_packages": []
+      "audio_packages": [],
+      "audio": {
+        "id": "tbsuara",
+        "name": "TB Alkitab Suara",
+        "base_url": "https://media.sabda.org/alkitab_audio/tb_alkitabsuara",
+        "karaoke_version": "tbsuara",
+        "has_timings": true,
+        "testaments": ["PL", "PB"]
+      }
     }
 
 - Jika manifest belum ada → 503 dengan pesan jelas.
@@ -141,7 +149,14 @@ Response 200:
 Server mem-parse halaman karaoke SABDA sekali lalu menyimpan cache JSON di
 `data/cache/audio_timings/`. Parameter tidak valid → 400; upstream gagal →
 502. Manifest punya blok `audio` (`id`, `name`, `base_url`,
-`karaoke_version`, `has_timings`) untuk memetakan terjemahan ke sumber audio.
+`karaoke_version`, `has_timings`, `testaments`, `books`) untuk memetakan
+terjemahan ke sumber audio. `testaments` berisi `PL`, `PB`, atau keduanya sesuai
+cakupan audio yang benar-benar ada; client memakainya untuk menyembunyikan tombol
+audio di perjanjian yang tidak didukung. `books` (opsional) berisi nomor kitab
+kanonik 1-66 yang punya audio, untuk versi yang cakupannya tidak merata (mis.
+TORAJA hanya Matius: `[40]`); bila tidak ada/kosong, semua kitab di `testaments`
+dianggap tersedia. Kedua field opsional: client lama yang tidak mengenalnya
+menganggap cakupannya `PL` + `PB` untuk semua kitab.
 
 ### `GET /api/health`
 

@@ -237,6 +237,24 @@ mixin _$AudioStore on _AudioStore, Store {
     });
   }
 
+  late final _$audioBooksAtom = Atom(
+    name: '_AudioStore.audioBooks',
+    context: context,
+  );
+
+  @override
+  Set<int> get audioBooks {
+    _$audioBooksAtom.reportRead();
+    return super.audioBooks;
+  }
+
+  @override
+  set audioBooks(Set<int> value) {
+    _$audioBooksAtom.reportWrite(value, super.audioBooks, () {
+      super.audioBooks = value;
+    });
+  }
+
   late final _$downloadingAtom = Atom(
     name: '_AudioStore.downloading',
     context: context,
@@ -572,6 +590,7 @@ hasAudio: ${hasAudio},
 hasTimings: ${hasTimings},
 audioPl: ${audioPl},
 audioPb: ${audioPb},
+audioBooks: ${audioBooks},
 downloading: ${downloading},
 downloadProgress: ${downloadProgress},
 activeBookId: ${activeBookId},

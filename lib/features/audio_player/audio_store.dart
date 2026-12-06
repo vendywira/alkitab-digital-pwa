@@ -314,8 +314,27 @@ abstract class _AudioStore with Store {
   @observable
   bool audioPb = true;
 
+  /// Kitab yang punya audio; kosong = semua kitab di perjanjian yang didukung.
+  @observable
+  Set<int> audioBooks = const {};
+
   bool supportsTestament(String? testament) =>
       testament == 'PB' ? audioPb : audioPl;
+
+  /// Batasi per kitab bila sumber audio tidak merata (mis. TORAJA hanya
+  /// Matius); tanpa daftar kitab, cukup perjanjian.
+  bool supportsBook(int bookId, String? testament) => audioBooks.isNotEmpty
+      ? audioBooks.contains(bookId)
+      : supportsTestament(testament);
+
+  static Set<int> _booksOf(String raw) {
+    final books = <int>{};
+    for (final part in raw.split(',')) {
+      final book = int.tryParse(part.trim());
+      if (book != null) books.add(book);
+    }
+    return books;
+  }
 
   @observable
   bool downloading = false;
@@ -437,11 +456,13 @@ abstract class _AudioStore with Store {
       final testaments = source?.testaments.split(',') ?? const ['PL', 'PB'];
       audioPl = testaments.contains('PL');
       audioPb = testaments.contains('PB');
+      audioBooks = _booksOf(source?.books ?? '');
     } catch (_) {
       hasAudio = false;
       hasTimings = false;
       audioPl = true;
       audioPb = true;
+      audioBooks = const {};
     }
   }
 
@@ -487,9 +508,12 @@ abstract class _AudioStore with Store {
     final testaments = source.testaments.split(',');
     audioPl = testaments.contains('PL');
     audioPb = testaments.contains('PB');
+    audioBooks = _booksOf(source.books);
     final testament = testamentOfBook?.call(bookId);
-    if (testament != null && !supportsTestament(testament)) {
-      error = testament == 'PB'
+    if (testament != null && !supportsBook(bookId, testament)) {
+      error = audioBooks.isNotEmpty
+          ? 'Audio untuk kitab ini belum tersedia.'
+          : testament == 'PB'
           ? 'Audio hanya tersedia di Perjanjian Baru.'
           : 'Audio hanya tersedia di Perjanjian Lama.';
       return false;

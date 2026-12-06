@@ -8,7 +8,7 @@ import 'package:alkitab_pwa/core/services/audio_chapter_service.dart';
 import 'package:alkitab_pwa/core/services/audio_service.dart';
 import 'package:alkitab_pwa/features/audio_player/audio_store.dart';
 import 'package:dio/dio.dart';
-import 'package:drift/drift.dart' show DatabaseConnection;
+import 'package:drift/drift.dart' show DatabaseConnection, Value;
 import 'package:drift/native.dart' show NativeDatabase;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:just_audio/just_audio.dart' show ProcessingState;
@@ -47,6 +47,51 @@ class _FakeAudioService extends AudioService {
 }
 
 void main() {
+  test('cakupan per kitab membatasi audio, kosong = pakai perjanjian', () {
+    final store = AudioStore(_FakeAudioService());
+    runInAction(() {
+      store.audioPb = true;
+      store.audioBooks = {40};
+    });
+    expect(store.supportsBook(40, 'PB'), isTrue);
+    expect(store.supportsBook(45, 'PB'), isFalse);
+
+    runInAction(() => store.audioBooks = const {});
+    expect(store.supportsBook(45, 'PB'), isTrue);
+  });
+
+  test('manifest membaca cakupan kitab audio', () {
+    final toraja = ManifestAudio.fromJson({
+      'id': 'toraja',
+      'testaments': ['PB'],
+      'books': [40],
+    });
+    expect(toraja.books, {40});
+    expect(toraja.testaments, {'PB'});
+
+    // Server lama tanpa `books`: semua kitab di perjanjian dianggap ada.
+    expect(ManifestAudio.fromJson({'id': 'tbsuara'}).books, isEmpty);
+  });
+
+  test('books sumber audio tersimpan di DB pengguna', () async {
+    final user = UserDb(DatabaseConnection(NativeDatabase.memory()));
+    addTearDown(user.close);
+    await user.saveAudioSource(
+      AudioSourcesCompanion.insert(
+        translationId: 'toraja',
+        audioId: 'toraja',
+        name: 'Toraja',
+        baseUrl: 'u',
+        karaokeVersion: 'toraja',
+        testaments: const Value('PB'),
+        books: const Value('40'),
+      ),
+    );
+    final row = await user.audioSourceFor('toraja');
+    expect(row!.books, '40');
+    expect(row.testaments, 'PB');
+  });
+
   test('audio selesai: putar mengulang dari awal, bukan menjeda', () async {
     final service = _FakeAudioService();
     final store = AudioStore(service);

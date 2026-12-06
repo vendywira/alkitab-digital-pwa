@@ -300,6 +300,48 @@ class IconBadge extends StatelessWidget {
   }
 }
 
+/// Chip tag ringkas yang bisa diketuk; lebar mengikuti teks.
+class TagChip extends StatelessWidget {
+  const TagChip({
+    required this.label,
+    this.onTap,
+    this.selected = false,
+    super.key,
+  });
+
+  final String label;
+  final VoidCallback? onTap;
+  final bool selected;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        margin: const EdgeInsets.only(right: AppTokens.space6),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppTokens.space8,
+          vertical: AppTokens.space4,
+        ),
+        decoration: BoxDecoration(
+          color: selected ? AppTokens.primary : AppTokens.surfaceOf(context),
+          borderRadius: BorderRadius.circular(AppTokens.radius6),
+          border: Border.all(
+            color: selected ? AppTokens.primary : AppTokens.borderOf(context),
+          ),
+        ),
+        child: Text(
+          label,
+          style: AppText.meta11.copyWith(
+            fontSize: AppTokens.fs10,
+            color: selected ? Colors.white : AppTokens.textSoft,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Label tag kecil di dalam kartu (mockup `#penciptaan`).
 class RefTag extends StatelessWidget {
   const RefTag({required this.label, this.muted = false, super.key});

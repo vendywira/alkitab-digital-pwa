@@ -11,6 +11,7 @@ import '../../core/db/content_db.dart';
 import '../../shared/widgets/app_top_bar.dart';
 import '../../shared/widgets/sheet.dart';
 import '../audio_player/audio_sheet.dart';
+import '../notes/manage_tags_sheet.dart';
 import '../settings/translation_sheet.dart';
 import 'action_sheet.dart';
 import 'reference_picker_sheet.dart';
@@ -159,7 +160,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
             ),
             actions: [
               if (scope.audio.hasAudio &&
-                  scope.audio.supportsTestament(bible.currentBook?.testament))
+                  scope.audio.supportsBook(
+                    bible.currentBook?.id ?? 0,
+                    bible.currentBook?.testament,
+                  ))
                 _AudioChip(onTap: () => showAudioSheet(context)),
               _TranslationChip(
                 label: scope.settings.translation,
@@ -286,6 +290,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
                           color.isEmpty ? null : color,
                         );
                         bible.clearSelection();
+                        // Opsi tag saat sorotan rentang baru dibuat.
+                        if (color.isNotEmpty && context.mounted) {
+                          await showManageTagsSheet(context, verseIds: ids);
+                        }
                       },
                       onNote: () {
                         final first = verses
@@ -335,11 +343,19 @@ class _ReaderScreenState extends State<ReaderScreen> {
                         final messenger = ScaffoldMessenger.of(context);
                         final existed =
                             scope.highlights.bookmarkAt(first.id) != null;
+                        final ids = [
+                          for (final v in verses)
+                            if (bible.inRange(v)) v.id,
+                        ];
                         await scope.highlights.toggleBookmark(
                           first.id,
                           endVerseId: endId == first.id ? null : endId,
                         );
                         bible.clearSelection();
+                        // Bookmark rentang baru: tawarkan tag untuk semua ayat.
+                        if (!existed && context.mounted) {
+                          await showManageTagsSheet(context, verseIds: ids);
+                        }
                         messenger.showSnackBar(
                           SnackBar(
                             content: Text(

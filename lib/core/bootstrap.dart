@@ -179,6 +179,9 @@ Future<AppDeps> bootstrap(
           prefs,
           storage,
         ).checkAndApply();
+        // Cakupan audio bisa berubah tanpa versi paket naik; muat ulang agar
+        // tombol audio mengikuti metadata terbaru.
+        await audioStore.refreshAvailability(translation);
       } catch (_) {
         // Offline atau server mati: paket aktif tetap dipakai.
       }

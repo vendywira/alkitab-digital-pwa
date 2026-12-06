@@ -94,6 +94,10 @@ class AudioSources extends Table {
 
   /// Perjanjian yang tersedia, mis. `PL,PB` atau `PB`.
   TextColumn get testaments => text().withDefault(const Constant('PL,PB'))();
+
+  /// Nomor kitab yang punya audio, mis. `40`; kosong = semua kitab di
+  /// [testaments].
+  TextColumn get books => text().withDefault(const Constant(''))();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
   @override
@@ -139,7 +143,7 @@ class UserDb extends _$UserDb {
   UserDb(super.e);
 
   @override
-  int get schemaVersion => 8;
+  int get schemaVersion => 9;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -177,6 +181,9 @@ class UserDb extends _$UserDb {
       }
       if (from < 8) {
         await m.createTable(verseTags);
+      }
+      if (from < 9) {
+        await m.addColumn(audioSources, audioSources.books);
       }
     },
   );
