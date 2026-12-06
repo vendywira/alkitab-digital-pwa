@@ -33,6 +33,8 @@ abstract class _HighlightStore with Store {
   final ObservableList<TagRow> tags = ObservableList<TagRow>();
   final ObservableMap<int, List<TagRow>> tagsByNote =
       ObservableMap<int, List<TagRow>>();
+  final ObservableMap<int, List<TagRow>> tagsByVerse =
+      ObservableMap<int, List<TagRow>>();
   final ObservableMap<int, List<AttachmentRow>> attachmentsByNote =
       ObservableMap<int, List<AttachmentRow>>();
   final ObservableMap<int, List<NoteReferenceRow>> referencesByNote =
@@ -53,9 +55,11 @@ abstract class _HighlightStore with Store {
   late final Computed<List<TagRow>> _usedTags = Computed(() {
     final seen = <int>{};
     final out = <TagRow>[];
-    for (final list in tagsByNote.values) {
-      for (final t in list) {
-        if (seen.add(t.id)) out.add(t);
+    for (final map in [tagsByNote, tagsByVerse]) {
+      for (final list in map.values) {
+        for (final t in list) {
+          if (seen.add(t.id)) out.add(t);
+        }
       }
     }
     out.sort((a, b) => a.name.compareTo(b.name));
@@ -77,6 +81,9 @@ abstract class _HighlightStore with Store {
       tagsByNote
         ..clear()
         ..addAll(await db.tagsByNote());
+      tagsByVerse
+        ..clear()
+        ..addAll(await db.tagsByVerse());
       attachmentsByNote.clear();
       for (final a in await db.allAttachments()) {
         attachmentsByNote.putIfAbsent(a.noteId, () => <AttachmentRow>[]).add(a);
@@ -200,6 +207,12 @@ abstract class _HighlightStore with Store {
   @action
   Future<void> setTag(int noteId, List<int> tagIds) async {
     await db.setTagLinks(noteId, tagIds);
+    await load();
+  }
+
+  @action
+  Future<void> setVerseTags(int verseId, List<int> tagIds) async {
+    await db.setVerseTagLinks(verseId, tagIds);
     await load();
   }
 

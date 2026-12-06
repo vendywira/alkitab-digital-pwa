@@ -41,6 +41,34 @@ String mediaSummary(List<AttachmentRow> items) {
   return parts.join(' · ');
 }
 
+/// Chip tag + tombol `+ Tag` yang bisa diketuk.
+class _TagChips extends StatelessWidget {
+  const _TagChips({required this.tags, this.onTagTap});
+
+  final List<TagRow> tags;
+  final VoidCallback? onTagTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (tags.isEmpty && onTagTap == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: AppTokens.space6),
+      child: Wrap(
+        spacing: AppTokens.space6,
+        runSpacing: AppTokens.space4,
+        children: [
+          for (final t in tags) RefTag(label: '#${t.name}', muted: true),
+          if (onTagTap != null)
+            GestureDetector(
+              onTap: onTagTap,
+              child: const RefTag(label: '+ Tag'),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Kartu catatan di tab Koleksi (mockup 7/8).
 class NoteCard extends StatelessWidget {
   const NoteCard({
@@ -54,6 +82,7 @@ class NoteCard extends StatelessWidget {
     this.selectionMode = false,
     this.onTap,
     this.onLongPress,
+    this.onTagTap,
     super.key,
   });
 
@@ -67,6 +96,7 @@ class NoteCard extends StatelessWidget {
   final bool selectionMode;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final VoidCallback? onTagTap;
 
   @override
   Widget build(BuildContext context) {
@@ -94,7 +124,6 @@ class NoteCard extends StatelessWidget {
               ),
               if (referenceCount > 1)
                 RefTag(label: '+${referenceCount - 1} ayat'),
-              if (tags.isNotEmpty) RefTag(label: '#${tags.first.name}'),
             ],
           ),
           const SizedBox(height: AppTokens.space6),
@@ -121,6 +150,7 @@ class NoteCard extends StatelessWidget {
               color: AppTokens.textOf(context),
             ),
           ),
+          _TagChips(tags: tags, onTagTap: onTagTap),
           const SizedBox(height: AppTokens.space6),
           Row(
             children: [
@@ -195,6 +225,7 @@ class BookmarkCard extends StatelessWidget {
     this.tags = const [],
     this.highlightQuery = '',
     this.onTap,
+    this.onTagTap,
     super.key,
   });
 
@@ -207,6 +238,7 @@ class BookmarkCard extends StatelessWidget {
   final List<TagRow> tags;
   final String highlightQuery;
   final VoidCallback? onTap;
+  final VoidCallback? onTagTap;
 
   @override
   Widget build(BuildContext context) {
@@ -233,16 +265,7 @@ class BookmarkCard extends StatelessWidget {
             query: highlightQuery,
             maxLines: 3,
           ),
-          if (tags.isNotEmpty) ...[
-            const SizedBox(height: AppTokens.space6),
-            Wrap(
-              spacing: AppTokens.space6,
-              runSpacing: AppTokens.space4,
-              children: [
-                for (final t in tags) RefTag(label: '#${t.name}', muted: true),
-              ],
-            ),
-          ],
+          _TagChips(tags: tags, onTagTap: onTagTap),
         ],
       ),
     );
@@ -257,7 +280,9 @@ class HighlightCard extends StatelessWidget {
     required this.content,
     required this.colorName,
     required this.date,
+    this.tags = const [],
     this.onTap,
+    this.onTagTap,
     super.key,
   });
 
@@ -266,7 +291,9 @@ class HighlightCard extends StatelessWidget {
   final ContentDb content;
   final String colorName;
   final DateTime date;
+  final List<TagRow> tags;
   final VoidCallback? onTap;
+  final VoidCallback? onTagTap;
 
   @override
   Widget build(BuildContext context) {
@@ -319,6 +346,7 @@ class HighlightCard extends StatelessWidget {
               maxLines: 2,
             ),
           ),
+          _TagChips(tags: tags, onTagTap: onTagTap),
           const SizedBox(height: AppTokens.space6),
           Text(
             '$chapterLabel · disorot ${shortDate(date)}',

@@ -137,6 +137,18 @@ mixin _$HighlightStore on _HighlightStore, Store {
     return _$setTagAsyncAction.run(() => super.setTag(noteId, tagIds));
   }
 
+  late final _$setVerseTagsAsyncAction = AsyncAction(
+    '_HighlightStore.setVerseTags',
+    context: context,
+  );
+
+  @override
+  Future<void> setVerseTags(int verseId, List<int> tagIds) {
+    return _$setVerseTagsAsyncAction.run(
+      () => super.setVerseTags(verseId, tagIds),
+    );
+  }
+
   late final _$createTagAsyncAction = AsyncAction(
     '_HighlightStore.createTag',
     context: context,

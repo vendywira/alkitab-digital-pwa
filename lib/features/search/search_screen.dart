@@ -315,7 +315,9 @@ class _SearchScreenState extends State<SearchScreen> {
                                       ? null
                                       : store.verseLabels[b.refEndVerseId],
                                   content: bible.db,
-                                  tags: store.tagsByNote[b.verseId] ?? const [],
+                                  tags:
+                                      store.tagsByVerse[b.verseId] ??
+                                      const [],
                                   highlightQuery: query,
                                   onTap: () async {
                                     final bookId = b.verseId ~/ 1000000;

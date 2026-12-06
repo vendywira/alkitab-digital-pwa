@@ -1414,6 +1414,216 @@ class NoteTagsCompanion extends UpdateCompanion<NoteTag> {
   }
 }
 
+class $VerseTagsTable extends VerseTags
+    with TableInfo<$VerseTagsTable, VerseTag> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $VerseTagsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _verseIdMeta = const VerificationMeta(
+    'verseId',
+  );
+  @override
+  late final GeneratedColumn<int> verseId = GeneratedColumn<int>(
+    'verse_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _tagIdMeta = const VerificationMeta('tagId');
+  @override
+  late final GeneratedColumn<int> tagId = GeneratedColumn<int>(
+    'tag_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [verseId, tagId];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'verse_tags';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<VerseTag> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('verse_id')) {
+      context.handle(
+        _verseIdMeta,
+        verseId.isAcceptableOrUnknown(data['verse_id']!, _verseIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_verseIdMeta);
+    }
+    if (data.containsKey('tag_id')) {
+      context.handle(
+        _tagIdMeta,
+        tagId.isAcceptableOrUnknown(data['tag_id']!, _tagIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_tagIdMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {verseId, tagId};
+  @override
+  VerseTag map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return VerseTag(
+      verseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}verse_id'],
+      )!,
+      tagId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}tag_id'],
+      )!,
+    );
+  }
+
+  @override
+  $VerseTagsTable createAlias(String alias) {
+    return $VerseTagsTable(attachedDatabase, alias);
+  }
+}
+
+class VerseTag extends DataClass implements Insertable<VerseTag> {
+  final int verseId;
+  final int tagId;
+  const VerseTag({required this.verseId, required this.tagId});
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['verse_id'] = Variable<int>(verseId);
+    map['tag_id'] = Variable<int>(tagId);
+    return map;
+  }
+
+  VerseTagsCompanion toCompanion(bool nullToAbsent) {
+    return VerseTagsCompanion(verseId: Value(verseId), tagId: Value(tagId));
+  }
+
+  factory VerseTag.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return VerseTag(
+      verseId: serializer.fromJson<int>(json['verseId']),
+      tagId: serializer.fromJson<int>(json['tagId']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'verseId': serializer.toJson<int>(verseId),
+      'tagId': serializer.toJson<int>(tagId),
+    };
+  }
+
+  VerseTag copyWith({int? verseId, int? tagId}) =>
+      VerseTag(verseId: verseId ?? this.verseId, tagId: tagId ?? this.tagId);
+  VerseTag copyWithCompanion(VerseTagsCompanion data) {
+    return VerseTag(
+      verseId: data.verseId.present ? data.verseId.value : this.verseId,
+      tagId: data.tagId.present ? data.tagId.value : this.tagId,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VerseTag(')
+          ..write('verseId: $verseId, ')
+          ..write('tagId: $tagId')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(verseId, tagId);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is VerseTag &&
+          other.verseId == this.verseId &&
+          other.tagId == this.tagId);
+}
+
+class VerseTagsCompanion extends UpdateCompanion<VerseTag> {
+  final Value<int> verseId;
+  final Value<int> tagId;
+  final Value<int> rowid;
+  const VerseTagsCompanion({
+    this.verseId = const Value.absent(),
+    this.tagId = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  VerseTagsCompanion.insert({
+    required int verseId,
+    required int tagId,
+    this.rowid = const Value.absent(),
+  }) : verseId = Value(verseId),
+       tagId = Value(tagId);
+  static Insertable<VerseTag> custom({
+    Expression<int>? verseId,
+    Expression<int>? tagId,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (verseId != null) 'verse_id': verseId,
+      if (tagId != null) 'tag_id': tagId,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  VerseTagsCompanion copyWith({
+    Value<int>? verseId,
+    Value<int>? tagId,
+    Value<int>? rowid,
+  }) {
+    return VerseTagsCompanion(
+      verseId: verseId ?? this.verseId,
+      tagId: tagId ?? this.tagId,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (verseId.present) {
+      map['verse_id'] = Variable<int>(verseId.value);
+    }
+    if (tagId.present) {
+      map['tag_id'] = Variable<int>(tagId.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('VerseTagsCompanion(')
+          ..write('verseId: $verseId, ')
+          ..write('tagId: $tagId, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 class $AttachmentsTable extends Attachments
     with TableInfo<$AttachmentsTable, AttachmentRow> {
   @override
@@ -3381,6 +3591,7 @@ abstract class _$UserDb extends GeneratedDatabase {
   late final $BookmarksTable bookmarks = $BookmarksTable(this);
   late final $TagsTable tags = $TagsTable(this);
   late final $NoteTagsTable noteTags = $NoteTagsTable(this);
+  late final $VerseTagsTable verseTags = $VerseTagsTable(this);
   late final $AttachmentsTable attachments = $AttachmentsTable(this);
   late final $NoteReferencesTable noteReferences = $NoteReferencesTable(this);
   late final $AudioSourcesTable audioSources = $AudioSourcesTable(this);
@@ -3396,6 +3607,7 @@ abstract class _$UserDb extends GeneratedDatabase {
     bookmarks,
     tags,
     noteTags,
+    verseTags,
     attachments,
     noteReferences,
     audioSources,
@@ -4200,6 +4412,143 @@ typedef $$NoteTagsTableProcessedTableManager =
       $$NoteTagsTableUpdateCompanionBuilder,
       (NoteTag, BaseReferences<_$UserDb, $NoteTagsTable, NoteTag>),
       NoteTag,
+      PrefetchHooks Function()
+    >;
+typedef $$VerseTagsTableCreateCompanionBuilder =
+    VerseTagsCompanion Function({
+      required int verseId,
+      required int tagId,
+      Value<int> rowid,
+    });
+typedef $$VerseTagsTableUpdateCompanionBuilder =
+    VerseTagsCompanion Function({
+      Value<int> verseId,
+      Value<int> tagId,
+      Value<int> rowid,
+    });
+
+class $$VerseTagsTableFilterComposer
+    extends Composer<_$UserDb, $VerseTagsTable> {
+  $$VerseTagsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get verseId => $composableBuilder(
+    column: $table.verseId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get tagId => $composableBuilder(
+    column: $table.tagId,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$VerseTagsTableOrderingComposer
+    extends Composer<_$UserDb, $VerseTagsTable> {
+  $$VerseTagsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get verseId => $composableBuilder(
+    column: $table.verseId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get tagId => $composableBuilder(
+    column: $table.tagId,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$VerseTagsTableAnnotationComposer
+    extends Composer<_$UserDb, $VerseTagsTable> {
+  $$VerseTagsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get verseId =>
+      $composableBuilder(column: $table.verseId, builder: (column) => column);
+
+  GeneratedColumn<int> get tagId =>
+      $composableBuilder(column: $table.tagId, builder: (column) => column);
+}
+
+class $$VerseTagsTableTableManager
+    extends
+        RootTableManager<
+          _$UserDb,
+          $VerseTagsTable,
+          VerseTag,
+          $$VerseTagsTableFilterComposer,
+          $$VerseTagsTableOrderingComposer,
+          $$VerseTagsTableAnnotationComposer,
+          $$VerseTagsTableCreateCompanionBuilder,
+          $$VerseTagsTableUpdateCompanionBuilder,
+          (VerseTag, BaseReferences<_$UserDb, $VerseTagsTable, VerseTag>),
+          VerseTag,
+          PrefetchHooks Function()
+        > {
+  $$VerseTagsTableTableManager(_$UserDb db, $VerseTagsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$VerseTagsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$VerseTagsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$VerseTagsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> verseId = const Value.absent(),
+                Value<int> tagId = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => VerseTagsCompanion(
+                verseId: verseId,
+                tagId: tagId,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required int verseId,
+                required int tagId,
+                Value<int> rowid = const Value.absent(),
+              }) => VerseTagsCompanion.insert(
+                verseId: verseId,
+                tagId: tagId,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$VerseTagsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$UserDb,
+      $VerseTagsTable,
+      VerseTag,
+      $$VerseTagsTableFilterComposer,
+      $$VerseTagsTableOrderingComposer,
+      $$VerseTagsTableAnnotationComposer,
+      $$VerseTagsTableCreateCompanionBuilder,
+      $$VerseTagsTableUpdateCompanionBuilder,
+      (VerseTag, BaseReferences<_$UserDb, $VerseTagsTable, VerseTag>),
+      VerseTag,
       PrefetchHooks Function()
     >;
 typedef $$AttachmentsTableCreateCompanionBuilder =
@@ -5260,6 +5609,8 @@ class $UserDbManager {
   $$TagsTableTableManager get tags => $$TagsTableTableManager(_db, _db.tags);
   $$NoteTagsTableTableManager get noteTags =>
       $$NoteTagsTableTableManager(_db, _db.noteTags);
+  $$VerseTagsTableTableManager get verseTags =>
+      $$VerseTagsTableTableManager(_db, _db.verseTags);
   $$AttachmentsTableTableManager get attachments =>
       $$AttachmentsTableTableManager(_db, _db.attachments);
   $$NoteReferencesTableTableManager get noteReferences =>

@@ -52,6 +52,14 @@ class NoteTags extends Table {
   Set<Column> get primaryKey => {noteId, tagId};
 }
 
+class VerseTags extends Table {
+  IntColumn get verseId => integer()();
+  IntColumn get tagId => integer()();
+
+  @override
+  Set<Column> get primaryKey => {verseId, tagId};
+}
+
 @DataClassName('AttachmentRow')
 class Attachments extends Table {
   IntColumn get id => integer().autoIncrement()();
@@ -119,6 +127,7 @@ class SyncLogs extends Table {
     Bookmarks,
     Tags,
     NoteTags,
+    VerseTags,
     Attachments,
     NoteReferences,
     AudioSources,
@@ -130,7 +139,7 @@ class UserDb extends _$UserDb {
   UserDb(super.e);
 
   @override
-  int get schemaVersion => 7;
+  int get schemaVersion => 8;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -166,6 +175,9 @@ class UserDb extends _$UserDb {
       if (from < 7) {
         await m.addColumn(audioSources, audioSources.testaments);
       }
+      if (from < 8) {
+        await m.createTable(verseTags);
+      }
     },
   );
 
@@ -174,8 +186,23 @@ class UserDb extends _$UserDb {
         HighlightsCompanion.insert(verseId: Value(verseId), color: color),
       );
 
-  Future<void> clearHighlight(int verseId) =>
-      (delete(highlights)..where((h) => h.verseId.equals(verseId))).go();
+  Future<void> clearHighlight(int verseId) async {
+    await (delete(highlights)..where((h) => h.verseId.equals(verseId))).go();
+    await _deleteOrphanVerseTags(verseId);
+  }
+
+  /// Tag ayat ikut hilang saat tidak ada lagi bookmark/sorotan di ayat itu.
+  Future<void> _deleteOrphanVerseTags(int verseId) async {
+    final bookmark = await (select(
+      bookmarks,
+    )..where((b) => b.verseId.equals(verseId))).getSingleOrNull();
+    final highlight = await (select(
+      highlights,
+    )..where((h) => h.verseId.equals(verseId))).getSingleOrNull();
+    if (bookmark == null && highlight == null) {
+      await (delete(verseTags)..where((v) => v.verseId.equals(verseId))).go();
+    }
+  }
 
   Future<List<HighlightRow>> allHighlights() => select(highlights).get();
 
@@ -185,6 +212,7 @@ class UserDb extends _$UserDb {
     )..where((b) => b.verseId.equals(verseId))).getSingleOrNull();
     if (existing != null) {
       await (delete(bookmarks)..where((b) => b.verseId.equals(verseId))).go();
+      await _deleteOrphanVerseTags(verseId);
       return false;
     }
     await into(bookmarks).insertOnConflictUpdate(
@@ -268,6 +296,18 @@ class UserDb extends _$UserDb {
     return out;
   }
 
+  Future<Map<int, List<TagRow>>> tagsByVerse() async {
+    final rows = await select(verseTags).get();
+    final all = await allTags();
+    final byId = {for (final t in all) t.id: t};
+    final out = <int, List<TagRow>>{};
+    for (final r in rows) {
+      final t = byId[r.tagId];
+      if (t != null) out.putIfAbsent(r.verseId, () => []).add(t);
+    }
+    return out;
+  }
+
   Future<void> deleteNotes(List<int> ids) => transaction(() async {
     await (delete(noteTags)..where((n) => n.noteId.isIn(ids))).go();
     await (delete(attachments)..where((a) => a.noteId.isIn(ids))).go();
@@ -314,6 +354,18 @@ class UserDb extends _$UserDb {
           await into(
             noteTags,
           ).insert(NoteTagsCompanion.insert(noteId: noteId, tagId: tagId));
+        }
+      });
+
+  Future<void> setVerseTagLinks(int verseId, List<int> tagIds) =>
+      transaction(() async {
+        await (delete(
+          verseTags,
+        )..where((v) => v.verseId.equals(verseId))).go();
+        for (final tagId in tagIds) {
+          await into(
+            verseTags,
+          ).insert(VerseTagsCompanion.insert(verseId: verseId, tagId: tagId));
         }
       });
 

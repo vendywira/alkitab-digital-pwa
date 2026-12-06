@@ -90,6 +90,29 @@ void main() {
     expect(store.bookmarks, isEmpty);
   });
 
+  test('tag ayat tersimpan dan terbaca', () async {
+    final id = await store.createTag('iman');
+    await store.setVerseTags(1001003, [id]);
+
+    expect(store.tagsByVerse[1001003]!.map((t) => t.name), ['iman']);
+    expect(store.usedTags.map((t) => t.name), contains('iman'));
+  });
+
+  test('tag ayat hilang saat bookmark dan sorotan dihapus', () async {
+    final id = await store.createTag('iman');
+    await user.toggleBookmark(1001003);
+    await user.setHighlight(1001003, 'yellow');
+    await store.setVerseTags(1001003, [id]);
+
+    await user.toggleBookmark(1001003);
+    await store.load();
+    expect(store.tagsByVerse[1001003], isNotEmpty);
+
+    await user.clearHighlight(1001003);
+    await store.load();
+    expect(store.tagsByVerse.containsKey(1001003), isFalse);
+  });
+
   test('label ayat dari verse id', () {
     expect(
       verseLabelFor({1: 'Kejadian', 43: 'Yohanes'}, 1001003),

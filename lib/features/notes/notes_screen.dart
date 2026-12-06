@@ -144,7 +144,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                             FilterPill(
                               label: 'Semua',
                               selected: tab == 2
-                                  ? colorFilter == null
+                                  ? colorFilter == null && tagFilter == null
                                   : tagFilter == null,
                               onTap: () => setState(() {
                                 tagFilter = null;
@@ -152,7 +152,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                               }),
                             ),
                             const SizedBox(width: AppTokens.space8),
-                            if (tab == 2)
+                            if (tab == 2) ...[
                               for (final c in _colors) ...[
                                 FilterPill(
                                   label: c.label,
@@ -164,20 +164,20 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                                   ),
                                 ),
                                 const SizedBox(width: AppTokens.space8),
-                              ]
-                            else
-                              for (final t in store.usedTags) ...[
-                                FilterPill(
-                                  label: t.name,
-                                  selected: tagFilter == t.id,
-                                  onTap: () => setState(
-                                    () => tagFilter = tagFilter == t.id
-                                        ? null
-                                        : t.id,
-                                  ),
-                                ),
-                                const SizedBox(width: AppTokens.space8),
                               ],
+                            ],
+                            for (final t in store.usedTags) ...[
+                              FilterPill(
+                                label: t.name,
+                                selected: tagFilter == t.id,
+                                onTap: () => setState(
+                                  () => tagFilter = tagFilter == t.id
+                                      ? null
+                                      : t.id,
+                                ),
+                              ),
+                              const SizedBox(width: AppTokens.space8),
+                            ],
                           ],
                         ),
                       ),
@@ -271,6 +271,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
             }
           },
           onLongPress: () => store.toggleSelect(note.id),
+          onTagTap: () => showManageTagsSheet(context, noteIds: [note.id]),
         );
       },
     );
@@ -282,7 +283,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
     final q = query.toLowerCase();
     final items = store.bookmarks.where((b) {
       final label = (store.verseLabels[b.verseId] ?? '').toLowerCase();
-      final tags = store.tagsByNote[b.verseId] ?? const [];
+      final tags = store.tagsByVerse[b.verseId] ?? const [];
       final matchesQuery = q.isEmpty || label.contains(q);
       final matchesTag =
           tagFilter == null || tags.any((t) => t.id == tagFilter);
@@ -310,8 +311,10 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
               ? null
               : store.verseLabels[b.refEndVerseId],
           content: scope.bible.db,
-          tags: store.tagsByNote[b.verseId] ?? const [],
+          tags: store.tagsByVerse[b.verseId] ?? const [],
           highlightQuery: query.startsWith('"') ? '' : query,
+          onTagTap: () =>
+              showManageTagsSheet(context, verseIds: [b.verseId]),
           onTap: () async {
             final bookId = b.verseId ~/ 1000000;
             final chapter = (b.verseId % 1000000) ~/ 1000;
@@ -327,9 +330,11 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
   Widget _highlights() {
     final scope = AppScope.of(context);
     final store = scope.highlights;
-    final items = store.highlights
-        .where((h) => colorFilter == null || h.color == colorFilter)
-        .toList();
+    final items = store.highlights.where((h) {
+      final tags = store.tagsByVerse[h.verseId] ?? const [];
+      return (colorFilter == null || h.color == colorFilter) &&
+          (tagFilter == null || tags.any((t) => t.id == tagFilter));
+    }).toList();
 
     if (items.isEmpty) {
       return const EmptyState(
@@ -350,6 +355,9 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
           content: scope.bible.db,
           colorName: h.color,
           date: h.updatedAt,
+          tags: store.tagsByVerse[h.verseId] ?? const [],
+          onTagTap: () =>
+              showManageTagsSheet(context, verseIds: [h.verseId]),
           onTap: () async {
             final bookId = h.verseId ~/ 1000000;
             final chapter = (h.verseId % 1000000) ~/ 1000;

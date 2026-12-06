@@ -6,20 +6,23 @@ import '../../core/db/user_db.dart';
 import '../../shared/widgets/kit.dart';
 import '../../shared/widgets/sheet.dart';
 
-/// Sheet Kelola Tag. Bila `noteIds` diberikan, tag berlaku untuk item itu.
+/// Sheet Kelola Tag. Bila `noteIds`/`verseIds` diberikan, tag berlaku untuk
+/// item-item itu.
 Future<void> showManageTagsSheet(
   BuildContext context, {
   List<int> noteIds = const [],
+  List<int> verseIds = const [],
 }) {
   final store = AppScope.of(context).highlights;
   final controller = TextEditingController();
+  final total = noteIds.length + verseIds.length;
 
   return showAppSheet<void>(
     context,
     title: 'Kelola Tag',
-    subtitle: noteIds.isEmpty
+    subtitle: total == 0
         ? 'Tag tersimpan di perangkat.'
-        : 'Berlaku untuk ${noteIds.length} catatan.',
+        : 'Berlaku untuk $total item.',
     child: StatefulBuilder(
       builder: (context, setState) {
         final selectedPerNote = {
@@ -28,6 +31,29 @@ Future<void> showManageTagsSheet(
               for (final t in store.tagsByNote[id] ?? const <TagRow>[]) t.id,
             },
         };
+        final selectedPerVerse = {
+          for (final id in verseIds)
+            id: {
+              for (final t in store.tagsByVerse[id] ?? const <TagRow>[]) t.id,
+            },
+        };
+        bool selectedEverywhere(int tagId) =>
+            total > 0 &&
+            selectedPerNote.values.every((ids) => ids.contains(tagId)) &&
+            selectedPerVerse.values.every((ids) => ids.contains(tagId));
+        Future<void> toggle(int tagId) async {
+          for (final entry in selectedPerNote.entries) {
+            final next = {...entry.value};
+            next.contains(tagId) ? next.remove(tagId) : next.add(tagId);
+            await store.setTag(entry.key, next.toList());
+          }
+          for (final entry in selectedPerVerse.entries) {
+            final next = {...entry.value};
+            next.contains(tagId) ? next.remove(tagId) : next.add(tagId);
+            await store.setVerseTags(entry.key, next.toList());
+          }
+        }
+
         return SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -40,21 +66,11 @@ Future<void> showManageTagsSheet(
                   for (final t in store.tags)
                     FilterPill(
                       label: '#${t.name}',
-                      selected:
-                          noteIds.isNotEmpty &&
-                          selectedPerNote.values.every(
-                            (ids) => ids.contains(t.id),
-                          ),
-                      onTap: noteIds.isEmpty
+                      selected: selectedEverywhere(t.id),
+                      onTap: total == 0
                           ? null
                           : () async {
-                              for (final entry in selectedPerNote.entries) {
-                                final next = {...entry.value};
-                                next.contains(t.id)
-                                    ? next.remove(t.id)
-                                    : next.add(t.id);
-                                await store.setTag(entry.key, next.toList());
-                              }
+                              await toggle(t.id);
                               setState(() {});
                             },
                     ),
@@ -107,6 +123,16 @@ Future<void> showManageTagsSheet(
                           id,
                         };
                         await store.setTag(noteId, next.toList());
+                      }
+                      for (final verseId in verseIds) {
+                        final next = {
+                          for (final t
+                              in store.tagsByVerse[verseId] ??
+                                  const <TagRow>[])
+                            t.id,
+                          id,
+                        };
+                        await store.setVerseTags(verseId, next.toList());
                       }
                       controller.clear();
                       setState(() {});

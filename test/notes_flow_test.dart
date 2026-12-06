@@ -10,6 +10,7 @@ import 'package:alkitab_pwa/core/services/package_service.dart';
 import 'package:alkitab_pwa/features/notes/export_sheet.dart';
 import 'package:alkitab_pwa/features/notes/note_reference.dart';
 import 'package:alkitab_pwa/features/reader/highlight_store.dart';
+import 'package:alkitab_pwa/shared/widgets/collection_cards.dart';
 import 'package:alkitab_pwa/features/notes/import_sheet.dart';
 import 'package:archive/archive.dart';
 import 'package:drift/drift.dart' show Value;
@@ -833,6 +834,67 @@ void main() {
 
     expect(find.text('Rekam suara'), findsOneWidget);
     expect(find.text('Pilih file audio'), findsOneWidget);
+  });
+
+  testWidgets('tag diterapkan dan dibuat dari kartu bookmark', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await h.deps.highlights.toggleBookmark(verseId(1, 1, 4));
+
+    await tester.pumpWidget(h.app('/koleksi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bookmark'));
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.ancestor(
+          of: find.text('Kejadian 1:4'),
+          matching: find.byType(BookmarkCard),
+        ),
+        matching: find.text('+ Tag'),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('#penciptaan'));
+    await tester.pumpAndSettle();
+    expect(
+      h.deps.highlights.tagsByVerse[verseId(1, 1, 4)]!.map((t) => t.name),
+      contains('penciptaan'),
+    );
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Tag baru'),
+      'iman',
+    );
+    await tester.tap(find.text('Buat'));
+    await tester.pumpAndSettle();
+    expect(
+      h.deps.highlights.tagsByVerse[verseId(1, 1, 4)]!.map((t) => t.name),
+      containsAll(['penciptaan', 'iman']),
+    );
+
+    await tester.tap(find.text('×'));
+    await tester.pumpAndSettle();
+    expect(find.text('#iman'), findsOneWidget);
+  });
+
+  testWidgets('filter tag menyaring sorotan', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    final id = await h.deps.highlights.createTag('iman');
+    await h.deps.highlights.setVerseTags(verseId(19, 23, 1), [id]);
+
+    await tester.pumpWidget(h.app('/koleksi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sorotan'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mazmur 23:1'), findsOneWidget);
+
+    await tester.tap(find.text('iman'));
+    await tester.pumpAndSettle();
+    expect(find.text('Mazmur 23:1'), findsOneWidget);
+    expect(find.text('Kejadian 1:3'), findsNothing);
   });
 }
 
