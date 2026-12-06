@@ -208,6 +208,138 @@ void main() {
     });
   });
 
+  testWidgets('editor: kursor tetap saat tombol daftar/kutipan ditekan', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/catatan/baru?verseId=1001003'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('note-body')),
+        'satu dua tiga',
+      );
+      await tester.pumpAndSettle();
+      final controller =
+          tester
+                  .widget<EditableText>(
+                    find.descendant(
+                      of: find.byKey(const Key('note-body')),
+                      matching: find.byType(EditableText),
+                    ),
+                  )
+                  .controller
+              as NoteTextController;
+      controller.selection = const TextSelection.collapsed(offset: 4);
+      await tester.pump();
+
+      await tester.tap(find.byIcon(Icons.format_list_bulleted));
+      await tester.pumpAndSettle();
+      expect(controller.text, '• satu dua tiga');
+      // Kursor tetap di posisi semula (bergeser oleh penanda) dan isian
+      // masih siap diketik tanpa perlu menyentuh baris lagi.
+      expect(controller.selection.baseOffset, 4 + 2);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('note-body')))
+            .focusNode
+            ?.hasFocus,
+        isTrue,
+      );
+
+      // Tombol kutipan juga tidak melepas kursor di baris daftar.
+      await tester.ensureVisible(find.byIcon(Icons.format_quote));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.format_quote));
+      await tester.pumpAndSettle();
+      expect(controller.quoteLines, [true]);
+      expect(controller.selection.baseOffset, 6);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('note-body')))
+            .focusNode
+            ?.hasFocus,
+        isTrue,
+      );
+
+      // Melepas butir mengembalikan ke isian biasa tanpa kehilangan kursor.
+      await tester.tap(find.byIcon(Icons.format_quote));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.byIcon(Icons.format_list_bulleted));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.format_list_bulleted));
+      await tester.pumpAndSettle();
+      expect(controller.text, 'satu dua tiga');
+      expect(controller.selection.baseOffset, 4);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('note-body')))
+            .focusNode
+            ?.hasFocus,
+        isTrue,
+      );
+    });
+  });
+
+  testWidgets('editor: kutipan multiline lanjut dan berakhir', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/catatan/baru?verseId=1001003'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('note-body')), 'kutip');
+      await tester.pumpAndSettle();
+      final controller =
+          tester
+                  .widget<EditableText>(
+                    find.descendant(
+                      of: find.byKey(const Key('note-body')),
+                      matching: find.byType(EditableText),
+                    ),
+                  )
+                  .controller
+              as NoteTextController;
+      await tester.tap(find.byIcon(Icons.format_quote));
+      await tester.pumpAndSettle();
+      expect(controller.quoteLines, [true]);
+
+      // Kutipan tetap satu kolom isian, jadi kursor tidak berpindah/lepas
+      // saat tombol Kutipan ditekan.
+      expect(find.byKey(const Key('note-body-1')), findsNothing);
+
+      // Enter melanjutkan kutipan ke baris baru, seperti daftar.
+      await tester.enterText(find.byKey(const Key('note-body')), 'kutip\n');
+      await tester.pumpAndSettle();
+      expect(controller.text, 'kutip\n');
+      expect(controller.quoteLines, [true, true]);
+
+      await tester.enterText(
+        find.byKey(const Key('note-body')),
+        'kutip\nlanjutan',
+      );
+      await tester.pumpAndSettle();
+      expect(controller.text, 'kutip\nlanjutan');
+      expect(controller.quoteLines, [true, true]);
+
+      // Enter di baris kutipan kosong mengakhiri kutipan tanpa baris baru.
+      await tester.enterText(find.byKey(const Key('note-body')), 'kutip\n');
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('note-body')), 'kutip\n\n');
+      await tester.pumpAndSettle();
+      expect(controller.text, 'kutip\n');
+      expect(controller.quoteLines, [true, false]);
+
+      // Baris setelah kutipan diakhiri kembali jadi teks biasa.
+      await tester.enterText(
+        find.byKey(const Key('note-body')),
+        'kutip\nbiasa',
+      );
+      await tester.pumpAndSettle();
+      expect(controller.serialize(), '> kutip\nbiasa');
+    });
+  });
+
   testWidgets('editor: butir berlanjut dan level bisa dimajukan', (
     tester,
   ) async {
@@ -243,7 +375,16 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.text, '• satu\n• Dua');
 
-      // Tombol majukan level hanya muncul saat daftar aktif.
+      // Tombol level hanya muncul saat daftar aktif, dan langsung terlihat
+      // di layar ponsel tanpa perlu Tab atau menggeser toolbar.
+      expect(
+        find.byIcon(Icons.format_indent_increase).hitTestable(),
+        findsOneWidget,
+      );
+      expect(
+        find.byIcon(Icons.format_indent_decrease).hitTestable(),
+        findsOneWidget,
+      );
       await tester.tap(find.byIcon(Icons.format_indent_increase));
       await tester.pumpAndSettle();
       expect(controller.text, '• satu\n  • Dua');

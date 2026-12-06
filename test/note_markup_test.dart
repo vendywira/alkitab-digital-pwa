@@ -224,7 +224,10 @@ void main() {
     typed.selection = const TextSelection.collapsed(offset: 6);
     typed.syncQuoteLines('satu\n');
     typed.continueQuoteLine();
-    expect(typed.quoteLines, [true, false, false]);
+    // Baris kosong hasil Enter ikut dibuang, jadi kutipan berakhir tanpa
+    // menyisakan baris kosong tambahan.
+    expect(typed.text, 'satu\n');
+    expect(typed.quoteLines, [true, false]);
   });
 
   testWidgets('controller menampilkan format tanpa penanda', (tester) async {

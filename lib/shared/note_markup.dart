@@ -789,6 +789,14 @@ class NoteTextController extends TextEditingController {
     if (!quoteLines[previous]) return;
     final lineStart = previous == 0 ? 0 : text.lastIndexOf('\n', caret - 2) + 1;
     final previousText = text.substring(lineStart, caret - 1);
+    if (previousText.trim().isEmpty && caret == text.length) {
+      // Enter pada baris kutipan kosong: buang baris kosong hasil Enter juga,
+      // sama seperti daftar yang berakhir di baris itu.
+      quoteLines[previous] = false;
+      if (current < quoteLines.length) quoteLines.removeAt(current);
+      _replaceRange(caret - 1, caret, '');
+      return;
+    }
     if (previousText.trim().isEmpty) {
       quoteLines[previous] = false;
       if (current < quoteLines.length) quoteLines[current] = false;
