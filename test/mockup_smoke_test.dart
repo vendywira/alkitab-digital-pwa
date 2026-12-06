@@ -492,7 +492,7 @@ void main() {
       await tester.tap(find.text('Bagikan'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.text('Simpan gambar kartu'));
+      await tester.tap(find.text('Simpan gambar'));
       await tester.pumpAndSettle();
 
       // Gagal membuat PNG akan memunculkan pesan khusus; penyimpanan ke
