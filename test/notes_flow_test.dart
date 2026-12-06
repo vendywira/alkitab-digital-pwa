@@ -3,7 +3,9 @@ import 'dart:typed_data';
 
 import 'package:alkitab_pwa/app/scope.dart';
 import 'package:alkitab_pwa/app/theme/tokens.dart';
+import 'package:alkitab_pwa/core/db/content_db.dart';
 import 'package:alkitab_pwa/core/db/user_db.dart';
+import 'package:alkitab_pwa/core/utils/verse_id.dart';
 import 'package:alkitab_pwa/core/services/package_service.dart';
 import 'package:alkitab_pwa/features/notes/export_sheet.dart';
 import 'package:alkitab_pwa/features/notes/note_reference.dart';
@@ -194,6 +196,66 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(h.deps.highlights.notes.length, 4);
+  });
+
+  testWidgets('ketuk bookmark di koleksi menggulir ke ayatnya', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await _insertLongChapter(h);
+    await h.deps.highlights.toggleBookmark(verseId(1, 1, 30));
+
+    await tester.pumpWidget(h.app('/koleksi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bookmark'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kejadian 1:30'));
+    await tester.pumpAndSettle();
+
+    expect(h.deps.bible.focusVerse, 30);
+    final top = tester.getTopLeft(find.text('Isi ayat 30. ' * 12)).dy;
+    expect(top, lessThan(200));
+  });
+
+  testWidgets('bookmark rentang di koleksi menggulir ke ayat pertama', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await _insertLongChapter(h);
+    await h.deps.highlights.toggleBookmark(
+      verseId(1, 1, 30),
+      endVerseId: verseId(1, 1, 35),
+    );
+
+    await tester.pumpWidget(h.app('/koleksi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bookmark'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kejadian 1:30–35'));
+    await tester.pumpAndSettle();
+
+    expect(h.deps.bible.focusVerse, 30);
+    expect(h.deps.bible.rangeEnd, 35);
+    final top = tester.getTopLeft(find.text('Isi ayat 30. ' * 12)).dy;
+    expect(top, lessThan(200));
+  });
+
+  testWidgets('ketuk sorotan di koleksi menggulir ke ayatnya', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await _insertLongChapter(h);
+    await h.deps.highlights.setHighlight(verseId(1, 1, 30), 'yellow');
+
+    await tester.pumpWidget(h.app('/koleksi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sorotan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Kejadian 1:30'));
+    await tester.pumpAndSettle();
+
+    expect(h.deps.bible.focusVerse, 30);
+    final top = tester.getTopLeft(find.text('Isi ayat 30. ' * 12)).dy;
+    expect(top, lessThan(200));
   });
 
   test('buildPackageBytes menghasilkan ZIP berisi catatan.json', () async {
@@ -772,4 +834,21 @@ void main() {
     expect(find.text('Rekam suara'), findsOneWidget);
     expect(find.text('Pilih file audio'), findsOneWidget);
   });
+}
+
+/// Cukup ayat panjang untuk membuat guliran nyata (ayat 30 jauh di bawah).
+Future<void> _insertLongChapter(Harness h) async {
+  for (var n = 6; n <= 40; n++) {
+    await h.content
+        .into(h.content.verses)
+        .insert(
+          VersesCompanion.insert(
+            id: Value(verseId(1, 1, n)),
+            bookId: 1,
+            chapter: 1,
+            verse: n,
+            verseText: 'Isi ayat $n. ' * 12,
+          ),
+        );
+  }
 }

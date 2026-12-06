@@ -315,8 +315,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
           onTap: () async {
             final bookId = b.verseId ~/ 1000000;
             final chapter = (b.verseId % 1000000) ~/ 1000;
-            await scope.bible.open(bookId, chapter);
-            scope.bible.rangeStart = b.verseId % 1000;
+            await scope.bible.openVerse(bookId, chapter, b.verseId % 1000);
             scope.bible.rangeEnd = endVerseId % 1000;
             if (context.mounted) context.go('/baca');
           },
@@ -354,9 +353,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
           onTap: () async {
             final bookId = h.verseId ~/ 1000000;
             final chapter = (h.verseId % 1000000) ~/ 1000;
-            await scope.bible.open(bookId, chapter);
-            scope.bible.rangeStart = h.verseId % 1000;
-            scope.bible.rangeEnd = h.verseId % 1000;
+            await scope.bible.openVerse(bookId, chapter, h.verseId % 1000);
             if (context.mounted) context.go('/baca');
           },
         );

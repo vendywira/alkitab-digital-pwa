@@ -321,8 +321,11 @@ class _SearchScreenState extends State<SearchScreen> {
                                     final bookId = b.verseId ~/ 1000000;
                                     final chapter =
                                         (b.verseId % 1000000) ~/ 1000;
-                                    await bible.open(bookId, chapter);
-                                    bible.rangeStart = b.verseId % 1000;
+                                    await bible.openVerse(
+                                      bookId,
+                                      chapter,
+                                      b.verseId % 1000,
+                                    );
                                     bible.rangeEnd =
                                         (b.refEndVerseId ?? b.verseId) % 1000;
                                     if (context.mounted) context.go('/baca');
