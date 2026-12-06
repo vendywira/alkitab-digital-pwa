@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
+import '../../core/services/audio_chapter_service.dart';
+import '../../core/services/content_package.dart';
 import '../../core/services/pwa_install.dart';
 import '../../shared/widgets/app_top_bar.dart';
 import '../../shared/widgets/sheet.dart';
@@ -18,6 +20,14 @@ class SettingsScreen extends StatelessWidget {
   /// Override untuk test; `null` berarti baca deteksi global.
   final PwaPlatform? platform;
   final bool? installed;
+
+  static String _offlineSummary(AppScope scope) {
+    final prefs = scope.downloads.prefs;
+    final translations = installedTranslations(prefs).length;
+    final audio = audioDownloads(prefs).length;
+    final base = '$translations terjemahan';
+    return audio > 0 ? '$base · $audio audio' : base;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -50,7 +60,7 @@ class SettingsScreen extends StatelessWidget {
                   _row(
                     context,
                     label: 'Unduhan offline',
-                    value: '${scope.settings.translation} · tersimpan',
+                    value: _offlineSummary(scope),
                     onTap: () => context.push('/unduhan'),
                   ),
                   _installRow(context),

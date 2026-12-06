@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import '../network/api_client.dart';
 import 'content_package.dart';
@@ -48,15 +49,25 @@ class DownloadService {
           },
         );
         final bytes = Uint8List.fromList(res.data ?? const []);
-        if (!verifyChecksum(bytes, manifest.zipChecksum)) continue;
+        if (!verifyChecksum(bytes, manifest.zipChecksum)) {
+          debugPrint('checksum tidak cocok untuk ${manifest.zipUrl}');
+          continue;
+        }
         final db = extractDbFromZip(bytes);
-        if (db == null) return false;
+        if (db == null) {
+          debugPrint('ZIP ${manifest.zipUrl} tidak berisi file .db');
+          return false;
+        }
         await storage.saveFile(
           packageKey(manifest.version, translation: translation),
           db,
         );
         return true;
-      } on DioException {
+      } on DioException catch (e) {
+        debugPrint(
+          'unduh ${manifest.zipUrl} gagal: '
+          '${e.response?.statusCode ?? e.type.name} ${e.message}',
+        );
         if (attempt == attempts) return false;
       }
     }

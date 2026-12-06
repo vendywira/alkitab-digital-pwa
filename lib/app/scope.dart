@@ -1,6 +1,7 @@
 import 'package:flutter/widgets.dart';
 
 import '../core/services/audio_service.dart';
+import '../core/services/content_switcher.dart';
 import '../core/services/storage_factory.dart';
 import '../features/audio_player/audio_store.dart';
 import '../features/download_manager/download_store.dart';
@@ -22,6 +23,7 @@ class AppScope extends InheritedWidget {
     required this.video,
     required this.storage,
     required this.audioService,
+    required this.switcher,
     required super.child,
     super.key,
   });
@@ -35,6 +37,7 @@ class AppScope extends InheritedWidget {
   final VideoStore video;
   final StorageService storage;
   final AudioService audioService;
+  final ContentSwitcher switcher;
 
   static AppScope of(BuildContext context) {
     final scope = context.dependOnInheritedWidgetOfExactType<AppScope>();
@@ -58,6 +61,7 @@ class AppDeps {
     required this.video,
     required this.storage,
     required this.audioService,
+    required this.switcher,
   });
 
   final BibleStore bible;
@@ -69,4 +73,5 @@ class AppDeps {
   final VideoStore video;
   final StorageService storage;
   final AudioService audioService;
+  final ContentSwitcher switcher;
 }

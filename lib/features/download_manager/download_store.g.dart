@@ -207,6 +207,23 @@ mixin _$DownloadStore on _DownloadStore, Store {
     );
   }
 
+  late final _$_DownloadStoreActionController = ActionController(
+    name: '_DownloadStore',
+    context: context,
+  );
+
+  @override
+  void setActiveLocal(String translation, int version) {
+    final _$actionInfo = _$_DownloadStoreActionController.startAction(
+      name: '_DownloadStore.setActiveLocal',
+    );
+    try {
+      return super.setActiveLocal(translation, version);
+    } finally {
+      _$_DownloadStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
   @override
   String toString() {
     return '''

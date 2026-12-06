@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:drift/drift.dart' show DatabaseConnection;
 import 'package:drift/native.dart' show NativeDatabase;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fake_server.dart';
 import 'harness.dart' show MemoryStorage;
@@ -78,5 +79,33 @@ void main() {
     final source = await service.sourceFor('tb');
     expect(source!.audioId, 'tbsuara');
     expect(await service.sourceFor('bis'), isNull);
+  });
+
+  test('unduhan audio tercatat dan bisa dihapus dari daftar', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final zip = buildZip(const [1]);
+    final server = FakeServer(zip: zip, checksum: checksumOf(zip));
+    final api = ApiClient(dio: Dio()..httpClientAdapter = server);
+    final storage = MemoryStorage();
+    final user = UserDb(DatabaseConnection(NativeDatabase.memory()));
+    addTearDown(user.close);
+    final service = AudioChapterService(api, storage, user, prefs: prefs);
+
+    await service.downloadChapter(
+      audioId: 'tbsuara',
+      karaokeVersion: 'tbsuara',
+      bookId: 1,
+      chapter: 1,
+    );
+
+    final list = audioDownloads(prefs);
+    expect(list.length, 1);
+    expect(list.first.bytes, greaterThan(0));
+
+    await removeAudioDownload(storage, prefs, list.first);
+    expect(audioDownloads(prefs), isEmpty);
+    expect(storage.files.containsKey('audio_tbsuara_1_1'), isFalse);
+    expect(storage.files.containsKey('timing_tbsuara_1_1'), isFalse);
   });
 }

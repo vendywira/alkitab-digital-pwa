@@ -217,13 +217,14 @@ Future<void> showAudioSheet(
                 ],
               ),
             ),
-          SheetAction(
-            icon: Icons.my_location,
-            label: store.followAudio
-                ? 'Ikuti audio: aktif'
-                : 'Ikuti audio: nonaktif',
-            onTap: () => store.setFollowAudio(!store.followAudio),
-          ),
+          if (store.hasTimings)
+            SheetAction(
+              icon: Icons.my_location,
+              label: store.followAudio
+                  ? 'Ikuti audio: aktif'
+                  : 'Ikuti audio: nonaktif',
+              onTap: () => store.setFollowAudio(!store.followAudio),
+            ),
           if (store.activeVerse > 0)
             Padding(
               padding: const EdgeInsets.only(top: AppTokens.space4),

@@ -20,8 +20,12 @@ abstract class _AudioStore with Store {
     this.nextChapterOf,
     this.previousChapterOf,
     this.chapterTitleOf,
+    this.testamentOfBook,
     this.onChapterAdvanced,
   });
+
+  /// `PL`/`PB` untuk sebuah kitab, untuk batasi audio.
+  final String Function(int bookId)? testamentOfBook;
 
   /// Pasal setelah [bookId]/[chapter], lintas kitab (null = akhir Alkitab).
   final (int, int)? Function(int bookId, int chapter)? nextChapterOf;
@@ -122,7 +126,8 @@ abstract class _AudioStore with Store {
   }
 
   void _publishMedia({int verse = 0}) {
-    final title = chapterTitleOf?.call(activeBookId, activeChapter) ?? 'Alkitab';
+    final title =
+        chapterTitleOf?.call(activeBookId, activeChapter) ?? 'Alkitab';
     setMediaSession(
       title: verse > 0 ? '$title:$verse' : title,
       artist: 'Audio Alkitab',
@@ -295,6 +300,23 @@ abstract class _AudioStore with Store {
   @observable
   bool followAudio = true;
 
+  /// Terjemahan aktif punya sumber audio.
+  @observable
+  bool hasAudio = false;
+
+  /// Audio punya timing per ayat (sorotan/gulir mengikuti bacaan).
+  @observable
+  bool hasTimings = false;
+
+  /// Audio tersedia untuk Perjanjian Lama / Baru.
+  @observable
+  bool audioPl = true;
+  @observable
+  bool audioPb = true;
+
+  bool supportsTestament(String? testament) =>
+      testament == 'PB' ? audioPb : audioPl;
+
   @observable
   bool downloading = false;
 
@@ -399,6 +421,30 @@ abstract class _AudioStore with Store {
     await service.seek(clamped);
   }
 
+  /// Perbarui apakah terjemahan aktif punya audio.
+  @action
+  Future<void> refreshAvailability(String translationId) async {
+    final service = chapters;
+    if (service == null) {
+      hasAudio = false;
+      hasTimings = false;
+      return;
+    }
+    try {
+      final source = await service.sourceFor(translationId);
+      hasAudio = source != null;
+      hasTimings = source?.hasTimings ?? false;
+      final testaments = source?.testaments.split(',') ?? const ['PL', 'PB'];
+      audioPl = testaments.contains('PL');
+      audioPb = testaments.contains('PB');
+    } catch (_) {
+      hasAudio = false;
+      hasTimings = false;
+      audioPl = true;
+      audioPb = true;
+    }
+  }
+
   /// Pastikan mp3 + timing pasal ada di perangkat; unduh sekali bila belum.
   /// Panggilan ganda untuk pasal yang sama memakai unduhan yang sama.
   @action
@@ -432,17 +478,30 @@ abstract class _AudioStore with Store {
       return false;
     }
     final source = await service.sourceFor(translationId);
-    if (source == null || !source.hasTimings) {
+    if (source == null) {
       error = 'Terjemahan ini belum punya audio.';
+      return false;
+    }
+    hasAudio = true;
+    hasTimings = source.hasTimings;
+    final testaments = source.testaments.split(',');
+    audioPl = testaments.contains('PL');
+    audioPb = testaments.contains('PB');
+    final testament = testamentOfBook?.call(bookId);
+    if (testament != null && !supportsTestament(testament)) {
+      error = testament == 'PB'
+          ? 'Audio hanya tersedia di Perjanjian Baru.'
+          : 'Audio hanya tersedia di Perjanjian Lama.';
       return false;
     }
     audioId = source.audioId;
     _karaokeVersion = source.karaokeVersion;
-    final cached = await service.isCached(
-      audioId: source.audioId,
-      bookId: bookId,
-      chapter: chapter,
-    )
+    final cached =
+        await service.isCached(
+          audioId: source.audioId,
+          bookId: bookId,
+          chapter: chapter,
+        )
         ? await service.loadCached(
             audioId: source.audioId,
             bookId: bookId,
@@ -512,9 +571,7 @@ abstract class _AudioStore with Store {
     )) {
       return;
     }
-    final timing = chapterTimings
-        .where((t) => t.verse == verse)
-        .firstOrNull;
+    final timing = chapterTimings.where((t) => t.verse == verse).firstOrNull;
     if (timing == null) {
       error = 'Ayat ini tidak punya timing audio.';
       return;

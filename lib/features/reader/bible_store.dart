@@ -10,7 +10,7 @@ class BibleStore = _BibleStore with _$BibleStore;
 abstract class _BibleStore with Store {
   _BibleStore(this.db);
 
-  final ContentDb db;
+  ContentDb db;
 
   @observable
   bool isLoading = false;
@@ -98,6 +98,27 @@ abstract class _BibleStore with Store {
       isLoading = false;
     } catch (e) {
       error = e.toString();
+      isLoading = false;
+    }
+  }
+
+  /// Ganti DB konten aktif tanpa reload aplikasi; tetap di pasal yang sama.
+  @action
+  Future<void> swapContent(ContentDb newDb) async {
+    isLoading = true;
+    error = null;
+    try {
+      db = newDb;
+      books
+        ..clear()
+        ..addAll(await db.allBooks());
+      translation = (await db.translation())?.abbreviation ?? 'TB';
+      // Pasal yang sama tetap dibuka; kalau di luar jangkauan, open() akan
+      // meng-clamp.
+      await _loadVerses();
+    } catch (e) {
+      error = e.toString();
+    } finally {
       isLoading = false;
     }
   }
@@ -210,6 +231,14 @@ abstract class _BibleStore with Store {
   /// Pasal sebelumnya, lintas kitab; null di awal Alkitab.
   (int, int)? previousChapter(int bookId, int chapter) =>
       _shift(bookId, chapter, -1);
+
+  /// `PL`/`PB` untuk kitab [bookId].
+  String testamentOf(int bookId) =>
+      books
+          .where((b) => b.id == bookId)
+          .map((b) => b.testament)
+          .firstOrNull ??
+      'PL';
 
   /// Judul pasal untuk metadata media, mis. "Kejadian 1".
   String chapterTitle(int bookId, int chapter) {

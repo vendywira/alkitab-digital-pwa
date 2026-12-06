@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:mobx/mobx.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -59,6 +60,13 @@ abstract class _DownloadStore with Store {
   /// Id terjemahan yang sedang diunduh, null bila tidak ada.
   @observable
   String? downloadingId;
+
+  /// Tandai terjemahan lokal sebagai aktif setelah [ContentSwitcher] sukses.
+  @action
+  void setActiveLocal(String translation, int version) {
+    activeTranslation = translation;
+    activeVersion = version;
+  }
 
   @action
   Future<void> loadManifest() async {
@@ -152,12 +160,19 @@ abstract class _DownloadStore with Store {
       // Ganti pointer setelah paket baru terbukti bisa dibuka.
       final oldTranslation = activeTranslation;
       final oldVersion = activeVersion;
+      await markInstalled(prefs, m.translationId, m.version);
       await setActiveTranslation(prefs, m.translationId, m.version);
       await prefs.setString('translation', m.abbreviation);
       activeTranslation = m.translationId;
       activeVersion = m.version;
-      if (oldVersion > 0 && oldVersion != m.version) {
-        await _cleanup(oldTranslation, oldVersion);
+      // Hanya buang versi lama dari terjemahan yang sama. Terjemahan lain
+      // disimpan supaya bisa dipindah-pindah tanpa mengunduh ulang.
+      if (oldVersion > 0 &&
+          oldVersion != m.version &&
+          oldTranslation == m.translationId) {
+        // Web: DB konten lama masih terbuka. IndexedDB delete menunggu koneksi
+        // ditutup dan bisa menggantung; biarkan DB lama tetap ada.
+        await _cleanup(oldTranslation, oldVersion, deleteDb: !kIsWeb);
       }
       done = true;
       await _saveAudio(m);
@@ -183,12 +198,18 @@ abstract class _DownloadStore with Store {
         baseUrl: audio.baseUrl,
         karaokeVersion: audio.karaokeVersion,
         hasTimings: Value(audio.hasTimings),
+        testaments: Value(audio.testaments.join(',')),
       ),
     );
   }
 
   Future<bool> _usable(Manifest m, Uint8List bytes) async {
     if (m.dbSchemaVersion != ContentDb.contentSchemaVersion) return false;
+    // Web: checksum + versi skema sudah cukup. Membuka kandidat lewat drift
+    // bisa membuat database dengan nama tetap; kalau percobaan sebelumnya
+    // meninggalkan DB kosong, initializeDatabase diabaikan dan validasi selalu
+    // gagal. Paket tetap divalidasi penuh saat bootstrap setelah reload.
+    if (kIsWeb) return true;
     try {
       final db = await DbManager.openContent(
         version: m.version,
@@ -207,12 +228,18 @@ abstract class _DownloadStore with Store {
     }
   }
 
-  Future<void> _cleanup(String translation, int version) async {
+  Future<void> _cleanup(
+    String translation,
+    int version, {
+    bool deleteDb = true,
+  }) async {
     try {
       await deletePackage(service.storage, version, translation: translation);
-      await deletePackageDb(
-        DbManager.contentDbName(version, translation: translation),
-      );
+      if (deleteDb) {
+        await deletePackageDb(
+          DbManager.contentDbName(version, translation: translation),
+        );
+      }
     } catch (_) {
       // File lama boleh tertinggal; tidak pernah dibaca lagi.
     }

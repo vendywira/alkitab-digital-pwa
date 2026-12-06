@@ -165,6 +165,78 @@ mixin _$AudioStore on _AudioStore, Store {
     });
   }
 
+  late final _$hasAudioAtom = Atom(
+    name: '_AudioStore.hasAudio',
+    context: context,
+  );
+
+  @override
+  bool get hasAudio {
+    _$hasAudioAtom.reportRead();
+    return super.hasAudio;
+  }
+
+  @override
+  set hasAudio(bool value) {
+    _$hasAudioAtom.reportWrite(value, super.hasAudio, () {
+      super.hasAudio = value;
+    });
+  }
+
+  late final _$hasTimingsAtom = Atom(
+    name: '_AudioStore.hasTimings',
+    context: context,
+  );
+
+  @override
+  bool get hasTimings {
+    _$hasTimingsAtom.reportRead();
+    return super.hasTimings;
+  }
+
+  @override
+  set hasTimings(bool value) {
+    _$hasTimingsAtom.reportWrite(value, super.hasTimings, () {
+      super.hasTimings = value;
+    });
+  }
+
+  late final _$audioPlAtom = Atom(
+    name: '_AudioStore.audioPl',
+    context: context,
+  );
+
+  @override
+  bool get audioPl {
+    _$audioPlAtom.reportRead();
+    return super.audioPl;
+  }
+
+  @override
+  set audioPl(bool value) {
+    _$audioPlAtom.reportWrite(value, super.audioPl, () {
+      super.audioPl = value;
+    });
+  }
+
+  late final _$audioPbAtom = Atom(
+    name: '_AudioStore.audioPb',
+    context: context,
+  );
+
+  @override
+  bool get audioPb {
+    _$audioPbAtom.reportRead();
+    return super.audioPb;
+  }
+
+  @override
+  set audioPb(bool value) {
+    _$audioPbAtom.reportWrite(value, super.audioPb, () {
+      super.audioPb = value;
+    });
+  }
+
   late final _$downloadingAtom = Atom(
     name: '_AudioStore.downloading',
     context: context,
@@ -311,6 +383,18 @@ mixin _$AudioStore on _AudioStore, Store {
   @override
   Future<void> seekTo(Duration target) {
     return _$seekToAsyncAction.run(() => super.seekTo(target));
+  }
+
+  late final _$refreshAvailabilityAsyncAction = AsyncAction(
+    '_AudioStore.refreshAvailability',
+    context: context,
+  );
+
+  @override
+  Future<void> refreshAvailability(String translationId) {
+    return _$refreshAvailabilityAsyncAction.run(
+      () => super.refreshAvailability(translationId),
+    );
   }
 
   late final _$playChapterAsyncAction = AsyncAction(
@@ -484,6 +568,10 @@ error: ${error},
 currentKey: ${currentKey},
 activeVerse: ${activeVerse},
 followAudio: ${followAudio},
+hasAudio: ${hasAudio},
+hasTimings: ${hasTimings},
+audioPl: ${audioPl},
+audioPb: ${audioPb},
 downloading: ${downloading},
 downloadProgress: ${downloadProgress},
 activeBookId: ${activeBookId},

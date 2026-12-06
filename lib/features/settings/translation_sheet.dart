@@ -4,7 +4,7 @@ import 'package:flutter_mobx/flutter_mobx.dart';
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/network/api_client.dart';
-import '../../core/services/app_reload.dart';
+import '../../core/services/content_package.dart';
 import '../../shared/widgets/sheet.dart';
 import '../download_manager/download_store.dart';
 
@@ -26,6 +26,15 @@ class _TranslationBody extends StatefulWidget {
 }
 
 class _TranslationBodyState extends State<_TranslationBody> {
+  final _search = TextEditingController();
+  String _query = '';
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
   @override
   void initState() {
     super.initState();
@@ -35,27 +44,39 @@ class _TranslationBodyState extends State<_TranslationBody> {
   }
 
   Future<void> _pick(DownloadStore store, Manifest item) async {
+    final scope = AppScope.of(context);
     final current =
         item.translationId == store.activeTranslation &&
         item.version == store.activeVersion;
     if (current) {
-      await AppScope.of(context).settings.setTranslation(item.abbreviation);
+      await scope.settings.setTranslation(item.abbreviation);
       if (mounted) Navigator.of(context).pop();
       return;
     }
 
-    final ok = await store.downloadTranslation(item);
-    if (!ok || !mounted) return;
-    await AppScope.of(context).settings.setTranslation(item.abbreviation);
+    // Paket yang sudah pernah diunduh langsung dipakai tanpa unduh ulang.
+    final installed = await scope.storage.readFile(
+      packageKey(item.version, translation: item.translationId),
+    );
+    if (installed == null) {
+      final ok = await store.downloadTranslation(item);
+      if (!ok || !mounted) return;
+    }
+
+    final switched = await scope.switcher.switchTo(item);
+    if (switched) {
+      store.setActiveLocal(item.translationId, item.version);
+      await scope.audio.refreshAvailability(item.translationId);
+    }
     if (!mounted) return;
-    // Paket aktif baru terbaca setelah aplikasi dimuat ulang.
-    if (reloadApp()) return;
     final messenger = ScaffoldMessenger.of(context);
     Navigator.of(context).pop();
     messenger.showSnackBar(
       SnackBar(
         content: Text(
-          '${item.abbreviation} siap dipakai. Buka ulang aplikasi untuk memuatnya.',
+          switched
+              ? '${item.abbreviation} aktif.'
+              : '${item.abbreviation} tidak bisa dibuka. Coba lagi.',
         ),
       ),
     );
@@ -95,6 +116,30 @@ class _TranslationBodyState extends State<_TranslationBody> {
             ],
           );
         }
+        final q = _query.trim().toLowerCase();
+        final items = q.isEmpty
+            ? store.translations.toList()
+            : store.translations.where((t) {
+                final haystack =
+                    '${t.translationName} ${t.abbreviation} '
+                            '${t.translationId} ${t.language}'
+                        .toLowerCase();
+                return haystack.contains(q);
+              }).toList();
+        // Terjemahan yang sudah terunduh (dan aktif) tampil paling atas.
+        final installed = installedTranslations(store.prefs);
+        final order = {
+          for (var i = 0; i < items.length; i++) items[i].translationId: i,
+        };
+        items.sort((a, b) {
+          final da = installed.containsKey(a.translationId) ? 0 : 1;
+          final db = installed.containsKey(b.translationId) ? 0 : 1;
+          if (da != db) return da - db;
+          final aa = a.translationId == store.activeTranslation ? 0 : 1;
+          final ab = b.translationId == store.activeTranslation ? 0 : 1;
+          if (aa != ab) return aa - ab;
+          return order[a.translationId]!.compareTo(order[b.translationId]!);
+        });
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -120,17 +165,64 @@ class _TranslationBodyState extends State<_TranslationBody> {
               ),
               const SizedBox(height: AppTokens.space8),
             ],
-            for (final item in store.translations)
-              Padding(
-                padding: const EdgeInsets.only(bottom: AppTokens.space8),
-                child: _row(context, store, item),
+            TextField(
+              key: const Key('translation-search'),
+              controller: _search,
+              onChanged: (value) => setState(() => _query = value),
+              style: AppText.body13,
+              decoration: InputDecoration(
+                isDense: true,
+                hintText: 'Cari terjemahan…',
+                prefixIcon: const Icon(Icons.search, size: 18),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.close, size: 16),
+                        onPressed: () {
+                          _search.clear();
+                          setState(() => _query = '');
+                        },
+                      ),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppTokens.space12,
+                  vertical: AppTokens.space10,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppTokens.radiusMd),
+                ),
               ),
-            const SizedBox(height: AppTokens.space4),
-            Text(
-              'Daftar dari server. Mengunduh terjemahan lain akan mengganti '
-              'terjemahan aktif dan memuat ulang aplikasi; catatan Anda tetap '
-              'tersimpan.',
-              style: AppText.meta11.copyWith(height: 1.4),
+            ),
+            const SizedBox(height: AppTokens.space8),
+            Flexible(
+              child: ListView(
+                shrinkWrap: true,
+                padding: EdgeInsets.zero,
+                children: [
+                  for (final item in items)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: AppTokens.space8),
+                      child: _row(context, store, item),
+                    ),
+                  if (items.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        vertical: AppTokens.space16,
+                      ),
+                      child: Text(
+                        'Tidak ada terjemahan yang cocok.',
+                        textAlign: TextAlign.center,
+                        style: AppText.meta11,
+                      ),
+                    ),
+                  const SizedBox(height: AppTokens.space4),
+                  Text(
+                    'Terjemahan yang sudah diunduh tersimpan di perangkat dan '
+                    'bisa dipindah tanpa mengunduh ulang. Catatan Anda tetap '
+                    'tersimpan.',
+                    style: AppText.meta11.copyWith(height: 1.4),
+                  ),
+                ],
+              ),
             ),
           ],
         );
@@ -145,11 +237,17 @@ class _TranslationBodyState extends State<_TranslationBody> {
     final size = item.zipSize > 0
         ? '${(item.zipSize / 1024 / 1024).toStringAsFixed(1)} MB'
         : 'ukuran tidak diketahui';
-    final status = current
+    final installed =
+        installedTranslations(store.prefs)[item.translationId] == item.version;
+    final hasAudio = item.audio?.hasTimings ?? false;
+    final base = current
         ? 'Dipakai · versi ${item.version}'
+        : installed
+        ? 'Terunduh · versi ${item.version}'
         : active
         ? 'Versi ${item.version} tersedia · $size'
         : 'Unduh · $size';
+    final status = hasAudio ? '$base · Audio tersedia' : base;
 
     return GestureDetector(
       key: Key('translation-${item.translationId}'),
@@ -189,13 +287,28 @@ class _TranslationBodyState extends State<_TranslationBody> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    item.translationName,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.body13.copyWith(
-                      color: AppTokens.textOf(context),
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          item.translationName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppText.body13.copyWith(
+                            color: AppTokens.textOf(context),
+                          ),
+                        ),
+                      ),
+                      if (hasAudio) ...[
+                        const SizedBox(width: AppTokens.space4),
+                        const Icon(
+                          Icons.headphones_outlined,
+                          size: 14,
+                          color: AppTokens.primary,
+                          semanticLabel: 'Audio tersedia',
+                        ),
+                      ],
+                    ],
                   ),
                   const SizedBox(height: AppTokens.space2),
                   Text(
@@ -229,7 +342,7 @@ class _TranslationBodyState extends State<_TranslationBody> {
                   borderRadius: BorderRadius.circular(AppTokens.radiusSm),
                 ),
                 child: Text(
-                  active ? 'Perbarui' : 'Unduh',
+                  installed ? 'Pakai' : (active ? 'Perbarui' : 'Unduh'),
                   style: AppText.buttonSm.copyWith(color: AppTokens.primary),
                 ),
               ),

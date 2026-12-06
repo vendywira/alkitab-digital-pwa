@@ -528,6 +528,42 @@ void main() {
     expect(active.active, isTrue);
   });
 
+  testWidgets('ikon audio disembunyikan bila terjemahan tanpa audio', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    runInAction(() => h.deps.audio.hasAudio = false);
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('open-audio')), findsNothing);
+  });
+
+  testWidgets('audio khusus PB hanya muncul di Perjanjian Baru', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    runInAction(() {
+      h.deps.audio.hasAudio = true;
+      h.deps.audio.hasTimings = true;
+      h.deps.audio.audioPl = false;
+      h.deps.audio.audioPb = true;
+    });
+    await tester.pumpWidget(h.app('/baca'));
+    await tester.pumpAndSettle();
+
+    // Kejadian = Perjanjian Lama.
+    expect(find.byKey(const Key('open-audio')), findsNothing);
+
+    await h.deps.bible.open(40, 1); // Matius
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('open-audio')), findsOneWidget);
+  });
+
   testWidgets('ikon audio app bar membuka sheet pasal aktif', (tester) async {
     final h = await makeHarness();
     addTearDown(h.close);

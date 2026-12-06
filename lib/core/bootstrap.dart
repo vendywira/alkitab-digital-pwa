@@ -16,6 +16,7 @@ import 'db/package_file.dart';
 import 'network/api_client.dart';
 import 'services/audio_chapter_service.dart';
 import 'services/audio_service.dart';
+import 'services/content_switcher.dart';
 import 'services/content_package.dart';
 import 'services/download_service.dart';
 import 'services/storage_service.dart';
@@ -103,6 +104,7 @@ Future<AppDeps> bootstrap(
   }
 
   await prefs.setString(translationIdKey, translation);
+  await markInstalled(prefs, translation, version);
   if (fresh) {
     await setActiveVersion(prefs, version);
   } else {
@@ -119,7 +121,31 @@ Future<AppDeps> bootstrap(
 
   await AudioChapterService.ensureDefaults(manager.user);
   final audioService = AudioService(storage);
-  final chapters = AudioChapterService(client, storage, manager.user);
+  final chapters = AudioChapterService(
+    client,
+    storage,
+    manager.user,
+    prefs: prefs,
+  );
+  final switcher = ContentSwitcher(
+    storage: storage,
+    prefs: prefs,
+    bible: bible,
+    highlights: highlights,
+    settings: settings,
+  );
+  final audioStore = AudioStore(
+    audioService,
+    chapters: chapters,
+    nextChapterOf: bible.nextChapter,
+    previousChapterOf: bible.previousChapter,
+    chapterTitleOf: bible.chapterTitle,
+    testamentOfBook: bible.testamentOf,
+    onChapterAdvanced: (bookId, chapter) {
+      unawaited(bible.open(bookId, chapter));
+    },
+  );
+  await audioStore.refreshAvailability(translation);
   final deps = AppDeps(
     bible: bible,
     highlights: highlights,
@@ -133,19 +159,11 @@ Future<AppDeps> bootstrap(
     sync: SyncStore(
       SyncService(client, downloader, manager.user, prefs, storage),
     ),
-    audio: AudioStore(
-      audioService,
-      chapters: chapters,
-      nextChapterOf: bible.nextChapter,
-      previousChapterOf: bible.previousChapter,
-      chapterTitleOf: bible.chapterTitle,
-      onChapterAdvanced: (bookId, chapter) {
-        unawaited(bible.open(bookId, chapter));
-      },
-    ),
+    audio: audioStore,
     video: VideoStore(VideoService()),
     storage: storage,
     audioService: audioService,
+    switcher: switcher,
   );
   deps.audio.init();
 

@@ -21,7 +21,7 @@ abstract class _HighlightStore with Store {
   _HighlightStore(this.db, this.content);
 
   final UserDb db;
-  final ContentDb content;
+  ContentDb content;
 
   @observable
   bool isLoading = false;
@@ -130,6 +130,13 @@ abstract class _HighlightStore with Store {
       error = e.toString();
       isLoading = false;
     }
+  }
+
+  /// Ganti DB konten (untuk label ayat/referensi) tanpa reload aplikasi.
+  @action
+  Future<void> swapContent(ContentDb newContent) async {
+    content = newContent;
+    await load();
   }
 
   @action

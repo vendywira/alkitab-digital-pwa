@@ -55,6 +55,16 @@ mixin _$HighlightStore on _HighlightStore, Store {
     return _$loadAsyncAction.run(() => super.load());
   }
 
+  late final _$swapContentAsyncAction = AsyncAction(
+    '_HighlightStore.swapContent',
+    context: context,
+  );
+
+  @override
+  Future<void> swapContent(ContentDb newContent) {
+    return _$swapContentAsyncAction.run(() => super.swapContent(newContent));
+  }
+
   late final _$saveNoteAsyncAction = AsyncAction(
     '_HighlightStore.saveNote',
     context: context,

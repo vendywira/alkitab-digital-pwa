@@ -301,6 +301,16 @@ mixin _$BibleStore on _BibleStore, Store {
     return _$loadAsyncAction.run(() => super.load());
   }
 
+  late final _$swapContentAsyncAction = AsyncAction(
+    '_BibleStore.swapContent',
+    context: context,
+  );
+
+  @override
+  Future<void> swapContent(ContentDb newDb) {
+    return _$swapContentAsyncAction.run(() => super.swapContent(newDb));
+  }
+
   late final _$openAsyncAction = AsyncAction(
     '_BibleStore.open',
     context: context,

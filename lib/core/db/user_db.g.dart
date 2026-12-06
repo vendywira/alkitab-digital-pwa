@@ -2305,6 +2305,18 @@ class $AudioSourcesTable extends AudioSources
     ),
     defaultValue: const Constant(true),
   );
+  static const VerificationMeta _testamentsMeta = const VerificationMeta(
+    'testaments',
+  );
+  @override
+  late final GeneratedColumn<String> testaments = GeneratedColumn<String>(
+    'testaments',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('PL,PB'),
+  );
   static const VerificationMeta _updatedAtMeta = const VerificationMeta(
     'updatedAt',
   );
@@ -2325,6 +2337,7 @@ class $AudioSourcesTable extends AudioSources
     baseUrl,
     karaokeVersion,
     hasTimings,
+    testaments,
     updatedAt,
   ];
   @override
@@ -2391,6 +2404,12 @@ class $AudioSourcesTable extends AudioSources
         hasTimings.isAcceptableOrUnknown(data['has_timings']!, _hasTimingsMeta),
       );
     }
+    if (data.containsKey('testaments')) {
+      context.handle(
+        _testamentsMeta,
+        testaments.isAcceptableOrUnknown(data['testaments']!, _testamentsMeta),
+      );
+    }
     if (data.containsKey('updated_at')) {
       context.handle(
         _updatedAtMeta,
@@ -2430,6 +2449,10 @@ class $AudioSourcesTable extends AudioSources
         DriftSqlType.bool,
         data['${effectivePrefix}has_timings'],
       )!,
+      testaments: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}testaments'],
+      )!,
       updatedAt: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}updated_at'],
@@ -2450,6 +2473,9 @@ class AudioSourceRow extends DataClass implements Insertable<AudioSourceRow> {
   final String baseUrl;
   final String karaokeVersion;
   final bool hasTimings;
+
+  /// Perjanjian yang tersedia, mis. `PL,PB` atau `PB`.
+  final String testaments;
   final DateTime updatedAt;
   const AudioSourceRow({
     required this.translationId,
@@ -2458,6 +2484,7 @@ class AudioSourceRow extends DataClass implements Insertable<AudioSourceRow> {
     required this.baseUrl,
     required this.karaokeVersion,
     required this.hasTimings,
+    required this.testaments,
     required this.updatedAt,
   });
   @override
@@ -2469,6 +2496,7 @@ class AudioSourceRow extends DataClass implements Insertable<AudioSourceRow> {
     map['base_url'] = Variable<String>(baseUrl);
     map['karaoke_version'] = Variable<String>(karaokeVersion);
     map['has_timings'] = Variable<bool>(hasTimings);
+    map['testaments'] = Variable<String>(testaments);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
   }
@@ -2481,6 +2509,7 @@ class AudioSourceRow extends DataClass implements Insertable<AudioSourceRow> {
       baseUrl: Value(baseUrl),
       karaokeVersion: Value(karaokeVersion),
       hasTimings: Value(hasTimings),
+      testaments: Value(testaments),
       updatedAt: Value(updatedAt),
     );
   }
@@ -2497,6 +2526,7 @@ class AudioSourceRow extends DataClass implements Insertable<AudioSourceRow> {
       baseUrl: serializer.fromJson<String>(json['baseUrl']),
       karaokeVersion: serializer.fromJson<String>(json['karaokeVersion']),
       hasTimings: serializer.fromJson<bool>(json['hasTimings']),
+      testaments: serializer.fromJson<String>(json['testaments']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
   }
@@ -2510,6 +2540,7 @@ class AudioSourceRow extends DataClass implements Insertable<AudioSourceRow> {
       'baseUrl': serializer.toJson<String>(baseUrl),
       'karaokeVersion': serializer.toJson<String>(karaokeVersion),
       'hasTimings': serializer.toJson<bool>(hasTimings),
+      'testaments': serializer.toJson<String>(testaments),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
@@ -2521,6 +2552,7 @@ class AudioSourceRow extends DataClass implements Insertable<AudioSourceRow> {
     String? baseUrl,
     String? karaokeVersion,
     bool? hasTimings,
+    String? testaments,
     DateTime? updatedAt,
   }) => AudioSourceRow(
     translationId: translationId ?? this.translationId,
@@ -2529,6 +2561,7 @@ class AudioSourceRow extends DataClass implements Insertable<AudioSourceRow> {
     baseUrl: baseUrl ?? this.baseUrl,
     karaokeVersion: karaokeVersion ?? this.karaokeVersion,
     hasTimings: hasTimings ?? this.hasTimings,
+    testaments: testaments ?? this.testaments,
     updatedAt: updatedAt ?? this.updatedAt,
   );
   AudioSourceRow copyWithCompanion(AudioSourcesCompanion data) {
@@ -2545,6 +2578,9 @@ class AudioSourceRow extends DataClass implements Insertable<AudioSourceRow> {
       hasTimings: data.hasTimings.present
           ? data.hasTimings.value
           : this.hasTimings,
+      testaments: data.testaments.present
+          ? data.testaments.value
+          : this.testaments,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
   }
@@ -2558,6 +2594,7 @@ class AudioSourceRow extends DataClass implements Insertable<AudioSourceRow> {
           ..write('baseUrl: $baseUrl, ')
           ..write('karaokeVersion: $karaokeVersion, ')
           ..write('hasTimings: $hasTimings, ')
+          ..write('testaments: $testaments, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
         .toString();
@@ -2571,6 +2608,7 @@ class AudioSourceRow extends DataClass implements Insertable<AudioSourceRow> {
     baseUrl,
     karaokeVersion,
     hasTimings,
+    testaments,
     updatedAt,
   );
   @override
@@ -2583,6 +2621,7 @@ class AudioSourceRow extends DataClass implements Insertable<AudioSourceRow> {
           other.baseUrl == this.baseUrl &&
           other.karaokeVersion == this.karaokeVersion &&
           other.hasTimings == this.hasTimings &&
+          other.testaments == this.testaments &&
           other.updatedAt == this.updatedAt);
 }
 
@@ -2593,6 +2632,7 @@ class AudioSourcesCompanion extends UpdateCompanion<AudioSourceRow> {
   final Value<String> baseUrl;
   final Value<String> karaokeVersion;
   final Value<bool> hasTimings;
+  final Value<String> testaments;
   final Value<DateTime> updatedAt;
   final Value<int> rowid;
   const AudioSourcesCompanion({
@@ -2602,6 +2642,7 @@ class AudioSourcesCompanion extends UpdateCompanion<AudioSourceRow> {
     this.baseUrl = const Value.absent(),
     this.karaokeVersion = const Value.absent(),
     this.hasTimings = const Value.absent(),
+    this.testaments = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   });
@@ -2612,6 +2653,7 @@ class AudioSourcesCompanion extends UpdateCompanion<AudioSourceRow> {
     required String baseUrl,
     required String karaokeVersion,
     this.hasTimings = const Value.absent(),
+    this.testaments = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : translationId = Value(translationId),
@@ -2626,6 +2668,7 @@ class AudioSourcesCompanion extends UpdateCompanion<AudioSourceRow> {
     Expression<String>? baseUrl,
     Expression<String>? karaokeVersion,
     Expression<bool>? hasTimings,
+    Expression<String>? testaments,
     Expression<DateTime>? updatedAt,
     Expression<int>? rowid,
   }) {
@@ -2636,6 +2679,7 @@ class AudioSourcesCompanion extends UpdateCompanion<AudioSourceRow> {
       if (baseUrl != null) 'base_url': baseUrl,
       if (karaokeVersion != null) 'karaoke_version': karaokeVersion,
       if (hasTimings != null) 'has_timings': hasTimings,
+      if (testaments != null) 'testaments': testaments,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (rowid != null) 'rowid': rowid,
     });
@@ -2648,6 +2692,7 @@ class AudioSourcesCompanion extends UpdateCompanion<AudioSourceRow> {
     Value<String>? baseUrl,
     Value<String>? karaokeVersion,
     Value<bool>? hasTimings,
+    Value<String>? testaments,
     Value<DateTime>? updatedAt,
     Value<int>? rowid,
   }) {
@@ -2658,6 +2703,7 @@ class AudioSourcesCompanion extends UpdateCompanion<AudioSourceRow> {
       baseUrl: baseUrl ?? this.baseUrl,
       karaokeVersion: karaokeVersion ?? this.karaokeVersion,
       hasTimings: hasTimings ?? this.hasTimings,
+      testaments: testaments ?? this.testaments,
       updatedAt: updatedAt ?? this.updatedAt,
       rowid: rowid ?? this.rowid,
     );
@@ -2684,6 +2730,9 @@ class AudioSourcesCompanion extends UpdateCompanion<AudioSourceRow> {
     if (hasTimings.present) {
       map['has_timings'] = Variable<bool>(hasTimings.value);
     }
+    if (testaments.present) {
+      map['testaments'] = Variable<String>(testaments.value);
+    }
     if (updatedAt.present) {
       map['updated_at'] = Variable<DateTime>(updatedAt.value);
     }
@@ -2702,6 +2751,7 @@ class AudioSourcesCompanion extends UpdateCompanion<AudioSourceRow> {
           ..write('baseUrl: $baseUrl, ')
           ..write('karaokeVersion: $karaokeVersion, ')
           ..write('hasTimings: $hasTimings, ')
+          ..write('testaments: $testaments, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
@@ -4594,6 +4644,7 @@ typedef $$AudioSourcesTableCreateCompanionBuilder =
       required String baseUrl,
       required String karaokeVersion,
       Value<bool> hasTimings,
+      Value<String> testaments,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -4605,6 +4656,7 @@ typedef $$AudioSourcesTableUpdateCompanionBuilder =
       Value<String> baseUrl,
       Value<String> karaokeVersion,
       Value<bool> hasTimings,
+      Value<String> testaments,
       Value<DateTime> updatedAt,
       Value<int> rowid,
     });
@@ -4645,6 +4697,11 @@ class $$AudioSourcesTableFilterComposer
 
   ColumnFilters<bool> get hasTimings => $composableBuilder(
     column: $table.hasTimings,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get testaments => $composableBuilder(
+    column: $table.testaments,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4693,6 +4750,11 @@ class $$AudioSourcesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get testaments => $composableBuilder(
+    column: $table.testaments,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<DateTime> get updatedAt => $composableBuilder(
     column: $table.updatedAt,
     builder: (column) => ColumnOrderings(column),
@@ -4729,6 +4791,11 @@ class $$AudioSourcesTableAnnotationComposer
 
   GeneratedColumn<bool> get hasTimings => $composableBuilder(
     column: $table.hasTimings,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get testaments => $composableBuilder(
+    column: $table.testaments,
     builder: (column) => column,
   );
 
@@ -4773,6 +4840,7 @@ class $$AudioSourcesTableTableManager
                 Value<String> baseUrl = const Value.absent(),
                 Value<String> karaokeVersion = const Value.absent(),
                 Value<bool> hasTimings = const Value.absent(),
+                Value<String> testaments = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AudioSourcesCompanion(
@@ -4782,6 +4850,7 @@ class $$AudioSourcesTableTableManager
                 baseUrl: baseUrl,
                 karaokeVersion: karaokeVersion,
                 hasTimings: hasTimings,
+                testaments: testaments,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),
@@ -4793,6 +4862,7 @@ class $$AudioSourcesTableTableManager
                 required String baseUrl,
                 required String karaokeVersion,
                 Value<bool> hasTimings = const Value.absent(),
+                Value<String> testaments = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => AudioSourcesCompanion.insert(
@@ -4802,6 +4872,7 @@ class $$AudioSourcesTableTableManager
                 baseUrl: baseUrl,
                 karaokeVersion: karaokeVersion,
                 hasTimings: hasTimings,
+                testaments: testaments,
                 updatedAt: updatedAt,
                 rowid: rowid,
               ),

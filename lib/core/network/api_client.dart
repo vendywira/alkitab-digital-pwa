@@ -9,6 +9,7 @@ class ManifestAudio {
     required this.baseUrl,
     required this.karaokeVersion,
     this.hasTimings = true,
+    this.testaments = const {'PL', 'PB'},
   });
 
   final String id;
@@ -17,13 +18,22 @@ class ManifestAudio {
   final String karaokeVersion;
   final bool hasTimings;
 
-  factory ManifestAudio.fromJson(Map<String, dynamic> json) => ManifestAudio(
-    id: '${json['id'] ?? ''}',
-    name: '${json['name'] ?? ''}',
-    baseUrl: '${json['base_url'] ?? ''}',
-    karaokeVersion: '${json['karaoke_version'] ?? ''}',
-    hasTimings: json['has_timings'] != false,
-  );
+  /// Perjanjian yang punya audio: `PL`, `PB`, atau keduanya.
+  final Set<String> testaments;
+
+  factory ManifestAudio.fromJson(Map<String, dynamic> json) {
+    final list = json['testaments'];
+    return ManifestAudio(
+      id: '${json['id'] ?? ''}',
+      name: '${json['name'] ?? ''}',
+      baseUrl: '${json['base_url'] ?? ''}',
+      karaokeVersion: '${json['karaoke_version'] ?? ''}',
+      hasTimings: json['has_timings'] != false,
+      testaments: list is List && list.isNotEmpty
+          ? {for (final t in list) '$t'}
+          : const {'PL', 'PB'},
+    );
+  }
 }
 
 class Manifest {

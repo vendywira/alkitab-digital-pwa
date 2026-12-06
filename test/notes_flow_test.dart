@@ -229,6 +229,7 @@ void main() {
           video: h.deps.video,
           storage: h.deps.storage,
           audioService: h.deps.audioService,
+          switcher: h.deps.switcher,
           child: Builder(
             builder: (context) => Scaffold(
               body: TextButton(
@@ -283,6 +284,7 @@ void main() {
           video: h.deps.video,
           storage: h.deps.storage,
           audioService: h.deps.audioService,
+          switcher: h.deps.switcher,
           child: Builder(
             builder: (context) => Scaffold(
               body: TextButton(
@@ -340,6 +342,7 @@ void main() {
           video: h.deps.video,
           storage: h.deps.storage,
           audioService: h.deps.audioService,
+          switcher: h.deps.switcher,
           child: Builder(
             builder: (context) => Scaffold(
               body: TextButton(

@@ -83,6 +83,9 @@ class AudioSources extends Table {
   TextColumn get baseUrl => text()();
   TextColumn get karaokeVersion => text()();
   BoolColumn get hasTimings => boolean().withDefault(const Constant(true))();
+
+  /// Perjanjian yang tersedia, mis. `PL,PB` atau `PB`.
+  TextColumn get testaments => text().withDefault(const Constant('PL,PB'))();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
   @override
@@ -127,7 +130,7 @@ class UserDb extends _$UserDb {
   UserDb(super.e);
 
   @override
-  int get schemaVersion => 6;
+  int get schemaVersion => 7;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -159,6 +162,9 @@ class UserDb extends _$UserDb {
       }
       if (from < 6) {
         await m.createTable(audioSources);
+      }
+      if (from < 7) {
+        await m.addColumn(audioSources, audioSources.testaments);
       }
     },
   );

@@ -158,7 +158,9 @@ class _ReaderScreenState extends State<ReaderScreen> {
               onTap: () => showReferencePicker(context),
             ),
             actions: [
-              _AudioChip(onTap: () => showAudioSheet(context)),
+              if (scope.audio.hasAudio &&
+                  scope.audio.supportsTestament(bible.currentBook?.testament))
+                _AudioChip(onTap: () => showAudioSheet(context)),
               _TranslationChip(
                 label: scope.settings.translation,
                 onTap: () => showTranslationSheet(context),

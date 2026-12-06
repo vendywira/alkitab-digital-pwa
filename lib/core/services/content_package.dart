@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:shared_preferences/shared_preferences.dart';
@@ -27,6 +28,41 @@ String packageKey(int version, {String translation = defaultTranslationId}) =>
     translation == defaultTranslationId
     ? 'content_v$version.db'
     : 'content_${translation}_v$version.db';
+
+/// Terjemahan yang sudah pernah diunduh -> versi paketnya.
+const String installedTranslationsKey = 'installed_translations';
+
+Map<String, int> installedTranslations(SharedPreferences prefs) {
+  final raw = prefs.getString(installedTranslationsKey);
+  if (raw == null || raw.isEmpty) return {};
+  try {
+    final json = jsonDecode(raw);
+    if (json is! Map) return {};
+    return {
+      for (final e in json.entries)
+        if (e.value is num) '${e.key}': (e.value as num).toInt(),
+    };
+  } catch (_) {
+    return {};
+  }
+}
+
+Future<void> markInstalled(
+  SharedPreferences prefs,
+  String translation,
+  int version,
+) async {
+  final map = installedTranslations(prefs)..[translation] = version;
+  await prefs.setString(installedTranslationsKey, jsonEncode(map));
+}
+
+Future<void> unmarkInstalled(
+  SharedPreferences prefs,
+  String translation,
+) async {
+  final map = installedTranslations(prefs)..remove(translation);
+  await prefs.setString(installedTranslationsKey, jsonEncode(map));
+}
 
 /// Tetapkan terjemahan + versinya sebagai konten aktif.
 Future<void> setActiveTranslation(

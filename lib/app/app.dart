@@ -31,6 +31,7 @@ class AlkitabApp extends StatelessWidget {
           video: deps.video,
           storage: deps.storage,
           audioService: deps.audioService,
+          switcher: deps.switcher,
           child: MediaQuery.withClampedTextScaling(
             minScaleFactor: deps.settings.textScale,
             maxScaleFactor: deps.settings.textScale,

@@ -8,6 +8,7 @@ import 'package:alkitab_pwa/core/db/seed.dart';
 import 'package:alkitab_pwa/core/db/user_db.dart';
 import 'package:alkitab_pwa/core/services/audio_chapter_service.dart';
 import 'package:alkitab_pwa/core/services/audio_service.dart';
+import 'package:alkitab_pwa/core/services/content_switcher.dart';
 import 'package:alkitab_pwa/core/services/download_service.dart';
 import 'package:alkitab_pwa/core/services/storage_service.dart';
 import 'package:alkitab_pwa/core/services/sync_service.dart';
@@ -44,8 +45,7 @@ class MemoryStorage implements StorageService {
     String key, {
     String mime = 'audio/mpeg',
     Duration? duration,
-  }) async =>
-      files.containsKey(key) ? 'blob:demo/$key' : '';
+  }) async => files.containsKey(key) ? 'blob:demo/$key' : '';
 
   @override
   Future<void> rename(String oldKey, String newKey) async {
@@ -90,28 +90,35 @@ Future<Harness> makeHarness({bool demo = true, ApiClient? client}) async {
   final api = client ?? ApiClient();
   final downloadService = DownloadService(api, storage);
   await AudioChapterService.ensureDefaults(user);
-  final chapters = AudioChapterService(api, storage, user);
+  final chapters = AudioChapterService(api, storage, user, prefs: prefs);
+  final switcher = ContentSwitcher(
+    storage: storage,
+    prefs: prefs,
+    bible: bible,
+    highlights: highlights,
+    settings: settings,
+  );
 
   final deps = AppDeps(
     bible: bible,
     highlights: highlights,
     settings: settings,
-    downloads: DownloadStore(
-      api,
-      downloadService,
-      prefs: prefs,
-      user: user,
-    ),
+    downloads: DownloadStore(api, downloadService, prefs: prefs, user: user),
     sync: SyncStore(SyncService(api, downloadService, user, prefs, storage)),
     audio: AudioStore(
       audioService,
       chapters: chapters,
       nextChapterOf: bible.nextChapter,
+      previousChapterOf: bible.previousChapter,
+      chapterTitleOf: bible.chapterTitle,
+      testamentOfBook: bible.testamentOf,
     ),
     video: VideoStore(VideoService()),
     storage: storage,
     audioService: audioService,
+    switcher: switcher,
   );
+  await deps.audio.refreshAvailability('tb');
 
   return Harness(content, user, deps);
 }

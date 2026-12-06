@@ -18,6 +18,7 @@ Widget _settings(Harness h, {PwaPlatform? platform, bool? installed}) {
     video: d.video,
     storage: d.storage,
     audioService: d.audioService,
+    switcher: d.switcher,
     child: MaterialApp(
       home: SettingsScreen(platform: platform, installed: installed),
     ),
