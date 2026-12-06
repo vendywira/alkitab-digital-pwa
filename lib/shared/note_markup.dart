@@ -19,6 +19,70 @@ const noteFontSizes = [12.0, 14.0, 16.0, 18.0, 22.0, 26.0];
 /// Jenis huruf catatan: `null` = bawaan (Inter), `serif`, atau `mono`.
 const noteFontFamilies = ['serif', 'mono'];
 
+/// Satu tingkat menjorok daftar butir/bernomor (dua spasi).
+const noteListIndent = '  ';
+
+/// Level terdalam yang didukung daftar catatan.
+const maxNoteListLevel = 4;
+
+const noteBulletMarker = '•';
+
+/// Satu baris daftar: penanda `• ` atau `1. ` (boleh menjorok per level).
+class NoteListLine {
+  const NoteListLine({
+    required this.level,
+    required this.ordered,
+    required this.number,
+    required this.content,
+    required this.prefix,
+  });
+
+  /// Level 0 = tanpa menjorok.
+  final int level;
+
+  /// Bernomor (`1. `) atau butir (`• `).
+  final bool ordered;
+
+  /// Nomor pada penanda; 1 untuk butir.
+  final int number;
+
+  /// Isi baris tanpa penanda dan tanpa menjorok.
+  final String content;
+
+  /// Awalan baris apa adanya: menjorok + penanda + spasi.
+  final String prefix;
+}
+
+final _listLinePattern = RegExp(r'^( *)(• |(\d+)\. )(.*)$');
+
+/// Baca satu baris sebagai butir/bernomor, atau `null` bila bukan daftar.
+NoteListLine? parseNoteListLine(String line) {
+  final match = _listLinePattern.firstMatch(line);
+  if (match == null) return null;
+  final content = match.group(4)!;
+  final prefix = line.substring(0, line.length - content.length);
+  return NoteListLine(
+    level: (match.group(1)!.length ~/ noteListIndent.length).clamp(
+      0,
+      maxNoteListLevel,
+    ),
+    ordered: match.group(3) != null,
+    number: match.group(3) == null ? 1 : int.parse(match.group(3)!),
+    content: content,
+    prefix: prefix,
+  );
+}
+
+/// Awalan daftar untuk level, jenis, dan nomor tertentu.
+String noteListPrefix(int level, {required bool ordered, int number = 1}) {
+  final indent = noteListIndent * level.clamp(0, maxNoteListLevel);
+  return ordered ? '$indent$number. ' : '$indent$noteBulletMarker ';
+}
+
+/// Apakah teks berisi minimal satu baris daftar.
+bool hasNoteListLine(String text) =>
+    text.split('\n').any((line) => parseNoteListLine(line) != null);
+
 String _markerFor(int bit) => switch (bit) {
   _bold => '**',
   _italic => '_',
@@ -555,25 +619,88 @@ class NoteTextController extends TextEditingController {
     selection = TextSelection.collapsed(offset: offset + value.length);
   }
 
-  /// Butir daftar di awal baris.
-  void insertBullet() => insertText('• ', atLineStart: true);
+  /// Butir daftar pada baris kursor (menekan lagi membuang butirnya).
+  void insertBullet() => applyList(ordered: false);
 
-  /// Butir bernomor, melanjutkan nomor baris bernomor sebelumnya.
-  void insertNumbered() {
+  /// Daftar bernomor pada baris kursor (menekan lagi membuang nomornya).
+  void insertNumbered() => applyList(ordered: true);
+
+  /// Terapkan atau batalkan penanda daftar pada baris kursor.
+  ///
+  /// Level mengikuti baris itu sendiri, jadi mengubah butir menjadi nomor
+  /// (atau sebaliknya) tidak menghilangkan tingkat menjoroknya. Nomor selalu
+  /// dirapikan ulang lewat [renumberNumberedLists].
+  void applyList({required bool ordered}) {
     final sel = selection;
-    final offset = sel.isValid ? sel.start : text.length;
-    final lineStart = offset == 0 ? 0 : text.lastIndexOf('\n', offset - 1) + 1;
-    var number = 1;
-    if (lineStart > 0) {
-      final previousEnd = lineStart - 1;
-      final previousStart = previousEnd == 0
-          ? 0
-          : text.lastIndexOf('\n', previousEnd - 1) + 1;
-      final previous = text.substring(previousStart, previousEnd);
-      final match = RegExp(r'^(\d+)\. ').firstMatch(previous);
-      if (match != null) number = int.parse(match.group(1)!) + 1;
+    if (!sel.isValid) return;
+    final (start, end) = _lineBoundsAt(sel.start);
+    final info = parseNoteListLine(text.substring(start, end));
+    if (info != null && info.ordered == ordered) {
+      _replaceRange(start, start + info.prefix.length, '');
+    } else {
+      final level = info?.level ?? 0;
+      final prefix = noteListPrefix(level, ordered: ordered);
+      if (info != null) {
+        _replaceRange(start, start + info.prefix.length, prefix);
+      } else {
+        _replaceRange(start, start, prefix);
+      }
     }
-    insertText('$number. ', atLineStart: true);
+    renumberNumberedLists();
+  }
+
+  /// Majukan (Tab) atau mundurkan (Shift+Tab) level baris daftar kursor.
+  void indentList({required bool increase}) {
+    final sel = selection;
+    if (!sel.isValid) return;
+    final (start, end) = _lineBoundsAt(sel.start);
+    final info = parseNoteListLine(text.substring(start, end));
+    if (info == null) return;
+    final level = increase ? info.level + 1 : info.level - 1;
+    if (level < 0 || level > maxNoteListLevel || level == info.level) return;
+    _replaceRange(
+      start,
+      start + info.prefix.length,
+      noteListPrefix(level, ordered: info.ordered, number: info.number),
+    );
+    renumberNumberedLists();
+  }
+
+  /// Batas baris (tanpa `\n`) yang memuat [offset].
+  (int, int) _lineBoundsAt(int offset) {
+    final safe = offset.clamp(0, text.length);
+    final start = safe == 0 ? 0 : text.lastIndexOf('\n', safe - 1) + 1;
+    final newline = text.indexOf('\n', safe);
+    return (start, newline == -1 ? text.length : newline);
+  }
+
+  /// Ganti rentang teks sambil menjaga format di sekitarnya dan kursor.
+  void _replaceRange(int start, int end, String value) {
+    final styles = [..._styles(text.length, formats)];
+    final carried = end < styles.length
+        ? styles[end]
+        : start > 0 && styles.isNotEmpty
+        ? styles[start - 1]
+        : const _Style();
+    final next = [...styles]
+      ..replaceRange(
+        start.clamp(0, styles.length),
+        end.clamp(start, styles.length),
+        List<_Style>.filled(value.length, carried),
+      );
+    var caret = selection.isValid ? selection.baseOffset : null;
+    text = text.replaceRange(start, end, value);
+    formats = _runs(next);
+    if (caret != null) {
+      final delta = value.length - (end - start);
+      if (caret >= end) {
+        caret += delta;
+      } else if (caret > start) {
+        caret = start + value.length;
+      }
+      selection = TextSelection.collapsed(offset: caret.clamp(0, text.length));
+    }
+    notifyListeners();
   }
 
   /// Ubah baris terpilih menjadi kutipan blok atau sebaliknya.
@@ -684,25 +811,48 @@ class NoteTextController extends TextEditingController {
     }
   }
 
-  /// Penomoran ulang baris daftar bernomor agar berurutan dalam satu blok.
+  /// Penomoran ulang baris daftar bernomor agar berurutan per level.
+  ///
+  /// Level yang lebih dalam mulai dari 1 lagi setiap kali induknya berganti,
+  /// dan baris biasa / butir memutus urutan nomor.
   void renumberNumberedLists() {
-    final pattern = RegExp(r'^(\d+)\. ');
     final replacements = <({int start, int end, String value})>[];
-    var counter = 0;
+    final counters = <int>[];
+    final lastOrdered = <bool>[];
     var offset = 0;
     for (final line in text.split('\n')) {
-      final match = pattern.firstMatch(line);
-      if (match == null) {
-        counter = 0;
-      } else {
-        counter++;
-        if (int.tryParse(match.group(1)!) != counter) {
+      final info = parseNoteListLine(line);
+      if (info == null) {
+        counters.clear();
+        lastOrdered.clear();
+        offset += line.length + 1;
+        continue;
+      }
+      final level = info.level;
+      while (counters.length <= level) {
+        counters.add(0);
+        lastOrdered.add(false);
+      }
+      for (var i = level + 1; i < counters.length; i++) {
+        counters[i] = 0;
+        lastOrdered[i] = false;
+      }
+      if (info.ordered) {
+        final continues = lastOrdered[level] && counters[level] > 0;
+        final number = continues ? counters[level] + 1 : 1;
+        counters[level] = number;
+        lastOrdered[level] = true;
+        final prefix = noteListPrefix(level, ordered: true, number: number);
+        if (info.prefix != prefix) {
           replacements.add((
             start: offset,
-            end: offset + match.end,
-            value: '$counter. ',
+            end: offset + info.prefix.length,
+            value: prefix,
           ));
         }
+      } else {
+        counters[level] = 0;
+        lastOrdered[level] = false;
       }
       offset += line.length + 1;
     }
@@ -739,8 +889,12 @@ class NoteTextController extends TextEditingController {
     notifyListeners();
   }
 
-  /// Setelah Enter di baris bernomor, lanjutkan nomor di baris baru.
-  void continueNumberedLine() {
+  /// Setelah Enter di baris daftar, lanjutkan penandanya di baris baru.
+  ///
+  /// Butir berisi melanjutkan butir yang sama; nomor bertambah satu. Enter
+  /// pada butir kosong justru mengakhiri daftar: penanda dan baris barunya
+  /// dibuang sehingga baris itu menjadi baris biasa.
+  void continueListLine() {
     final sel = selection;
     if (!sel.isValid || !sel.isCollapsed) return;
     final caret = sel.baseOffset;
@@ -749,12 +903,21 @@ class NoteTextController extends TextEditingController {
         ? 0
         : text.lastIndexOf('\n', caret - 2) + 1;
     final previous = text.substring(previousStart, caret - 1);
-    final match = RegExp(r'^(\d+)\. (.*)$').firstMatch(previous);
-    if (match == null) return;
-    // Enter pada butir kosong mengakhiri daftar, bukan menambah nomor.
-    if (match.group(2)!.trim().isEmpty) return;
-    final next = int.parse(match.group(1)!) + 1;
-    insertText('$next. ', atLineStart: true);
+    final info = parseNoteListLine(previous);
+    if (info == null) return;
+    if (info.content.trim().isEmpty) {
+      // Enter pada butir kosong: buang penanda + baris baru, kursor kembali.
+      _replaceRange(previousStart, caret, '');
+      renumberNumberedLists();
+      return;
+    }
+    final prefix = noteListPrefix(
+      info.level,
+      ordered: info.ordered,
+      number: info.ordered ? info.number + 1 : 1,
+    );
+    insertText(prefix, atLineStart: true);
+    renumberNumberedLists();
   }
 
   @override

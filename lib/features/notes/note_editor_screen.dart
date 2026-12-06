@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
 import 'package:drift/drift.dart' show Value;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:go_router/go_router.dart';
 
@@ -226,12 +226,17 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               children: [
                 if (editing)
                   _Toolbar(
+                    controller: _activeSegment.controller,
                     onBold: () => _activeSegment.controller.toggleBold(),
                     onItalic: () => _activeSegment.controller.toggleItalic(),
                     onUnderline: () =>
                         _activeSegment.controller.toggleUnderline(),
                     onBullets: () => _activeSegment.controller.insertBullet(),
                     onNumbers: () => _activeSegment.controller.insertNumbered(),
+                    onIndent: () =>
+                        _activeSegment.controller.indentList(increase: true),
+                    onOutdent: () =>
+                        _activeSegment.controller.indentList(increase: false),
                     onQuote: () => _activeSegment.controller.toggleQuote(),
                     onTypography: _openTypography,
                     onAttach: _pickAttachment,
@@ -552,7 +557,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         current[caret - 1] == '\n' &&
         current.replaceRange(caret - 1, caret, '') == previous;
     if (insertedNewline) {
-      segment.controller.continueNumberedLine();
+      segment.controller.continueListLine();
       segment.controller.continueQuoteLine();
     }
     if ('\n'.allMatches(current).length != '\n'.allMatches(previous).length) {
@@ -1464,22 +1469,28 @@ class _ToolbarButton extends StatelessWidget {
 
 class _Toolbar extends StatelessWidget {
   const _Toolbar({
+    required this.controller,
     required this.onBold,
     required this.onItalic,
     required this.onUnderline,
     required this.onBullets,
     required this.onNumbers,
+    required this.onIndent,
+    required this.onOutdent,
     required this.onQuote,
     required this.onTypography,
     required this.onAttach,
     required this.onReference,
   });
 
+  final NoteTextController controller;
   final VoidCallback onBold;
   final VoidCallback onItalic;
   final VoidCallback onUnderline;
   final VoidCallback onBullets;
   final VoidCallback onNumbers;
+  final VoidCallback onIndent;
+  final VoidCallback onOutdent;
   final VoidCallback onQuote;
   final VoidCallback onTypography;
   final VoidCallback onAttach;
@@ -1487,6 +1498,14 @@ class _Toolbar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) =>
+          _build(context, hasNoteListLine(controller.text)),
+    );
+  }
+
+  Widget _build(BuildContext context, bool listActive) {
     return Container(
       height: AppTokens.toolbarHeight,
       padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
@@ -1533,6 +1552,20 @@ class _Toolbar extends StatelessWidget {
                     tooltip: 'Daftar bernomor',
                     onTap: onNumbers,
                   ),
+                  if (listActive) ...[
+                    const SizedBox(width: AppTokens.space2),
+                    _ToolbarButton(
+                      icon: Icons.format_indent_increase,
+                      tooltip: 'Majukan level daftar',
+                      onTap: onIndent,
+                    ),
+                    const SizedBox(width: AppTokens.space2),
+                    _ToolbarButton(
+                      icon: Icons.format_indent_decrease,
+                      tooltip: 'Mundurkan level daftar',
+                      onTap: onOutdent,
+                    ),
+                  ],
                   const SizedBox(width: AppTokens.space2),
                   _ToolbarButton(
                     icon: Icons.format_quote,
@@ -1669,8 +1702,10 @@ class _TagRow extends StatelessWidget {
 /// Kolom isian catatan dengan garis tepi untuk setiap baris kutipan.
 ///
 /// TextField hanya bisa punya satu gaya paragraf, jadi posisi baris kutipan
-/// dihitung dengan TextPainter yang sama lalu digambar di sisi kiri.
-class _QuoteTextField extends StatelessWidget {
+/// dihitung dengan TextPainter yang sama lalu digambar di sisi kiri. Bila
+/// catatan memuat daftar butir/nomor, isian diserahkan ke [_ListBodyField]
+/// agar penanda punya parit sendiri (teks yang turun tetap sejajar).
+class _QuoteTextField extends StatefulWidget {
   const _QuoteTextField({
     this.fieldKey,
     required this.controller,
@@ -1691,77 +1726,111 @@ class _QuoteTextField extends StatelessWidget {
   final String? hint;
   final int minLines;
 
+  @override
+  State<_QuoteTextField> createState() => _QuoteTextFieldState();
+}
+
+class _QuoteTextFieldState extends State<_QuoteTextField> {
   static const _gutter = 10.0;
+
+  /// Apakah tampilan sebelumnya berupa daftar; dipakai memindahkan fokus
+  /// saat isian berpindah antara parit penanda dan kolom biasa.
+  bool _wasList = false;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: controller,
-      builder: (context, _) => LayoutBuilder(
-        builder: (context, constraints) {
-          final width = (constraints.maxWidth - _gutter).clamp(
-            0.0,
-            double.infinity,
+      listenable: widget.controller,
+      builder: (context, _) {
+        final isList = hasNoteListLine(widget.controller.text);
+        if (_wasList && !isList) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) widget.focusNode.requestFocus();
+          });
+        }
+        final switchedToList = isList && !_wasList;
+        _wasList = isList;
+        if (isList) {
+          return _ListBodyField(
+            fieldKey: widget.fieldKey,
+            controller: widget.controller,
+            focusNode: widget.focusNode,
+            style: widget.style,
+            hintStyle: widget.hintStyle,
+            hint: widget.hint,
+            autofocusLine: switchedToList,
           );
-          final painter = TextPainter(
-            text: controller.buildTextSpan(
-              context: context,
-              style: style,
-              withComposing: false,
-            ),
-            textDirection: Directionality.of(context),
-            textScaler: MediaQuery.textScalerOf(context),
-            maxLines: null,
-          )..layout(maxWidth: width);
-          final bands = _quoteBands(
-            controller.text,
-            controller.quoteLines,
-            painter,
-            constraints.maxWidth,
-          );
-          painter.dispose();
-          return Stack(
-            children: [
-              Positioned.fill(
-                child: IgnorePointer(
-                  child: CustomPaint(
-                    painter: _QuoteBarPainter(
-                      bands: bands,
-                      color: AppTokens.primary,
-                      background: AppTokens.primary.withValues(
-                        alpha: AppTokens.isDark(context) ? 0.16 : 0.06,
-                      ),
+        }
+        return _plainField(context);
+      },
+    );
+  }
+
+  Widget _plainField(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = (constraints.maxWidth - _gutter).clamp(
+          0.0,
+          double.infinity,
+        );
+        final painter = TextPainter(
+          text: widget.controller.buildTextSpan(
+            context: context,
+            style: widget.style,
+            withComposing: false,
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: null,
+        )..layout(maxWidth: width);
+        final bands = _quoteBands(
+          widget.controller.text,
+          widget.controller.quoteLines,
+          painter,
+          constraints.maxWidth,
+        );
+        painter.dispose();
+        return Stack(
+          children: [
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(
+                  painter: _QuoteBarPainter(
+                    bands: bands,
+                    color: AppTokens.primary,
+                    background: AppTokens.primary.withValues(
+                      alpha: AppTokens.isDark(context) ? 0.16 : 0.06,
                     ),
                   ),
                 ),
               ),
-              Padding(
-                padding: const EdgeInsets.only(left: _gutter),
-                child: TextField(
-                  key: fieldKey,
-                  controller: controller,
-                  focusNode: focusNode,
-                  minLines: minLines,
-                  maxLines: null,
-                  keyboardType: TextInputType.multiline,
-                  cursorColor: AppTokens.primary,
-                  textAlign: _textAlignOf(
-                    noteAlignmentAt(controller.formats, 0),
-                  ),
-                  onChanged: onChanged,
-                  style: style,
-                  decoration: InputDecoration(
-                    isCollapsed: true,
-                    border: InputBorder.none,
-                    hintText: hint,
-                    hintStyle: hintStyle,
-                  ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(left: _gutter),
+              child: TextField(
+                key: widget.fieldKey,
+                controller: widget.controller,
+                focusNode: widget.focusNode,
+                minLines: widget.minLines,
+                maxLines: null,
+                keyboardType: TextInputType.multiline,
+                cursorColor: AppTokens.primary,
+                textAlign: _textAlignOf(
+                  noteAlignmentAt(widget.controller.formats, 0),
+                ),
+                onChanged: widget.onChanged,
+                style: widget.style,
+                decoration: InputDecoration(
+                  isCollapsed: true,
+                  border: InputBorder.none,
+                  hintText: widget.hint,
+                  hintStyle: widget.hintStyle,
                 ),
               ),
-            ],
-          );
-        },
-      ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -1792,6 +1861,535 @@ class _QuoteTextField extends StatelessWidget {
       top += line.height;
     }
     return bands;
+  }
+}
+
+/// Satu baris isian di dalam daftar butir/bernomor.
+class _ListLineField {
+  _ListLineField() : controller = NoteTextController(), focus = FocusNode();
+
+  final NoteTextController controller;
+  final FocusNode focus;
+
+  /// Menjorok + penanda (`  • `, `  2. `); kosong untuk baris biasa.
+  String prefix = '';
+  bool quote = false;
+}
+
+/// Isian catatan berbasis baris untuk daftar butir/bernomor.
+///
+/// TextField Flutter tidak punya indentasi paragraf, jadi setiap baris
+/// logis punya kolom isian sendiri di samping parit penanda. Dengan begitu
+/// teks yang panjang turun tepat di kolom teksnya (hanging indent) dan
+/// level bertingkat bisa diatur lewat Tab/Shift+Tab atau tombol toolbar.
+class _ListBodyField extends StatefulWidget {
+  const _ListBodyField({
+    this.fieldKey,
+    required this.controller,
+    required this.focusNode,
+    required this.style,
+    required this.hintStyle,
+    this.hint,
+    this.autofocusLine = false,
+  });
+
+  final Key? fieldKey;
+  final NoteTextController controller;
+  final FocusNode focusNode;
+  final TextStyle style;
+  final TextStyle hintStyle;
+  final String? hint;
+
+  /// Fokuskan baris kursor setelah tampilan daftar muncul dari mode biasa.
+  final bool autofocusLine;
+
+  @override
+  State<_ListBodyField> createState() => _ListBodyFieldState();
+}
+
+class _ListBodyFieldState extends State<_ListBodyField> {
+  final _lines = <_ListLineField>[];
+
+  /// Isi baris sebelum perubahan terakhir; dipakai menaikkan huruf pertama
+  /// butir/nomor hanya saat baris mulai diisi.
+  final _lastText = <_ListLineField, String>{};
+
+  /// Mencegah perubahan yang kita tulis sendiri dianggap perubahan luar.
+  bool _syncing = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_onControllerChanged);
+    _syncFromController(notify: false);
+    // Lanjutkan menulis di baris tempat kursor segmen berada.
+    if (widget.autofocusLine) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        final index = _lineIndexAt(widget.controller.selection.baseOffset);
+        if (index >= 0) _lines[index].focus.requestFocus();
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant _ListBodyField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_onControllerChanged);
+      widget.controller.addListener(_onControllerChanged);
+      _syncFromController(notify: false);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_onControllerChanged);
+    for (final line in _lines) {
+      line.controller.dispose();
+      line.focus.dispose();
+    }
+    super.dispose();
+  }
+
+  void _runInternal(VoidCallback action) {
+    final previous = _syncing;
+    _syncing = true;
+    try {
+      action();
+    } finally {
+      _syncing = previous;
+    }
+  }
+
+  _ListLineField _createLine({int? index}) {
+    final line = _ListLineField();
+    line.controller.addListener(() => _onLineChanged(line));
+    line.focus.addListener(() {
+      if (line.focus.hasFocus) _syncSegmentSelection(line);
+    });
+    if (index == null) {
+      _lines.add(line);
+    } else {
+      _lines.insert(index, line);
+    }
+    return line;
+  }
+
+  int _lineStartAt(int index) {
+    var offset = 0;
+    for (var i = 0; i < index && i < _lines.length; i++) {
+      offset += _lines[i].prefix.length + _lines[i].controller.text.length + 1;
+    }
+    return offset;
+  }
+
+  int _lineIndexAt(int offset) {
+    if (_lines.isEmpty) return -1;
+    var start = 0;
+    for (var i = 0; i < _lines.length; i++) {
+      final end =
+          start + _lines[i].prefix.length + _lines[i].controller.text.length;
+      if (offset <= end || i == _lines.length - 1) return i;
+      start = end + 1;
+    }
+    return _lines.length - 1;
+  }
+
+  /// Susun ulang baris dari teks segmen (perubahan luar: toolbar, simpan).
+  void _syncFromController({bool notify = true}) {
+    final raw = widget.controller.text;
+    final pieces = raw.split('\n');
+    final quotes = widget.controller.quoteLines;
+    var offset = 0;
+    for (var i = 0; i < pieces.length; i++) {
+      final piece = pieces[i];
+      final info = parseNoteListLine(piece);
+      final prefix = info?.prefix ?? '';
+      final content = info?.content ?? piece;
+      final line = i < _lines.length ? _lines[i] : _createLine();
+      if (line.controller.text != content) {
+        _runInternal(() {
+          final caret = line.controller.selection.isValid
+              ? line.controller.selection.baseOffset
+              : content.length;
+          line.controller.value = TextEditingValue(
+            text: content,
+            selection: TextSelection.collapsed(
+              offset: caret.clamp(0, content.length),
+            ),
+          );
+        });
+      }
+      line.controller.formats = _sliceFormats(
+        widget.controller.formats,
+        offset + prefix.length,
+        offset + piece.length,
+      );
+      line.prefix = prefix;
+      line.quote = i < quotes.length && quotes[i];
+      offset += piece.length + 1;
+    }
+    while (_lines.length > pieces.length) {
+      final extra = _lines.removeLast();
+      extra.controller.dispose();
+      extra.focus.dispose();
+    }
+    _applySegmentSelection();
+    if (notify && mounted) setState(() {});
+  }
+
+  /// Tulis perubahan baris kembali ke teks segmen (sumber simpan/format).
+  void _pushToSegment() {
+    final text = StringBuffer();
+    final formats = <NoteFormat>[];
+    final quotes = <bool>[];
+    var offset = 0;
+    for (var i = 0; i < _lines.length; i++) {
+      final line = _lines[i];
+      final start = offset + line.prefix.length;
+      if (i > 0) text.write('\n');
+      text.write(line.prefix);
+      text.write(line.controller.text);
+      for (final f in line.controller.formats) {
+        formats.add(
+          NoteFormat(
+            start + f.start,
+            start + f.end,
+            f.mask,
+            fontSize: f.fontSize,
+            color: f.color,
+            fontFamily: f.fontFamily,
+            textAlign: f.textAlign,
+          ),
+        );
+      }
+      quotes.add(line.quote);
+      offset = start + line.controller.text.length + 1;
+    }
+    _runInternal(() {
+      widget.controller.value = TextEditingValue(
+        text: text.toString(),
+        selection: widget.controller.selection,
+      );
+      widget.controller.formats = formats;
+      widget.controller.quoteLines = quotes;
+    });
+    for (final line in _lines) {
+      _lastText[line] = line.controller.text;
+    }
+  }
+
+  /// Selaraskan pilihan segmen dengan kursor salah satu baris.
+  void _syncSegmentSelection(_ListLineField line) {
+    final index = _lines.indexOf(line);
+    if (index < 0) return;
+    final selection = line.controller.selection;
+    if (!selection.isValid) return;
+    final start = _lineStartAt(index) + line.prefix.length;
+    final limit = widget.controller.text.length;
+    final next = TextSelection(
+      baseOffset: (start + selection.baseOffset).clamp(0, limit),
+      extentOffset: (start + selection.extentOffset).clamp(0, limit),
+    );
+    if (widget.controller.selection == next) return;
+    _runInternal(() => widget.controller.selection = next);
+  }
+
+  /// Terapkan pilihan segmen (mis. setelah toolbar) ke baris yang tepat.
+  void _applySegmentSelection() {
+    final selection = widget.controller.selection;
+    if (!selection.isValid || _lines.isEmpty) return;
+    final index = _lineIndexAt(selection.baseOffset);
+    if (index < 0) return;
+    final line = _lines[index];
+    final start = _lineStartAt(index) + line.prefix.length;
+    final length = line.controller.text.length;
+    final next = TextSelection(
+      baseOffset: (selection.baseOffset - start).clamp(0, length),
+      extentOffset: (selection.extentOffset - start).clamp(0, length),
+    );
+    if (line.controller.selection == next) return;
+    _runInternal(() => line.controller.selection = next);
+  }
+
+  void _onControllerChanged() {
+    if (_syncing || !mounted) return;
+    // Teks atau penanda berubah dari luar (toolbar, penomoran ulang).
+    _syncFromController();
+  }
+
+  void _onLineChanged(_ListLineField line) {
+    if (_syncing) return;
+    final index = _lines.indexOf(line);
+    if (index < 0) return;
+    if (line.controller.text.contains('\n')) {
+      _splitLine(line, index);
+      return;
+    }
+    _capitalizeListStart(line);
+    _syncSegmentSelection(line);
+    _pushToSegment();
+  }
+
+  /// Huruf pertama butir/nomor otomatis kapital saat baris mulai diisi.
+  ///
+  /// Hanya berlaku sekali di awal baris, jadi huruf berikutnya (dan baris
+  /// biasa) tetap sesuai yang diketik.
+  void _capitalizeListStart(_ListLineField line) {
+    final text = line.controller.text;
+    final previous = _lastText[line] ?? '';
+    _lastText[line] = text;
+    if (line.prefix.isEmpty || text.isEmpty || previous.isNotEmpty) return;
+    if (line.controller.value.composing != TextRange.empty) return;
+    final first = text[0];
+    final upper = first.toUpperCase();
+    if (upper == first) return;
+    final selection = line.controller.selection;
+    _runInternal(() {
+      line.controller.value = TextEditingValue(
+        text: upper + text.substring(1),
+        selection: selection.isValid
+            ? TextSelection(
+                baseOffset: selection.baseOffset.clamp(0, text.length),
+                extentOffset: selection.extentOffset.clamp(0, text.length),
+              )
+            : TextSelection.collapsed(offset: text.length),
+      );
+    });
+  }
+
+  /// Enter (atau tempel multi-baris): pecah satu baris isian jadi beberapa.
+  ///
+  /// Baris daftar yang berisi melanjutkan penandanya; Enter pada butir kosong
+  /// justru melepas penanda baris itu (daftar berakhir di situ).
+  void _splitLine(_ListLineField line, int index) {
+    final content = line.controller.text;
+    final caret = line.controller.selection.isValid
+        ? line.controller.selection.baseOffset.clamp(0, content.length)
+        : content.length;
+    final beforeCaret = content.substring(0, caret);
+    final caretLine = '\n'.allMatches(beforeCaret).length;
+    final caretInLine = caret - (beforeCaret.lastIndexOf('\n') + 1);
+    final pieces = content.split('\n');
+    final hadPrefix = line.prefix.isNotEmpty;
+    final exitsList = hadPrefix && pieces.first.trim().isEmpty;
+
+    // Enter pada butir kosong: penanda dilepas, baris tetap satu (tanpa
+    // menambah baris kosong baru).
+    if (exitsList && pieces.length == 2 && pieces[1].isEmpty) {
+      _runInternal(() {
+        line.prefix = '';
+        line.controller.value = const TextEditingValue(
+          text: '',
+          selection: TextSelection.collapsed(offset: 0),
+        );
+      });
+      _pushToSegment();
+      _runInternal(() => widget.controller.renumberNumberedLists());
+      _syncFromController();
+      return;
+    }
+
+    final continued = exitsList ? '' : line.prefix;
+    _runInternal(() {
+      line.prefix = exitsList ? '' : line.prefix;
+      line.controller.value = TextEditingValue(
+        text: pieces.first,
+        selection: TextSelection.collapsed(
+          offset: caretLine == 0 ? caretInLine : pieces.first.length,
+        ),
+      );
+      for (var k = 1; k < pieces.length; k++) {
+        final inserted = _createLine(index: index + k);
+        inserted.prefix = continued;
+        inserted.controller.value = TextEditingValue(
+          text: pieces[k],
+          selection: TextSelection.collapsed(offset: pieces[k].length),
+        );
+      }
+    });
+    final target = _lines[(index + caretLine).clamp(0, _lines.length - 1)];
+    target.controller.selection = TextSelection.collapsed(
+      offset: caretInLine.clamp(0, target.controller.text.length),
+    );
+    _syncSegmentSelection(target);
+    _pushToSegment();
+    _runInternal(() => widget.controller.renumberNumberedLists());
+    _syncFromController();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) target.focus.requestFocus();
+    });
+  }
+
+  /// Tab / Shift+Tab: ubah level baris daftar yang sedang disentuh.
+  void _changeLevel(_ListLineField line, {required bool increase}) {
+    final info = parseNoteListLine('${line.prefix}${line.controller.text}');
+    if (info == null) return;
+    final level = info.level + (increase ? 1 : -1);
+    if (level < 0 || level > maxNoteListLevel) return;
+    final caret = line.controller.selection.isValid
+        ? line.controller.selection.baseOffset
+        : line.controller.text.length;
+    _runInternal(() {
+      // Penanda ada di luar isi baris, jadi kursor tidak ikut bergeser.
+      line.prefix = noteListPrefix(
+        level,
+        ordered: info.ordered,
+        number: info.number,
+      );
+      line.controller.selection = TextSelection.collapsed(
+        offset: caret.clamp(0, line.controller.text.length),
+      );
+    });
+    _syncSegmentSelection(line);
+    _pushToSegment();
+    _runInternal(() => widget.controller.renumberNumberedLists());
+    _syncFromController();
+  }
+
+  /// Backspace di awal baris: gabungkan dengan baris sebelumnya.
+  void _mergeWithPrevious(int index) {
+    if (index <= 0) return;
+    final previous = _lines[index - 1];
+    final current = _lines[index];
+    final caret = previous.controller.text.length;
+    _syncing = true;
+    previous.controller.value = TextEditingValue(
+      text: previous.controller.text + current.controller.text,
+      selection: TextSelection.collapsed(offset: caret),
+    );
+    _syncing = false;
+    _lines.removeAt(index);
+    current.focus.unfocus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      current.controller.dispose();
+      current.focus.dispose();
+    });
+    _syncSegmentSelection(previous);
+    _pushToSegment();
+    _runInternal(() => widget.controller.renumberNumberedLists());
+    _syncFromController();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) previous.focus.requestFocus();
+    });
+  }
+
+  KeyEventResult _handleKey(_ListLineField line, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final index = _lines.indexOf(line);
+    if (index < 0) return KeyEventResult.ignored;
+    if (event.logicalKey == LogicalKeyboardKey.tab) {
+      final info = parseNoteListLine('${line.prefix}${line.controller.text}');
+      if (info == null) return KeyEventResult.ignored;
+      _changeLevel(line, increase: !HardwareKeyboard.instance.isShiftPressed);
+      return KeyEventResult.handled;
+    }
+    if (event.logicalKey == LogicalKeyboardKey.backspace) {
+      final selection = line.controller.selection;
+      if (selection.isValid &&
+          selection.isCollapsed &&
+          selection.baseOffset == 0 &&
+          index > 0) {
+        _mergeWithPrevious(index);
+        return KeyEventResult.handled;
+      }
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Focus(
+      focusNode: widget.focusNode,
+      skipTraversal: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (var i = 0; i < _lines.length; i++) _buildLine(context, i),
+          const SizedBox(height: AppTokens.space8),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildLine(BuildContext context, int index) {
+    final line = _lines[index];
+    final info = parseNoteListLine('${line.prefix}${line.controller.text}');
+    final isList = info != null;
+    final level = info?.level ?? 0;
+    final marker = info == null
+        ? ''
+        : info.ordered
+        ? '${info.number}.'
+        : noteBulletMarker;
+    final baseStyle = line.quote
+        ? widget.style.copyWith(
+            fontStyle: FontStyle.italic,
+            color: AppTokens.textSoft,
+          )
+        : widget.style;
+    final textField = Focus(
+      onKeyEvent: (_, event) => _handleKey(line, event),
+      child: TextField(
+        key: index == 0 ? widget.fieldKey : Key('note-body-$index'),
+        controller: line.controller,
+        focusNode: line.focus,
+        minLines: 1,
+        maxLines: null,
+        keyboardType: TextInputType.multiline,
+        cursorColor: AppTokens.primary,
+        // Huruf pertama tiap butir/nomor otomatis kapital dari keyboard.
+        textCapitalization: isList
+            ? TextCapitalization.sentences
+            : TextCapitalization.none,
+        textAlign: _textAlignOf(
+          noteAlignmentAt(widget.controller.formats, _lineStartAt(index)),
+        ),
+        style: baseStyle,
+        decoration: InputDecoration(
+          isCollapsed: true,
+          border: InputBorder.none,
+          hintText: index == 0 && _lines.length == 1 ? widget.hint : null,
+          hintStyle: widget.hintStyle,
+        ),
+      ),
+    );
+    return Container(
+      margin: const EdgeInsets.only(bottom: AppTokens.space2),
+      padding: EdgeInsets.only(left: line.quote ? AppTokens.space10 : 0),
+      decoration: line.quote
+          ? BoxDecoration(
+              color: AppTokens.primary.withValues(
+                alpha: AppTokens.isDark(context) ? 0.16 : 0.06,
+              ),
+              borderRadius: BorderRadius.circular(AppTokens.radius6),
+              border: Border(
+                left: BorderSide(color: AppTokens.primary, width: 3),
+              ),
+            )
+          : null,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Baris biasa tidak menjorok sama sekali; hanya baris daftar yang
+          // punya menjorok level + parit penanda + jarak ke teks.
+          if (isList) ...[
+            SizedBox(width: level * AppTokens.space16),
+            SizedBox(
+              width: AppTokens.space24,
+              child: Text(
+                marker,
+                textAlign: TextAlign.right,
+                style: baseStyle.copyWith(color: AppTokens.textSoft),
+              ),
+            ),
+            const SizedBox(width: AppTokens.space8),
+          ],
+          Expanded(child: textField),
+        ],
+      ),
+    );
   }
 }
 

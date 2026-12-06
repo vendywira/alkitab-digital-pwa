@@ -52,7 +52,7 @@ void main() {
     expect(controller.serialize(), 'merah biasa');
   });
 
-  test('daftar butir dan nomor disisipkan di awal baris', () {
+  test('daftar butir dan nomor diterapkan pada baris kursor', () {
     final controller = NoteTextController()..text = '1. satu\n';
     controller.selection = TextSelection.collapsed(
       offset: controller.text.length,
@@ -60,8 +60,39 @@ void main() {
     controller.insertNumbered();
     expect(controller.text, '1. satu\n2. ');
 
+    // Menekan tombol butir mengubah jenis daftar baris itu.
     controller.insertBullet();
-    expect(controller.text, '1. satu\n• 2. ');
+    expect(controller.text, '1. satu\n• ');
+
+    // Menekan tombol yang sama sekali lagi membuang penandanya.
+    controller.insertBullet();
+    expect(controller.text, '1. satu\n');
+  });
+
+  test('daftar bertingkat dirapikan per level', () {
+    final controller = NoteTextController()
+      ..text = '1. satu\n  4. anak\n  9. anak dua\n2. dua\n  7. anak lagi';
+    controller.renumberNumberedLists();
+    expect(
+      controller.text,
+      '1. satu\n  1. anak\n  2. anak dua\n2. dua\n  1. anak lagi',
+    );
+  });
+
+  test('Tab dan Shift+Tab mengubah level baris daftar', () {
+    final controller = NoteTextController()..text = '• satu\n• dua';
+    controller.selection = const TextSelection.collapsed(offset: 11);
+    controller.indentList(increase: true);
+    expect(controller.text, '• satu\n  • dua');
+
+    controller.indentList(increase: false);
+    expect(controller.text, '• satu\n• dua');
+
+    // Baris biasa tidak bisa dijadikan daftar lewat indentasi.
+    final plain = NoteTextController()..text = 'biasa';
+    plain.selection = const TextSelection.collapsed(offset: 2);
+    plain.indentList(increase: true);
+    expect(plain.text, 'biasa');
   });
 
   test('kutipan tanpa penanda terlihat dan bisa dibatalkan', () {
@@ -107,19 +138,35 @@ void main() {
     expect(controller.text, '1. satu\n2. dua\n3. tiga\nbukan daftar\n1. lagi');
   });
 
-  test('Enter di baris bernomor melanjutkan nomornya', () {
-    final controller = NoteTextController()..text = '1. satu\n';
-    controller.selection = TextSelection.collapsed(
-      offset: controller.text.length,
-    );
-    controller.continueNumberedLine();
-    expect(controller.text, '1. satu\n2. ');
+  test('Enter melanjutkan nomor dan butir', () {
+    final numbered = NoteTextController()..text = '1. satu\n';
+    numbered.selection = TextSelection.collapsed(offset: numbered.text.length);
+    numbered.continueListLine();
+    expect(numbered.text, '1. satu\n2. ');
 
-    // Enter pada butir kosong tidak menambah nomor.
+    final bullet = NoteTextController()..text = '• satu\n';
+    bullet.selection = TextSelection.collapsed(offset: bullet.text.length);
+    bullet.continueListLine();
+    expect(bullet.text, '• satu\n• ');
+
+    // Level baris baru mengikuti baris sebelumnya.
+    final nested = NoteTextController()..text = '  • anak\n';
+    nested.selection = TextSelection.collapsed(offset: nested.text.length);
+    nested.continueListLine();
+    expect(nested.text, '  • anak\n  • ');
+  });
+
+  test('Enter pada butir kosong mengakhiri daftar', () {
     final empty = NoteTextController()..text = '1. satu\n2. \n';
     empty.selection = TextSelection.collapsed(offset: empty.text.length);
-    empty.continueNumberedLine();
-    expect(empty.text, '1. satu\n2. \n');
+    empty.continueListLine();
+    expect(empty.text, '1. satu\n');
+    expect(empty.selection.baseOffset, 8);
+
+    final bullet = NoteTextController()..text = '• satu\n• \n';
+    bullet.selection = TextSelection.collapsed(offset: bullet.text.length);
+    bullet.continueListLine();
+    expect(bullet.text, '• satu\n');
   });
 
   testWidgets('kolom isian menampilkan kutipan tanpa penanda', (tester) async {

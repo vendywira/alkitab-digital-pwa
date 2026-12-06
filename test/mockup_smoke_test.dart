@@ -175,10 +175,18 @@ void main() {
       expect(controller.text, 'kutipan ini');
       expect(controller.quoteLines, [false]);
 
-      await tester.enterText(find.byKey(const Key('note-body')), '1. satu');
-      await tester.enterText(find.byKey(const Key('note-body')), '1. satu\n');
+      // Penanda daftar kini tampil di paritnya sendiri, jadi yang diketik
+      // hanya isinya; Enter melanjutkan nomornya.
+      await tester.enterText(find.byKey(const Key('note-body')), 'satu');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.format_list_numbered));
+      await tester.pumpAndSettle();
+      expect(controller.text, '1. satu');
+      await tester.enterText(find.byKey(const Key('note-body')), 'satu\n');
       expect(controller.text, '1. satu\n2. ');
 
+      await tester.ensureVisible(find.text('Aa'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Aa'));
       await tester.pumpAndSettle();
       expect(find.text('Format teks'), findsOneWidget);
@@ -197,6 +205,90 @@ void main() {
       expect(saved, contains('<color=#C62828>'));
       expect(saved, contains('<align=center>'));
       expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('editor: butir berlanjut dan level bisa dimajukan', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/catatan/baru'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('note-body')), 'satu');
+      await tester.pumpAndSettle();
+      final controller =
+          tester
+                  .widget<EditableText>(
+                    find.descendant(
+                      of: find.byKey(const Key('note-body')),
+                      matching: find.byType(EditableText),
+                    ),
+                  )
+                  .controller
+              as NoteTextController;
+      await tester.tap(find.byIcon(Icons.format_list_bulleted));
+      await tester.pumpAndSettle();
+      expect(controller.text, '• satu');
+
+      // Enter melanjutkan butir, teks baris kedua punya kolom isian sendiri.
+      await tester.enterText(find.byKey(const Key('note-body')), 'satu\n');
+      await tester.pumpAndSettle();
+      expect(controller.text, '• satu\n• ');
+      expect(find.byKey(const Key('note-body-1')), findsOneWidget);
+
+      // Huruf pertama butir baru otomatis kapital.
+      await tester.enterText(find.byKey(const Key('note-body-1')), 'dua');
+      await tester.pumpAndSettle();
+      expect(controller.text, '• satu\n• Dua');
+
+      // Tombol majukan level hanya muncul saat daftar aktif.
+      await tester.tap(find.byIcon(Icons.format_indent_increase));
+      await tester.pumpAndSettle();
+      expect(controller.text, '• satu\n  • Dua');
+
+      // Penanda + level tersimpan apa adanya seperti format lama.
+      expect(controller.serialize(), '• satu\n  • Dua');
+    });
+  });
+
+  testWidgets('editor: baris biasa tidak ikut menjorok seperti daftar', (
+    tester,
+  ) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+    final id = await h.user.saveNote(
+      verseId: 0,
+      body: '• satu\n  • anak\nbiasa',
+    );
+    await h.deps.highlights.load();
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/catatan/$id'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Edit'));
+      await tester.pumpAndSettle();
+
+      final listX = tester.getTopLeft(find.byKey(const Key('note-body'))).dx;
+      final childX = tester.getTopLeft(find.byKey(const Key('note-body-1'))).dx;
+      final plainX = tester.getTopLeft(find.byKey(const Key('note-body-2'))).dx;
+      // Anak menjorok lebih jauh; baris biasa rata kiri tanpa parit penanda.
+      expect(childX, greaterThan(listX));
+      expect(plainX, lessThan(listX));
+
+      // Huruf pertama butir/nomor kapital otomatis, baris biasa tidak.
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('note-body')))
+            .textCapitalization,
+        TextCapitalization.sentences,
+      );
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('note-body-2')))
+            .textCapitalization,
+        TextCapitalization.none,
+      );
     });
   });
 
