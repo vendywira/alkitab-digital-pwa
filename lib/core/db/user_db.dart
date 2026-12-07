@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 part 'user_db.g.dart';
 
@@ -147,46 +148,96 @@ class UserDb extends _$UserDb {
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
-    onCreate: (m) => m.createAll(),
-    onUpgrade: (m, from, to) async {
-      if (from < 2) {
-        await m.addColumn(notes, notes.title);
-        await m.addColumn(notes, notes.refEndVerseId);
+    onCreate: (m) async {
+      // `user_version` 0 padahal tabel sudah ada (migrasi terputus sebelum
+      // versi tercatat): createAll akan gagal "table already exists". Pakai
+      // jalur rekonsiliasi idempoten yang sama seperti upgrade.
+      final rows = await customSelect(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'notes'",
+      ).get();
+      if (rows.isEmpty) {
+        await m.createAll();
+        return;
       }
-      if (from < 3) {
-        await m.addColumn(attachments, attachments.position);
-      }
-      if (from < 4) {
-        await m.addColumn(bookmarks, bookmarks.refEndVerseId);
-      }
-      if (from < 5) {
-        await m.createTable(noteReferences);
-        final old = await select(notes).get();
-        for (final n in old.where((n) => n.verseId > 0)) {
-          await into(noteReferences).insert(
-            NoteReferencesCompanion.insert(
-              noteId: n.id,
-              startVerseId: n.verseId,
-              endVerseId: Value(n.refEndVerseId),
-              position: const Value(0),
-            ),
-          );
-        }
-      }
-      if (from < 6) {
-        await m.createTable(audioSources);
-      }
-      if (from < 7) {
-        await m.addColumn(audioSources, audioSources.testaments);
-      }
-      if (from < 8) {
-        await m.createTable(verseTags);
-      }
-      if (from < 9) {
-        await m.addColumn(audioSources, audioSources.books);
-      }
+      await _upgrade(m);
     },
+    onUpgrade: (m, from, to) => _upgrade(m, from: from),
   );
+
+  Future<void> _upgrade(Migrator m, {int from = 0}) async {
+    if (from < 2) {
+      await _addColumn(m, notes, notes.title);
+      await _addColumn(m, notes, notes.refEndVerseId);
+    }
+    if (from < 3) {
+      await _addColumn(m, attachments, attachments.position);
+    }
+    if (from < 4) {
+      await _addColumn(m, bookmarks, bookmarks.refEndVerseId);
+    }
+    if (from < 5 && await _createTable(m, noteReferences)) {
+      // Backfill hanya saat tabel baru dibuat; mengulang akan menduplikasi.
+      final old = await select(notes).get();
+      for (final n in old.where((n) => n.verseId > 0)) {
+        await into(noteReferences).insert(
+          NoteReferencesCompanion.insert(
+            noteId: n.id,
+            startVerseId: n.verseId,
+            endVerseId: Value(n.refEndVerseId),
+            position: const Value(0),
+          ),
+        );
+      }
+    }
+    if (from < 6) {
+      await _createTable(m, audioSources);
+    }
+    if (from < 7) {
+      await _addColumn(m, audioSources, audioSources.testaments);
+    }
+    if (from < 8) {
+      await _createTable(m, verseTags);
+    }
+    if (from < 9) {
+      await _addColumn(m, audioSources, audioSources.books);
+    }
+  }
+
+  /// Migrasi idempoten: DB yang sempat gagal di tengah upgrade (atau dibuka
+  /// dua versi app sekaligus) bisa sudah punya kolom/tabel walau `user_version`
+  /// masih lama. Tanpa cek ini, `ALTER TABLE` melempar "duplicate column name"
+  /// dan app tidak pernah bisa boot lagi.
+  Future<void> _addColumn(Migrator m, TableInfo table, GeneratedColumn column) async {
+    final rows = await customSelect(
+      'PRAGMA table_info(${table.actualTableName})',
+    ).get();
+    if (rows.any((r) => r.data['name'] == column.name)) return;
+    try {
+      await m.addColumn(table, column);
+    } catch (e) {
+      // PRAGMA bisa kosong di web (di dalam transaksi/shared worker), jadi
+      // `ALTER` tetap dicoba; kalau kolomnya ternyata sudah ada, itu tujuan
+      // akhirnya juga. Jangan gagalkan boot karena kondisi yang sudah benar.
+      if (!'$e'.contains('duplicate column')) rethrow;
+      debugPrint('migrasi: kolom ${column.name} sudah ada, dilewati.');
+    }
+  }
+
+  /// `true` kalau tabel benar-benar dibuat sekarang.
+  Future<bool> _createTable(Migrator m, TableInfo table) async {
+    final rows = await customSelect(
+      "SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?",
+      variables: [Variable.withString(table.actualTableName)],
+    ).get();
+    if (rows.isNotEmpty) return false;
+    try {
+      await m.createTable(table);
+    } catch (e) {
+      if (!'$e'.contains('already exists')) rethrow;
+      return false;
+    }
+    return true;
+  }
 
   Future<void> setHighlight(int verseId, String color) =>
       into(highlights).insertOnConflictUpdate(

@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:go_router/go_router.dart';
@@ -5,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/services/audio_chapter_service.dart';
+import '../../core/services/backup_service.dart';
 import '../../core/services/content_package.dart';
 import '../../core/services/pwa_install.dart';
 import '../../shared/widgets/app_top_bar.dart';
@@ -86,6 +90,18 @@ class SettingsScreen extends StatelessWidget {
                     label: 'Kelola tag',
                     value: '',
                     onTap: () => showManageTagsSheet(context),
+                  ),
+                  _row(
+                    context,
+                    label: 'Cadangkan catatan',
+                    value: 'JSON',
+                    onTap: () => backupData(context),
+                  ),
+                  _row(
+                    context,
+                    label: 'Pulihkan cadangan',
+                    value: '',
+                    onTap: () => restoreData(context),
                   ),
                   _sizeRow(context),
                 ],
@@ -320,6 +336,87 @@ class SettingsScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// Cadangkan catatan/sorotan/bookmark/tag ke berkas JSON. Di web langsung
+/// terunduh; di mobile lewat dialog simpan bawaan `file_picker`.
+Future<void> backupData(BuildContext context) async {
+  final scope = AppScope.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  try {
+    final json = await BackupService(scope.highlights.db).exportJson();
+    final day = DateTime.now().toIso8601String().substring(0, 10);
+    final saved = await FilePicker.platform.saveFile(
+      dialogTitle: 'Simpan cadangan',
+      fileName: 'alkitab-catatan-$day.json',
+      type: FileType.custom,
+      allowedExtensions: ['json'],
+      bytes: utf8.encode(json),
+    );
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          saved == null ? 'Cadangan dibatalkan.' : 'Cadangan tersimpan.',
+        ),
+      ),
+    );
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('Gagal mencadangkan: $e')));
+  }
+}
+
+/// Gabungkan berkas cadangan ke data saat ini. Baris dengan ID sama ditimpa.
+Future<void> restoreData(BuildContext context) async {
+  final scope = AppScope.of(context);
+  final messenger = ScaffoldMessenger.of(context);
+  final picked = await FilePicker.platform.pickFiles(
+    type: FileType.custom,
+    allowedExtensions: ['json'],
+    withData: true,
+  );
+  final bytes = picked?.files.single.bytes;
+  if (bytes == null) return;
+  if (!context.mounted) return;
+
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: const Text('Pulihkan cadangan?'),
+      content: const Text(
+        'Catatan, sorotan, bookmark, dan tag dari berkas akan digabungkan. '
+        'Data dengan ID yang sama ditimpa.',
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: const Text('Batal'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: const Text('Pulihkan'),
+        ),
+      ],
+    ),
+  );
+  if (ok != true) return;
+
+  try {
+    final counts = await BackupService(
+      scope.highlights.db,
+    ).importJson(utf8.decode(bytes));
+    await scope.highlights.load();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(
+          'Dipulihkan: ${counts['notes']} catatan, '
+          '${counts['highlights']} sorotan, '
+          '${counts['bookmarks']} bookmark.',
+        ),
+      ),
+    );
+  } catch (e) {
+    messenger.showSnackBar(SnackBar(content: Text('Gagal memulihkan: $e')));
   }
 }
 

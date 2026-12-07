@@ -36,6 +36,78 @@ if grep -q '\.symbols' build/web/flutter_service_worker.js; then
   exit 1
 fi
 
+# sqlite3.wasm & drift_worker.js lewat network-first. Cache-first membuat satu
+# salinan buruk menempel selamanya — drift lalu gagal `fetch` dan app menampilkan
+# "Periksa koneksi" walau server sehat. Online selalu ambil jaringan (salinan
+# cache ikut ditimpa), offline tetap dari cache.
+python3 - <<'PY'
+path = 'build/web/flutter_service_worker.js'
+src = open(path).read()
+
+anchor = ("  // If the URL is the index.html, perform an online-first request.\n"
+          "  if (key == '/') {\n"
+          "    return onlineFirst(event);\n"
+          "  }")
+assert anchor in src, 'anchor fetch handler tidak ditemukan'
+src = src.replace(anchor, (
+    "  if (key == 'sqlite3.wasm' || key == 'drift_worker.js' ||\n"
+    "      key == 'main.dart.js' || key == 'main.dart.mjs' ||\n"
+    "      key == 'main.dart.wasm') {\n"
+    "    return networkFirst(event);\n"
+    "  }\n" + anchor), 1)
+
+fn_anchor = ("// Attempt to download the resource online before falling back to\n"
+             "// the offline cache.\n"
+             "function onlineFirst(event) {")
+assert fn_anchor in src, 'anchor onlineFirst tidak ditemukan'
+src = src.replace(fn_anchor, (
+    "// Network-first untuk berkas database: salinan cache yang buruk tidak\n"
+    "// bisa menempel. Offline tetap memakai cache. Kalau jaringan lebih lambat\n"
+    "// dari 2 detik, cache langsung dipakai dan unduhan lanjut di latar.\n"
+    "function networkFirst(event) {\n"
+    "  return event.respondWith((async () => {\n"
+    "    const cache = await caches.open(CACHE_NAME);\n"
+    "    const cached = await cache.match(event.request);\n"
+    "    const network = fetch(event.request).then((response) => {\n"
+    "      if (response && Boolean(response.ok)) {\n"
+    "        cache.put(event.request, response.clone()).catch(() => {});\n"
+    "      }\n"
+    "      return response;\n"
+    "    });\n"
+    "    if (cached) {\n"
+    "      let timer;\n"
+    "      const slow = new Promise((resolve) => {\n"
+    "        timer = setTimeout(() => resolve(null), 2000);\n"
+    "      });\n"
+    "      try {\n"
+    "        const first = await Promise.race([network, slow]);\n"
+    "        if (first) return first;\n"
+    "        network.catch(() => {});\n"
+    "        return cached;\n"
+    "      } catch (_) {\n"
+    "        // Jaringan gagal (offline/fetch error): pakai cache.\n"
+    "        return cached;\n"
+    "      } finally {\n"
+    "        clearTimeout(timer);\n"
+    "      }\n"
+    "    }\n"
+    "    try {\n"
+    "      return await network;\n"
+    "    } catch (error) {\n"
+    "      const fallback = await cache.match(event.request);\n"
+    "      if (fallback != null) return fallback;\n"
+    "      throw error;\n"
+    "    }\n"
+    "  })());\n"
+    "}\n" + fn_anchor), 1)
+
+open(path, 'w').write(src)
+PY
+grep -q 'function networkFirst' build/web/flutter_service_worker.js || {
+  echo "patch networkFirst gagal" >&2
+  exit 1
+}
+
 # LiteSpeed tidak mengompres application/wasm, jadi siapkan versi .br di sini
 # dan biarkan web/.htaccess yang menyajikannya (canvaskit 7,0 MB → 2,2 MB).
 command -v brotli >/dev/null || {

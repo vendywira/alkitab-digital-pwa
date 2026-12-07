@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../core/bootstrap.dart';
+import '../core/services/app_cache_reset.dart';
 import '../core/services/content_package.dart';
 import '../core/services/storage_service.dart';
 import '../features/onboarding/onboarding_screen.dart';
@@ -48,6 +49,7 @@ class _BootGateState extends State<BootGate> {
   double _progress = 0;
   String _message = 'Sedang memuat Alkitab…';
   String? _error;
+  String _lastErrorText = '';
 
   /// Onboarding hanya untuk instalasi baru: belum pernah selesai onboarding
   /// DAN paket Alkitab belum tersimpan di perangkat.
@@ -91,7 +93,9 @@ class _BootGateState extends State<BootGate> {
       );
       if (!mounted) return;
       widget.onDeps(deps);
-    } catch (e) {
+    } catch (e, st) {
+      debugPrint('bootstrap gagal: $e\n$st');
+      _lastErrorText = '$e';
       if (!mounted) return;
       setState(() {
         _error = e is ContentInstallException
@@ -99,6 +103,18 @@ class _BootGateState extends State<BootGate> {
             : 'Gagal menyiapkan Alkitab. Periksa koneksi lalu coba lagi.';
       });
     }
+  }
+
+  /// Error SQLite biasanya berarti aset app di perangkat berasal dari build
+  /// lama (state DB tidak cocok dengan kode). Di web, buang cache + reload
+  /// supaya build terbaru diambil dari jaringan. Selain itu cukup ulangi.
+  Future<void> _retry() async {
+    final looksLikeStaleState =
+        _lastErrorText.contains('SqliteException') ||
+        _lastErrorText.contains('duplicate column') ||
+        _lastErrorText.contains('migration');
+    if (looksLikeStaleState && await reloadFreshApp()) return;
+    await _run();
   }
 
   @override
@@ -111,13 +127,13 @@ class _BootGateState extends State<BootGate> {
               progress: _progress,
               message: _message,
               error: _error,
-              onRetry: _run,
+              onRetry: _retry,
             )
           : BootLoadingView(
               progress: _progress,
               message: _message,
               error: _error,
-              onRetry: _run,
+              onRetry: _retry,
             ),
     );
   }

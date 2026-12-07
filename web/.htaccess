@@ -31,7 +31,7 @@ AddType application/wasm .wasm
 
 # Entry point selalu revalidasi supaya deploy baru langsung terpakai.
 <IfModule mod_headers.c>
-  <FilesMatch "^(index\.html|flutter_bootstrap\.js|flutter_service_worker\.js|version\.json|main\.dart\.(js|mjs|wasm)(\.br)?)$">
+  <FilesMatch "^(index\.html|flutter_bootstrap\.js|flutter_service_worker\.js|version\.json|main\.dart\.(js|mjs|wasm)(\.br)?|sqlite3\.wasm(\.br)?|drift_worker\.js)$">
     Header set Cache-Control "no-cache, must-revalidate"
   </FilesMatch>
 </IfModule>
