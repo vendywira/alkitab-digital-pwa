@@ -39,8 +39,12 @@ class _AppShellState extends State<AppShell> {
     if (dx.abs() < 60 || dx.abs() < dy.abs() * 2) return;
     final width = MediaQuery.sizeOf(context).width;
     if (start.dx > tabSwipeEdge && start.dx < width - tabSwipeEdge) return;
-    final i = AppShell.indexOf(widget.location);
-    final next = dx < 0 ? i + 1 : i - 1;
+    _goRelative(dx < 0 ? 1 : -1);
+  }
+
+  /// Pindah `delta` tab dari tab aktif: `+1` ke kanan, `-1` ke kiri.
+  void _goRelative(int delta) {
+    final next = AppShell.indexOf(widget.location) + delta;
     if (next < 0 || next >= tabRoutes.length) return;
     context.go(tabRoutes[next]);
   }
@@ -58,6 +62,9 @@ class _AppShellState extends State<AppShell> {
       bottomNavigationBar: AppBottomNav(
         currentIndex: AppShell.indexOf(widget.location),
         onTap: (i) => context.go(tabRoutes[i]),
+        // Geser di tab bar: tarik ke kiri = tab kanan, tarik ke kanan = tab
+        // kiri, searah dengan geser dari tepi layar.
+        onSwipe: _goRelative,
       ),
     );
   }

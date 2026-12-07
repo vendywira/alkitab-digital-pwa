@@ -34,6 +34,24 @@ void main() {
     expect(find.text('Cari ayat, pasal, catatan, bookmark'), findsOneWidget);
   });
 
+  testWidgets('geser di tab bar pindah ke tab kanan dan kiri', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    // Tarik ke kiri di tab bar → tab berikutnya (Cari).
+    await tester.dragFrom(const Offset(400, 560), const Offset(-160, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Cari ayat, pasal, catatan, bookmark'), findsOneWidget);
+
+    // Tarik ke kanan di tab bar → tab sebelumnya (Baca).
+    await tester.dragFrom(const Offset(400, 560), const Offset(160, 0));
+    await tester.pumpAndSettle();
+    expect(find.text('Cari ayat, pasal, catatan, bookmark'), findsNothing);
+  });
+
   testWidgets('geser di tengah layar tidak pindah tab', (tester) async {
     final h = await makeHarness();
     addTearDown(h.close);

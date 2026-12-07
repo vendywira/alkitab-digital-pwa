@@ -199,11 +199,40 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                             if (_ignoreDrag || _dragDx.abs() < 60) return;
                             _selectTab(_dragDx < 0 ? tab + 1 : tab - 1);
                           },
-                          child: switch (tab) {
-                            0 => _notes(),
-                            1 => _bookmarks(),
-                            _ => _highlights(),
-                          },
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 220),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            // Tumpuk isi lama & baru selebar area daftar agar
+                            // tidak ada lompatan ukuran saat transisi.
+                            layoutBuilder: (currentChild, previousChildren) =>
+                                Stack(
+                                  fit: StackFit.expand,
+                                  children: [
+                                    ...previousChildren,
+                                    if (currentChild != null) currentChild,
+                                  ],
+                                ),
+                            transitionBuilder: (child, animation) =>
+                                FadeTransition(
+                                  opacity: animation,
+                                  child: ScaleTransition(
+                                    scale: Tween<double>(
+                                      begin: 0.985,
+                                      end: 1,
+                                    ).animate(animation),
+                                    child: child,
+                                  ),
+                                ),
+                            child: KeyedSubtree(
+                              key: ValueKey<int>(tab),
+                              child: switch (tab) {
+                                0 => _notes(),
+                                1 => _bookmarks(),
+                                _ => _highlights(),
+                              },
+                            ),
+                          ),
                         ),
                       ),
                     ],
@@ -313,8 +342,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
           content: scope.bible.db,
           tags: store.tagsByVerse[b.verseId] ?? const [],
           highlightQuery: query.startsWith('"') ? '' : query,
-          onTagTap: () =>
-              showManageTagsSheet(context, verseIds: [b.verseId]),
+          onTagTap: () => showManageTagsSheet(context, verseIds: [b.verseId]),
           onTap: () async {
             final bookId = b.verseId ~/ 1000000;
             final chapter = (b.verseId % 1000000) ~/ 1000;
@@ -356,8 +384,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
           colorName: h.color,
           date: h.updatedAt,
           tags: store.tagsByVerse[h.verseId] ?? const [],
-          onTagTap: () =>
-              showManageTagsSheet(context, verseIds: [h.verseId]),
+          onTagTap: () => showManageTagsSheet(context, verseIds: [h.verseId]),
           onTap: () async {
             final bookId = h.verseId ~/ 1000000;
             final chapter = (h.verseId % 1000000) ~/ 1000;

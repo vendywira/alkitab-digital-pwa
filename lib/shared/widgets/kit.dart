@@ -123,47 +123,77 @@ class ModeTabs extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final dark = AppTokens.isDark(context);
+    // Penanda putih meluncur ke tab aktif, bukan melompat, supaya perpindahan
+    // tab terasa halus.
+    final alignment = labels.length <= 1
+        ? Alignment.center
+        : Alignment(-1 + 2 * index / (labels.length - 1), 0);
     return Container(
       height: 39,
       padding: const EdgeInsets.all(AppTokens.space4),
       decoration: BoxDecoration(
-        color: AppTokens.isDark(context)
-            ? AppTokens.darkSurface
-            : AppTokens.track,
+        color: dark ? AppTokens.darkSurface : AppTokens.track,
         borderRadius: BorderRadius.circular(AppTokens.radius10),
       ),
-      child: Row(
+      child: Stack(
         children: [
-          for (var i = 0; i < labels.length; i++) ...[
-            Expanded(
-              child: GestureDetector(
-                onTap: () => onChanged(i),
+          Positioned.fill(
+            child: AnimatedAlign(
+              alignment: alignment,
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              child: FractionallySizedBox(
+                widthFactor: 1 / labels.length,
+                heightFactor: 1,
                 child: Container(
-                  alignment: Alignment.center,
                   decoration: BoxDecoration(
-                    color: i == index
-                        ? AppTokens.surfaceOf(context)
-                        : Colors.transparent,
+                    color: AppTokens.surfaceOf(context),
                     borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-                  ),
-                  child: Text(
-                    labels[i],
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppText.chip12.copyWith(
-                      color: i == index
-                          ? AppTokens.primary
-                          : AppTokens.textSoft,
-                      fontWeight: i == index
-                          ? FontWeight.bold
-                          : FontWeight.normal,
-                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(
+                          alpha: dark ? 0.3 : 0.06,
+                        ),
+                        blurRadius: 4,
+                        offset: const Offset(0, 1),
+                      ),
+                    ],
                   ),
                 ),
               ),
             ),
-            if (i != labels.length - 1) const SizedBox(width: AppTokens.space4),
-          ],
+          ),
+          Row(
+            children: [
+              for (var i = 0; i < labels.length; i++)
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => onChanged(i),
+                    child: Center(
+                      child: AnimatedDefaultTextStyle(
+                        duration: const Duration(milliseconds: 220),
+                        curve: Curves.easeOutCubic,
+                        style: AppText.chip12.copyWith(
+                          color: i == index
+                              ? AppTokens.primary
+                              : AppTokens.textSoft,
+                          fontWeight: i == index
+                              ? FontWeight.bold
+                              : FontWeight.normal,
+                        ),
+                        child: Text(
+                          labels[i],
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
         ],
       ),
     );
