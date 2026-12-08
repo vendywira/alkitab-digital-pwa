@@ -3,16 +3,19 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_mobx/flutter_mobx.dart';
 
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/network/api_client.dart';
 import '../../core/services/storage_service.dart';
+import '../../features/settings/settings_store.dart';
 import '../../shared/widgets/app_top_bar.dart';
+import '../../shared/widgets/zoom_chip.dart';
 
-/// Layar tafsiran satu ayat. Tafsiran yang pernah dibuka disimpan lokal
-/// sehingga tetap tampil saat offline; teks baru diambil dari backend dan
-/// menggantikan cache bila berhasil.
+/// Layar tafsiran satu ayat. Tipografi, cubit-zoom, dan chip "Aa" sama dengan
+/// layar Baca. Tafsiran yang pernah dibuka disimpan lokal sehingga tetap tampil
+/// saat offline; teks baru diambil dari backend dan menggantikan cache.
 class CommentaryScreen extends StatefulWidget {
   const CommentaryScreen({
     super.key,
@@ -22,6 +25,7 @@ class CommentaryScreen extends StatefulWidget {
     required this.verse,
     this.api,
     this.storage,
+    this.settings,
   });
 
   final String reference;
@@ -32,6 +36,7 @@ class CommentaryScreen extends StatefulWidget {
   /// Hanya untuk test; `null` berarti pakai service dari [AppScope].
   final ApiClient? api;
   final StorageService? storage;
+  final SettingsStore? settings;
 
   @override
   State<CommentaryScreen> createState() => _CommentaryScreenState();
@@ -45,8 +50,30 @@ class _CommentaryScreenState extends State<CommentaryScreen> {
   bool _started = false;
   String? _error;
 
+  /// Geser kanan > [ _backSwipeDistance] px lalu angkat jari = kembali.
+  static const _backSwipeDistance = 80.0;
+
+  /// Geseran seleksi teks (tekan lama lalu geser) tidak dihitung kembali.
+  static const _backSwipeMaxMs = 700;
+
+  /// Chip ukuran teks melayang: redup kalau tidak ada gerakan.
+  static const _fadedOpacity = 0.2;
+  double _zoomOpacity = 1;
+  Timer? _zoomIdle;
+
+  final _pointers = <int, Offset>{};
+  double _pinchStartDistance = 0;
+  double _pinchStartScale = 1;
+  bool _pinching = false;
+  bool _pinchHappened = false;
+  double? _swipeStartX;
+  int _swipeAt = 0;
+
   String get _cacheKey =>
       'commentary_v1_${widget.bookId}_${widget.chapter}_${widget.verse}.json';
+
+  SettingsStore get _settings =>
+      widget.settings ?? AppScope.of(context).settings;
 
   @override
   void didChangeDependencies() {
@@ -56,6 +83,18 @@ class _CommentaryScreenState extends State<CommentaryScreen> {
       _started = true;
       _load();
     }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _pokeZoom();
+  }
+
+  @override
+  void dispose() {
+    _zoomIdle?.cancel();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -108,22 +147,116 @@ class _CommentaryScreenState extends State<CommentaryScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: const AppTopBar(title: 'Tafsiran', showBack: true),
-      body: _buildBody(context),
+  /// Tampilkan chip lagi, lalu redupkan setelah 2 detik tanpa gerakan.
+  void _pokeZoom() {
+    _zoomIdle?.cancel();
+    if (_zoomOpacity != 1) setState(() => _zoomOpacity = 1);
+    _zoomIdle = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _zoomOpacity = _fadedOpacity);
+    });
+  }
+
+  // Listener mentah dipakai supaya SelectableText tidak memenangkan arena
+  // gestur horizontal; cubit dua jari memakai jalur yang sama.
+  void _onPointerDown(PointerDownEvent event) {
+    _pokeZoom();
+    if (_pointers.isEmpty) {
+      _swipeStartX = event.position.dx;
+      _swipeAt = event.timeStamp.inMilliseconds;
+      _pinchHappened = false;
+    }
+    _pointers[event.pointer] = event.position;
+    if (_pointers.length != 2) return;
+    final points = _pointers.values.toList();
+    _pinchStartDistance = (points.first - points.last).distance;
+    _pinchStartScale = _settings.textScale;
+    setState(() {
+      _pinching = true;
+      _pinchHappened = true;
+    });
+  }
+
+  void _onPointerMove(PointerMoveEvent event) {
+    if (!_pointers.containsKey(event.pointer)) return;
+    _pointers[event.pointer] = event.position;
+    if (!_pinching || _pointers.length != 2 || _pinchStartDistance <= 0) return;
+    _pokeZoom();
+    final points = _pointers.values.toList();
+    final distance = (points.first - points.last).distance;
+    _settings.previewTextScale(
+      _pinchStartScale * distance / _pinchStartDistance,
     );
   }
 
-  Widget _buildBody(BuildContext context) {
+  void _onPointerEnd(PointerEvent event) {
+    _pointers.remove(event.pointer);
+    if (_pointers.isNotEmpty) return;
+    if (_pinching) {
+      _settings.commitTextScale();
+      setState(() => _pinching = false);
+      return;
+    }
+    final startX = _swipeStartX;
+    _swipeStartX = null;
+    if (startX == null || _pinchHappened) return;
+    final elapsed = event.timeStamp.inMilliseconds - _swipeAt;
+    if (event.position.dx - startX > _backSwipeDistance &&
+        elapsed < _backSwipeMaxMs) {
+      Navigator.of(context).maybePop();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Observer(
+      builder: (_) {
+        final settings = _settings;
+        return Scaffold(
+          appBar: const AppTopBar(title: 'Tafsiran', showBack: true),
+          body: Stack(
+            children: [
+              Positioned.fill(
+                child: Listener(
+                  onPointerDown: _onPointerDown,
+                  onPointerMove: _onPointerMove,
+                  onPointerUp: _onPointerEnd,
+                  onPointerCancel: _onPointerEnd,
+                  child: _buildBody(context, settings.textScale),
+                ),
+              ),
+              if (_commentary != null)
+                Positioned(
+                  right: AppTokens.space16,
+                  bottom: AppTokens.space12,
+                  child: AnimatedOpacity(
+                    opacity: _zoomOpacity,
+                    duration: const Duration(milliseconds: 300),
+                    child: ZoomChip(
+                      percent: settings.zoomPercent,
+                      onTap: () {
+                        settings.cycleZoom();
+                        _pokeZoom();
+                      },
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildBody(BuildContext context, double textScale) {
     final commentary = _commentary;
     if (commentary != null) {
       return SingleChildScrollView(
+        // Saat mencubit, daftar tidak boleh ikut menggulir.
+        physics: _pinching ? const NeverScrollableScrollPhysics() : null,
         padding: const EdgeInsets.fromLTRB(
-          AppTokens.space24,
           AppTokens.space16,
-          AppTokens.space24,
+          AppTokens.space16,
+          AppTokens.space16,
           AppTokens.space32,
         ),
         child: Column(
@@ -145,20 +278,20 @@ class _CommentaryScreenState extends State<CommentaryScreen> {
                 padding: EdgeInsets.only(
                   left: block.depth.clamp(0, 4) * 12.0,
                   top: block.type == 'heading'
-                      ? AppTokens.space20
+                      ? AppTokens.space16
                       : AppTokens.space8,
                 ),
                 child: SelectableText(
                   block.text,
+                  textAlign: block.type == 'heading'
+                      ? TextAlign.center
+                      : TextAlign.start,
                   style: block.type == 'heading'
                       ? AppText.pericope.copyWith(
-                          fontSize: AppTokens.fs15,
-                          fontWeight: FontWeight.w700,
-                          height: 1.4,
-                          color: AppTokens.textOf(context),
+                          fontSize: AppTokens.fs17 * textScale,
                         )
-                      : AppText.body14.copyWith(
-                          height: 1.6,
+                      : AppText.verse.copyWith(
+                          fontSize: AppTokens.fs16 * textScale,
                           color: AppTokens.textOf(context),
                         ),
                 ),

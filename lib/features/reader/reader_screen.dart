@@ -10,6 +10,7 @@ import '../../app/theme/tokens.dart';
 import '../../core/db/content_db.dart';
 import '../../shared/widgets/app_top_bar.dart';
 import '../../shared/widgets/sheet.dart';
+import '../../shared/widgets/zoom_chip.dart';
 import '../audio_player/audio_sheet.dart';
 import '../notes/manage_tags_sheet.dart';
 import '../settings/translation_sheet.dart';
@@ -377,7 +378,7 @@ class _ReaderScreenState extends State<ReaderScreen> {
                   child: AnimatedOpacity(
                     opacity: _zoomOpacity,
                     duration: const Duration(milliseconds: 300),
-                    child: _ZoomChip(
+                    child: ZoomChip(
                       percent: scope.settings.zoomPercent,
                       onTap: () {
                         scope.settings.cycleZoom();
@@ -494,48 +495,6 @@ class _TranslationChip extends StatelessWidget {
             border: Border.all(color: Colors.white.withValues(alpha: 0.35)),
           ),
           child: Text(label, style: AppText.breadcrumbChip),
-        ),
-      ),
-    );
-  }
-}
-
-/// Chip "Aa 100%" melayang di atas daftar ayat, berbentuk kapsul seperti
-/// semula; meredup sendiri saat tidak ada gerakan.
-class _ZoomChip extends StatelessWidget {
-  const _ZoomChip({required this.percent, required this.onTap});
-
-  final int percent;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      key: const Key('reader-zoom'),
-      onTap: onTap,
-      child: Container(
-        height: 30,
-        padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
-        decoration: BoxDecoration(
-          color: AppTokens.surfaceOf(context),
-          borderRadius: BorderRadius.circular(AppTokens.radius16),
-          border: Border.all(color: AppTokens.borderOf(context)),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text(
-              'Aa',
-              style: TextStyle(
-                fontFamily: AppTokens.fontFamily,
-                fontSize: AppTokens.fs13,
-                fontWeight: FontWeight.bold,
-                color: AppTokens.primary,
-              ),
-            ),
-            const SizedBox(width: AppTokens.space4),
-            Text('$percent%', style: AppText.meta11),
-          ],
         ),
       ),
     );

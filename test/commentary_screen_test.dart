@@ -4,8 +4,10 @@ import 'dart:typed_data';
 import 'package:alkitab_pwa/core/network/api_client.dart';
 import 'package:alkitab_pwa/core/services/storage_service.dart';
 import 'package:alkitab_pwa/features/reader/commentary_screen.dart';
+import 'package:alkitab_pwa/features/settings/settings_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 const cacheKey = 'commentary_v1_43_3_16.json';
 
@@ -69,36 +71,90 @@ class _MemStorage implements StorageService {
   }
 }
 
-Widget _screen(ApiClient api, StorageService storage) => MaterialApp(
-  home: CommentaryScreen(
-    reference: 'Yohanes 3:16',
-    bookId: 43,
-    chapter: 3,
-    verse: 16,
-    api: api,
-    storage: storage,
-  ),
-);
+Widget _screen(ApiClient api, StorageService storage, SettingsStore settings) =>
+    MaterialApp(
+      home: CommentaryScreen(
+        reference: 'Yohanes 3:16',
+        bookId: 43,
+        chapter: 3,
+        verse: 16,
+        api: api,
+        storage: storage,
+        settings: settings,
+      ),
+    );
 
 void main() {
+  late SettingsStore settings;
+
+  setUp(() async {
+    SharedPreferences.setMockInitialValues({});
+    settings = SettingsStore(await SharedPreferences.getInstance());
+  });
   testWidgets('menampilkan tafsiran dari API dan menyimpannya', (tester) async {
     final storage = _MemStorage();
-    await tester.pumpWidget(_screen(_FakeApi(null), storage));
+    await tester.pumpWidget(_screen(_FakeApi(null), storage, settings));
     await tester.pumpAndSettle();
 
     expect(find.text('Yohanes 3:16'), findsOneWidget);
     expect(find.textContaining('Kasih Allah besar'), findsOneWidget);
+    expect(find.text('100%'), findsOneWidget); // chip Aa di bawah
     expect(storage.files[cacheKey], isNotNull);
   });
 
   testWidgets('offline tanpa cache menampilkan pesan dan tombol coba lagi', (
     tester,
   ) async {
-    await tester.pumpWidget(_screen(_FakeApi(StateError('offline')), _MemStorage()));
+    await tester.pumpWidget(_screen(_FakeApi(StateError('offline')), _MemStorage(), settings));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Tidak ada koneksi'), findsOneWidget);
     expect(find.text('Coba lagi'), findsOneWidget);
+  });
+
+  testWidgets('geser ke kanan menutup layar tafsiran', (tester) async {
+    final storage = _MemStorage();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => CommentaryScreen(
+                      reference: 'Yohanes 3:16',
+                      bookId: 43,
+                      chapter: 3,
+                      verse: 16,
+                      api: _FakeApi(null),
+                      storage: storage,
+                      settings: settings,
+                    ),
+                  ),
+                ),
+                child: const Text('buka'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('buka'));
+    await tester.pumpAndSettle();
+    expect(find.byType(CommentaryScreen), findsOneWidget);
+
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(SingleChildScrollView)),
+    );
+    await gesture.moveBy(const Offset(120, 0));
+    await tester.pump();
+    await gesture.moveBy(const Offset(120, 0));
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    expect(find.byType(CommentaryScreen), findsNothing);
   });
 
   testWidgets('offline dengan cache langsung menampilkan tafsiran tersimpan', (
@@ -107,7 +163,7 @@ void main() {
     final storage = _MemStorage()
       ..files[cacheKey] = utf8.encode(jsonEncode(cached.toJson()));
 
-    await tester.pumpWidget(_screen(_FakeApi(StateError('offline')), storage));
+    await tester.pumpWidget(_screen(_FakeApi(StateError('offline')), storage, settings));
     await tester.pumpAndSettle();
 
     expect(find.textContaining('Kasih Allah besar'), findsOneWidget);

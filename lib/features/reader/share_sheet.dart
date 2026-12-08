@@ -279,7 +279,7 @@ Future<void> showShareSheet(
               ),
               const SizedBox(height: AppTokens.space16),
               AppButton(
-                label: busy ? 'Menyiapkan gambar…' : 'Bagikan ke WhatsApp',
+                label: busy ? 'Menyiapkan gambar…' : 'Bagikan Ayat',
                 icon: Icons.ios_share,
                 busy: busy,
                 onPressed: busy ? null : sharePng,
