@@ -112,7 +112,7 @@ Future<void> showShareSheet(
 
   return showAppSheet<void>(
     context,
-    title: 'Bagikan Ayat',
+    title: 'Bagikan',
     child: StatefulBuilder(
       builder: (context, setState) {
         final bg = shareBackgrounds[background];

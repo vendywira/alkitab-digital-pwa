@@ -11,6 +11,7 @@ import 'package:alkitab_pwa/features/notes/export_sheet.dart';
 import 'package:alkitab_pwa/features/notes/note_reference.dart';
 import 'package:alkitab_pwa/features/reader/highlight_store.dart';
 import 'package:alkitab_pwa/shared/widgets/collection_cards.dart';
+import 'package:alkitab_pwa/shared/widgets/note_formatting.dart';
 import 'package:alkitab_pwa/features/notes/import_sheet.dart';
 import 'package:archive/archive.dart';
 import 'package:drift/drift.dart' show Value;
@@ -729,6 +730,83 @@ void main() {
     expect(find.byType(NoteReferenceCard), findsOneWidget);
   });
 
+  testWidgets('mode baca memakai indentasi daftar yang sama dengan editor', (
+    tester,
+  ) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+    final id = await h.user.saveNote(verseId: 0, body: '• induk\n  1. anak');
+    await h.deps.highlights.load();
+
+    await tester.pumpWidget(h.app('/catatan/$id'));
+    await tester.pumpAndSettle();
+
+    // Penanda level 1 menjorok satu tingkat (16 px) dari penanda level 0,
+    // sama seperti parit penanda di mode edit.
+    final bullet = tester.getTopLeft(find.text('•'));
+    final number = tester.getTopLeft(find.text('1.'));
+    expect(number.dx - bullet.dx, AppTokens.space16);
+  });
+
+  testWidgets('kartu catatan mengikuti format daftar dan kutipan', (
+    tester,
+  ) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+    await h.user.saveNote(verseId: 0, body: '> kutipan\n• butir\n  1. anak');
+    await h.deps.highlights.load();
+
+    await tester.pumpWidget(h.app('/koleksi'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(NoteBodyPreview), findsOneWidget);
+    // Penanda daftar memakai parit yang sama dengan mode baca/editor.
+    final bullet = tester.getTopLeft(find.text('•'));
+    final number = tester.getTopLeft(find.text('1.'));
+    expect(number.dx - bullet.dx, AppTokens.space16);
+    // Kutipan tampil miring, bukan teks mentah.
+    final quoted = tester.widget<RichText>(
+      find.text('kutipan', findRichText: true),
+    );
+    bool hasItalic(InlineSpan span) =>
+        span.style?.fontStyle == FontStyle.italic ||
+        (span is TextSpan && (span.children?.any(hasItalic) ?? false));
+    expect(hasItalic(quoted.text), isTrue);
+  });
+
+  testWidgets('warna penanda daftar dalam kutipan sama di mode baca dan edit', (
+    tester,
+  ) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+    final id = await h.user.saveNote(
+      verseId: 0,
+      body: '> • kutipan satu\n>   1. kutipan dua',
+    );
+    await h.deps.highlights.load();
+
+    await tester.pumpWidget(h.app('/catatan/$id'));
+    await tester.pumpAndSettle();
+
+    TextStyle styleOf(String marker) =>
+        tester.widget<Text>(find.text(marker)).style!;
+
+    final readBullet = styleOf('•');
+    final readNumber = styleOf('1.');
+
+    await tester.tap(find.text('Edit'));
+    await tester.pumpAndSettle();
+
+    final editBullet = styleOf('•');
+    final editNumber = styleOf('1.');
+    expect(editBullet.color, readBullet.color);
+    expect(editBullet.fontStyle, readBullet.fontStyle);
+    expect(editBullet.fontSize, readBullet.fontSize);
+    expect(editNumber.color, readNumber.color);
+    expect(editNumber.fontStyle, readNumber.fontStyle);
+    expect(editNumber.fontSize, readNumber.fontSize);
+  });
+
   testWidgets('catatan baru dari ayat menaruh referensi di atas isi', (
     tester,
   ) async {
@@ -863,10 +941,7 @@ void main() {
       contains('penciptaan'),
     );
 
-    await tester.enterText(
-      find.widgetWithText(TextField, 'Tag baru'),
-      'iman',
-    );
+    await tester.enterText(find.widgetWithText(TextField, 'Tag baru'), 'iman');
     await tester.tap(find.text('Buat'));
     await tester.pumpAndSettle();
     expect(

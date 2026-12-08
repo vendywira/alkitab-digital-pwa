@@ -12,6 +12,7 @@ import '../../app/theme/tokens.dart';
 import '../../core/db/user_db.dart';
 import '../../shared/note_markup.dart';
 import '../../shared/widgets/app_top_bar.dart';
+import '../../shared/widgets/note_formatting.dart';
 import '../reader/reference_picker_sheet.dart';
 import '../video_player/video_sheet.dart';
 import 'attachment_sheet.dart';
@@ -582,10 +583,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         style: base.copyWith(color: AppTokens.textFaint),
       );
     }
-    final quoteBase = base.copyWith(
-      color: AppTokens.textSoft,
-      fontStyle: FontStyle.italic,
-    );
+    final quoteBase = noteQuoteStyle(base);
     final anchored = <int, List<Widget>>{};
     final trailing = <Widget>[];
     final leading = <Widget>[];
@@ -635,8 +633,22 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
     bool isQuote(int line) =>
         line < body.quoteLines.length && body.quoteLines[line];
-    final blocks = <Widget>[...leading];
     final lines = text.split('\n');
+
+    /// Satu baris mode baca. Baris daftar memakai layout baris yang sama
+    /// dengan mode edit, jadi menjorok level, parit penanda, dan indentasi
+    /// teks yang turun tidak berubah saat beralih ke tampilan baca.
+    Widget lineWidget(int lineIndex, int start, int end, TextStyle style) =>
+        noteLineView(
+          source: text,
+          formats: body.formats,
+          line: lines[lineIndex],
+          style: style,
+          start: start,
+          end: end,
+        );
+
+    final blocks = <Widget>[...leading];
     var index = 0;
     var offset = 0;
     while (index < lines.length) {
@@ -645,22 +657,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         while (index < lines.length && isQuote(index)) {
           final start = offset;
           final end = offset + lines[index].length;
-          rows.add(
-            end > start
-                ? SelectableText.rich(
-                    noteTextSpan(
-                      text: text,
-                      formats: body.formats,
-                      base: quoteBase,
-                      start: start,
-                      end: end,
-                    ),
-                    textAlign: _textAlignOf(
-                      noteAlignmentAt(body.formats, start),
-                    ),
-                  )
-                : const SizedBox(height: AppTokens.space8),
-          );
+          rows.add(lineWidget(index, start, end, quoteBase));
           final lineEnd = offset + lines[index].length;
           offset += lines[index].length + 1;
           index++;
@@ -670,27 +667,25 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
             break;
           }
         }
-        blocks.add(
-          Container(
-            margin: const EdgeInsets.symmetric(vertical: AppTokens.space4),
-            padding: const EdgeInsets.only(left: AppTokens.space12),
-            decoration: BoxDecoration(
-              border: Border(
-                left: BorderSide(color: AppTokens.primary, width: 3),
-              ),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: rows,
-            ),
-          ),
-        );
+        blocks.add(NoteQuoteBlock(children: rows));
         blocks.addAll(cardsUpTo(offset - 1));
+      } else if (parseNoteListLine(lines[index]) != null) {
+        // Baris daftar butir/bernomor dirender sendiri agar penanda punya
+        // parit dan teks panjang turun sejajar dengan isi barisnya.
+        final start = offset;
+        final lineEnd = offset + lines[index].length;
+        blocks.add(lineWidget(index, start, lineEnd, base));
+        offset += lines[index].length + 1;
+        index++;
+        blocks.addAll(cardsUpTo(lineEnd));
       } else {
+        // Baris biasa berurutan digabung jadi satu blok teks supaya bisa
+        // dipilih lintas baris seperti sebelumnya.
         final start = offset;
         final align = noteAlignmentAt(body.formats, offset);
         while (index < lines.length &&
             !isQuote(index) &&
+            parseNoteListLine(lines[index]) == null &&
             noteAlignmentAt(body.formats, offset) == align) {
           final lineEnd = offset + lines[index].length;
           offset += lines[index].length + 1;
@@ -711,7 +706,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
               start: start,
               end: end,
             ),
-            textAlign: _textAlignOf(align),
+            textAlign: noteTextAlignOf(align),
           ),
         );
         blocks.addAll(cardsUpTo(offset - 1));
@@ -903,7 +898,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                     child: Text(
                       'Contoh teks catatan',
                       style: previewStyle,
-                      textAlign: _textAlignOf(align),
+                      textAlign: noteTextAlignOf(align),
                     ),
                   ),
                   const SizedBox(height: AppTokens.space20),
@@ -1201,13 +1196,6 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     }
   }
 }
-
-TextAlign _textAlignOf(String? align) => switch (align) {
-  'center' => TextAlign.center,
-  'right' => TextAlign.right,
-  'justify' => TextAlign.justify,
-  _ => TextAlign.left,
-};
 
 String? _fontFamilyOf(String? family) => switch (family) {
   'serif' => 'serif',
@@ -1825,7 +1813,7 @@ class _QuoteTextFieldState extends State<_QuoteTextField> {
                 maxLines: null,
                 keyboardType: TextInputType.multiline,
                 cursorColor: AppTokens.primary,
-                textAlign: _textAlignOf(
+                textAlign: noteTextAlignOf(
                   noteAlignmentAt(widget.controller.formats, 0),
                 ),
                 onChanged: widget.onChanged,
@@ -2346,46 +2334,9 @@ class _LineBodyFieldState extends State<_LineBodyField> {
         i++;
       }
       blocks.add(
-        Container(
+        NoteQuoteBlock(
           key: Key('quote-block-$start'),
-          margin: const EdgeInsets.only(
-            top: AppTokens.space2,
-            bottom: AppTokens.space6,
-          ),
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: AppTokens.primary.withValues(
-              alpha: AppTokens.isDark(context) ? 0.16 : 0.06,
-            ),
-            borderRadius: BorderRadius.circular(AppTokens.radius6),
-          ),
-          // Stack dipakai agar garis tepi kiri setinggi blok tanpa perlu
-          // tinggi terbatas seperti Row stretch di dalam daftar bergulir.
-          child: Stack(
-            children: [
-              const Positioned(
-                left: 0,
-                top: 0,
-                bottom: 0,
-                width: 3,
-                child: ColoredBox(color: AppTokens.primary),
-              ),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(
-                  AppTokens.space10,
-                  AppTokens.space6,
-                  AppTokens.space8,
-                  AppTokens.space4,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (var k = start; k < i; k++) _buildLineRow(context, k),
-                  ],
-                ),
-              ),
-            ],
-          ),
+          children: [for (var k = start; k < i; k++) _buildLineRow(context, k)],
         ),
       );
     }
@@ -2402,12 +2353,7 @@ class _LineBodyFieldState extends State<_LineBodyField> {
         : info.ordered
         ? '${info.number}.'
         : noteBulletMarker;
-    final baseStyle = line.quote
-        ? widget.style.copyWith(
-            fontStyle: FontStyle.italic,
-            color: AppTokens.textSoft,
-          )
-        : widget.style;
+    final baseStyle = line.quote ? noteQuoteStyle(widget.style) : widget.style;
     final textField = Focus(
       onKeyEvent: (_, event) => _handleKey(line, event),
       child: TextField(
@@ -2422,7 +2368,7 @@ class _LineBodyFieldState extends State<_LineBodyField> {
         textCapitalization: isList
             ? TextCapitalization.sentences
             : TextCapitalization.none,
-        textAlign: _textAlignOf(
+        textAlign: noteTextAlignOf(
           noteAlignmentAt(widget.controller.formats, _lineStartAt(index)),
         ),
         style: baseStyle,
@@ -2436,25 +2382,11 @@ class _LineBodyFieldState extends State<_LineBodyField> {
     );
     return Padding(
       padding: const EdgeInsets.only(bottom: AppTokens.space2),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Baris biasa tidak menjorok sama sekali; hanya baris daftar yang
-          // punya menjorok level + parit penanda + jarak ke teks.
-          if (isList) ...[
-            SizedBox(width: level * AppTokens.space16),
-            SizedBox(
-              width: AppTokens.space24,
-              child: Text(
-                marker,
-                textAlign: TextAlign.right,
-                style: baseStyle.copyWith(color: AppTokens.textSoft),
-              ),
-            ),
-            const SizedBox(width: AppTokens.space8),
-          ],
-          Expanded(child: textField),
-        ],
+      child: NoteLineLayout(
+        level: isList ? level : 0,
+        marker: isList ? marker : null,
+        style: baseStyle,
+        child: textField,
       ),
     );
   }

@@ -7,11 +7,11 @@ import '../../app/theme/tokens.dart';
 import '../../core/db/content_db.dart' show BookRow;
 import '../../core/parser/book_aliases.dart';
 import '../../core/parser/reference_parser.dart';
-import '../../shared/note_markup.dart';
 import '../../shared/widgets/app_top_bar.dart';
 import '../../shared/widgets/collection_cards.dart';
 import '../../shared/widgets/empty_state.dart';
 import '../../shared/widgets/kit.dart';
+import '../../shared/widgets/note_formatting.dart';
 import '../notes/note_reference.dart';
 
 /// Layar Cari: hasil dibagi Ayat / Catatan / Bookmark (mockup 15).
@@ -287,14 +287,10 @@ class _SearchScreenState extends State<SearchScreen> {
                                           height: AppTokens.space4,
                                         ),
                                       ],
-                                      Text(
-                                        stripNoteMarkup(n.body),
+                                      NoteBodyPreview(
+                                        n.body,
                                         maxLines: 2,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: AppText.body13.copyWith(
-                                          height: 1.45,
-                                          color: AppTokens.textOf(context),
-                                        ),
+                                        style: AppText.body13,
                                       ),
                                     ],
                                   ),
@@ -316,8 +312,7 @@ class _SearchScreenState extends State<SearchScreen> {
                                       : store.verseLabels[b.refEndVerseId],
                                   content: bible.db,
                                   tags:
-                                      store.tagsByVerse[b.verseId] ??
-                                      const [],
+                                      store.tagsByVerse[b.verseId] ?? const [],
                                   highlightQuery: query,
                                   onTap: () async {
                                     final bookId = b.verseId ~/ 1000000;

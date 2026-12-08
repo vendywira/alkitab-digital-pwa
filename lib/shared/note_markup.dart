@@ -385,6 +385,19 @@ List<NoteFormat> _shiftFormats(
   ];
 }
 
+/// Pisahkan isi tersimpan untuk pratinjau: teks terlihat, format, dan status
+/// kutipan per baris (penanda `> ` dibuang).
+({String text, List<NoteFormat> formats, List<bool> quoteLines})
+parseNotePreview(String raw) {
+  final parsed = parseNoteBody(raw);
+  final quotes = _extractQuotes(parsed.text);
+  return (
+    text: quotes.text,
+    formats: _shiftFormats(parsed.formats, quotes.prefixStarts),
+    quoteLines: quotes.quoted,
+  );
+}
+
 /// Teks catatan tanpa penanda format, untuk kartu & hasil cari.
 String stripNoteMarkup(String raw) => parseNoteBody(raw).text
     .split('\n')
@@ -425,6 +438,15 @@ List<NoteFormat> _runs(List<_Style> styles) {
   }
   return runs;
 }
+
+/// Gaya teks kutipan: miring dengan warna dasar yang sedikit dilembutkan.
+///
+/// Dipakai kolom isian (biasa maupun per baris daftar) dan tampilan baca
+/// supaya kutipan tampil dengan warna dan gaya yang sama di kedua mode.
+TextStyle noteQuoteStyle(TextStyle base) => base.copyWith(
+  fontStyle: FontStyle.italic,
+  color: base.color?.withValues(alpha: 0.72) ?? base.color,
+);
 
 TextStyle _styleOf(TextStyle base, NoteFormat f) {
   final family = switch (f.fontFamily) {
@@ -496,11 +518,10 @@ class NoteTextController extends TextEditingController {
 
   /// Muat teks tersimpan: penanda diubah jadi format.
   void load(String raw) {
-    final parsed = parseNoteBody(raw);
-    final quotes = _extractQuotes(parsed.text);
-    formats = _shiftFormats(parsed.formats, quotes.prefixStarts);
-    quoteLines = quotes.quoted;
-    text = quotes.text;
+    final parsed = parseNotePreview(raw);
+    text = parsed.text;
+    formats = parsed.formats;
+    quoteLines = parsed.quoteLines;
   }
 
   /// Teks siap simpan (penanda dikembalikan).
@@ -949,10 +970,7 @@ class NoteTextController extends TextEditingController {
     // Gaya kutipan di kolom isian: isi baris miring dengan warna lebih
     // lembut, tanpa menampilkan penanda `> ` sama sekali.
     _ensureQuoteLines();
-    final quoted = base.copyWith(
-      fontStyle: FontStyle.italic,
-      color: base.color?.withValues(alpha: 0.72) ?? base.color,
-    );
+    final quoted = noteQuoteStyle(base);
     final spans = <TextSpan>[];
     var lineStart = 0;
     var line = 0;
