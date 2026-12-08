@@ -1,7 +1,20 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:alkitab_pwa/core/network/api_client.dart';
+import 'package:alkitab_pwa/core/services/storage_service.dart';
 import 'package:alkitab_pwa/features/reader/commentary_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+
+const cacheKey = 'commentary_v1_43_3_16.json';
+
+const cached = Commentary(
+  reference: 'Yohanes 3:16',
+  blocks: [
+    CommentaryBlock(type: 'text', text: 'I. Kasih Allah besar.', depth: 0),
+  ],
+);
 
 class _FakeApi extends ApiClient {
   _FakeApi(this.error);
@@ -30,40 +43,74 @@ class _FakeApi extends ApiClient {
   }
 }
 
+class _MemStorage implements StorageService {
+  final Map<String, Uint8List> files = {};
+
+  @override
+  Future<Uint8List?> readFile(String key) async => files[key];
+
+  @override
+  Future<void> saveFile(String key, Uint8List bytes) async => files[key] = bytes;
+
+  @override
+  Future<void> deleteFile(String key) async => files.remove(key);
+
+  @override
+  Future<String> getMediaUrl(
+    String key, {
+    String mime = 'audio/mpeg',
+    Duration? duration,
+  }) async => '';
+
+  @override
+  Future<void> rename(String oldKey, String newKey) async {
+    final bytes = files.remove(oldKey);
+    if (bytes != null) files[newKey] = bytes;
+  }
+}
+
+Widget _screen(ApiClient api, StorageService storage) => MaterialApp(
+  home: CommentaryScreen(
+    reference: 'Yohanes 3:16',
+    bookId: 43,
+    chapter: 3,
+    verse: 16,
+    api: api,
+    storage: storage,
+  ),
+);
+
 void main() {
-  testWidgets('menampilkan tafsiran dari API', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: CommentaryScreen(
-          reference: 'Yohanes 3:16',
-          bookId: 43,
-          chapter: 3,
-          verse: 16,
-          api: _FakeApi(null),
-        ),
-      ),
-    );
+  testWidgets('menampilkan tafsiran dari API dan menyimpannya', (tester) async {
+    final storage = _MemStorage();
+    await tester.pumpWidget(_screen(_FakeApi(null), storage));
     await tester.pumpAndSettle();
 
     expect(find.text('Yohanes 3:16'), findsOneWidget);
     expect(find.textContaining('Kasih Allah besar'), findsOneWidget);
+    expect(storage.files[cacheKey], isNotNull);
   });
 
-  testWidgets('menampilkan pesan gagal dan tombol coba lagi', (tester) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: CommentaryScreen(
-          reference: 'Yohanes 3:16',
-          bookId: 43,
-          chapter: 3,
-          verse: 16,
-          api: _FakeApi(StateError('offline')),
-        ),
-      ),
-    );
+  testWidgets('offline tanpa cache menampilkan pesan dan tombol coba lagi', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_screen(_FakeApi(StateError('offline')), _MemStorage()));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('tidak bisa dimuat'), findsOneWidget);
+    expect(find.textContaining('Tidak ada koneksi'), findsOneWidget);
     expect(find.text('Coba lagi'), findsOneWidget);
+  });
+
+  testWidgets('offline dengan cache langsung menampilkan tafsiran tersimpan', (
+    tester,
+  ) async {
+    final storage = _MemStorage()
+      ..files[cacheKey] = utf8.encode(jsonEncode(cached.toJson()));
+
+    await tester.pumpWidget(_screen(_FakeApi(StateError('offline')), storage));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Kasih Allah besar'), findsOneWidget);
+    expect(find.textContaining('Tidak ada koneksi'), findsNothing);
   });
 }

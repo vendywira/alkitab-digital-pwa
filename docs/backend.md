@@ -212,8 +212,14 @@ Sumber: MCP SABDA `get_commentary`. HTML diubah server menjadi blok terstruktur:
 sumber dipertahankan di `text`; daftar `type="none"` tidak diberi bullet),
 artefak penanda hilang (`. `) dibuang, entity didekode, tag lain dibuang.
 Client menampilkan indentasi `depth` (maks 4 tingkat) dan judul tebal. Hasil
-di-cache di memori 6 jam (maks 200 ayat). Input tidak valid → 400; tidak ada
-tafsiran → 404; SABDA gagal → 502.
+di-cache di memori backend 6 jam (maks 200 ayat). Input tidak valid → 400; tidak
+ada tafsiran → 404; SABDA gagal → 502.
+
+Client menyimpan tafsiran yang pernah dibuka di storage lokal
+(`commentary_v1_<book>_<chapter>_<verse>.json`, IndexedDB di web / file di
+native) dan menampilkannya langsung saat dibuka lagi, termasuk offline. Saat
+online, versi baru menggantikan cache. Bila belum pernah dibuka dan offline,
+layar menampilkan pesan "Tidak ada koneksi…" + tombol "Coba lagi".
 
 ### Halaman berbagi (di situs PWA, bukan di backend)
 

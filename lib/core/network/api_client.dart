@@ -119,6 +119,12 @@ class CommentaryBlock {
         text: '${json['text'] ?? ''}',
         depth: (json['depth'] as num?)?.toInt() ?? 0,
       );
+
+  Map<String, dynamic> toJson() => {
+    'type': type,
+    'text': text,
+    'depth': depth,
+  };
 }
 
 class Commentary {
@@ -134,6 +140,11 @@ class Commentary {
         if (item is Map<String, dynamic>) CommentaryBlock.fromJson(item),
     ],
   );
+
+  Map<String, dynamic> toJson() => {
+    'reference': reference,
+    'blocks': [for (final block in blocks) block.toJson()],
+  };
 }
 
 class ApiClient {
