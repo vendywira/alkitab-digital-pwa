@@ -36,6 +36,53 @@ if grep -q '\.symbols' build/web/flutter_service_worker.js; then
   exit 1
 fi
 
+# SW bawaan hanya mem-precache `index.html`, bukan start URL `/`. PWA yang
+# dibuka offline sebelum pernah dibuka ulang saat online lalu tidak punya entri
+# `/` → onlineFirst gagal → browser menampilkan halaman offline. Precahce `/`
+# dan sediakan fallback index.html untuk navigasi (mis. start_url ber-query).
+python3 - <<'PY'
+path = 'build/web/flutter_service_worker.js'
+src = open(path).read()
+
+core_anchor = 'const CORE = ["main.dart.js",'
+assert core_anchor in src, 'anchor CORE tidak ditemukan'
+src = src.replace(core_anchor, 'const CORE = ["/", "main.dart.js",', 1)
+
+fallback_anchor = (
+    "    }).catch((error) => {\n"
+    "      return caches.open(CACHE_NAME).then((cache) => {\n"
+    "        return cache.match(event.request).then((response) => {\n"
+    "          if (response != null) {\n"
+    "            return response;\n"
+    "          }\n"
+    "          throw error;\n"
+    "        });\n"
+    "      });\n"
+    "    })")
+assert fallback_anchor in src, 'anchor onlineFirst tidak ditemukan'
+src = src.replace(fallback_anchor, (
+    "    }).catch(async (error) => {\n"
+    "      const cache = await caches.open(CACHE_NAME);\n"
+    "      const cached = await cache.match(event.request);\n"
+    "      if (cached != null) return cached;\n"
+    "      if (event.request.mode === 'navigate') {\n"
+    "        const shell = await cache.match('index.html');\n"
+    "        if (shell != null) return shell;\n"
+    "      }\n"
+    "      throw error;\n"
+    "    })"), 1)
+
+open(path, 'w').write(src)
+PY
+grep -q 'const CORE = \["/", "main.dart.js"' build/web/flutter_service_worker.js || {
+  echo "precache start URL gagal" >&2
+  exit 1
+}
+grep -q "event.request.mode === 'navigate'" build/web/flutter_service_worker.js || {
+  echo "fallback navigasi onlineFirst gagal" >&2
+  exit 1
+}
+
 # sqlite3.wasm & drift_worker.js lewat network-first. Cache-first membuat satu
 # salinan buruk menempel selamanya — drift lalu gagal `fetch` dan app menampilkan
 # "Periksa koneksi" walau server sehat. Online selalu ambil jaringan (salinan

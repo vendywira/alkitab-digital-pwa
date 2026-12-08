@@ -18,11 +18,17 @@ const _cardWidth = 360.0;
 const _cardHeight = 640.0;
 const _cardPixelRatio = 3.0;
 
-/// Alamat publik yang ikut tercetak di kaki kartu dan caption berbagi.
-/// Caption memakai bentuk lengkap supaya otomatis jadi tautan yang bisa
-/// diketuk di WhatsApp/media sosial.
+/// Alamat publik yang ikut tercetak di kaki kartu.
 const _shareUrl = 'alkitabdigital.my.id';
-const _shareLink = 'https://alkitabdigital.my.id';
+
+/// Tautan lengkap ayat di caption:
+/// `https://alkitabdigital.my.id/<terjemahan>/<kitab>/<pasal>/<ayat>`.
+String verseShareLink({
+  required String translationId,
+  required int bookId,
+  required int chapter,
+  required int verse,
+}) => 'https://alkitabdigital.my.id/$translationId/$bookId/$chapter/$verse';
 
 class ShareBackground {
   const ShareBackground(this.label, this.colors, this.onColor);
@@ -72,8 +78,18 @@ Future<void> showShareSheet(
   BuildContext context, {
   required String reference,
   required String verseText,
+  required String translationId,
+  required int bookId,
+  required int chapter,
+  required int verse,
   String translation = 'TB',
 }) {
+  final shareLink = verseShareLink(
+    translationId: translationId,
+    bookId: bookId,
+    chapter: chapter,
+    verse: verse,
+  );
   var background = 0;
   Uint8List? customBackground;
   var busy = false;
@@ -97,7 +113,7 @@ Future<void> showShareSheet(
         final bg = shareBackgrounds[background];
         final caption =
             '"$text"\n— $reference ($translation)\n\n'
-            'Dibagikan dari aplikasi Alkitab\n$_shareLink';
+            'Dibagikan dari aplikasi Alkitab\n$shareLink';
         final messenger = ScaffoldMessenger.of(context);
 
         Future<void> finish(

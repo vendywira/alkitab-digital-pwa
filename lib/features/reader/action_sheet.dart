@@ -161,6 +161,11 @@ Future<void> showVerseActions(
                         context,
                         reference: reference,
                         verseText: text,
+                        translationId: scope.downloads.activeTranslation,
+                        bookId: verse.bookId,
+                        chapter: verse.chapter,
+                        verse: verse.verse,
+                        translation: scope.bible.translation,
                       );
                     },
                   ),

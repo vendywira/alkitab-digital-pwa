@@ -1,0 +1,51 @@
+import 'package:flutter/material.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../app/scope.dart';
+
+/// Tujuan tautan berbagi yang dibuka di aplikasi: buka ayat dari paket lokal
+/// (tanpa jaringan) lalu pindah ke tab Baca.
+class VerseLinkScreen extends StatefulWidget {
+  const VerseLinkScreen({
+    super.key,
+    required this.bookId,
+    required this.chapter,
+    required this.verse,
+  });
+
+  final int bookId;
+  final int chapter;
+  final int verse;
+
+  @override
+  State<VerseLinkScreen> createState() => _VerseLinkScreenState();
+}
+
+class _VerseLinkScreenState extends State<VerseLinkScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _open());
+  }
+
+  Future<void> _open() async {
+    final scope = AppScope.of(context);
+    final known = scope.bible.books.any((b) => b.id == widget.bookId);
+    if (known && widget.chapter >= 1 && widget.verse >= 1) {
+      await scope.bible.openVerse(
+        widget.bookId,
+        widget.chapter,
+        widget.verse,
+      );
+    }
+    if (!mounted) return;
+    context.go('/baca');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: Center(child: CircularProgressIndicator()),
+    );
+  }
+}

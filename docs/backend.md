@@ -158,6 +158,57 @@ TORAJA hanya Matius: `[40]`); bila tidak ada/kosong, semua kitab di `testaments`
 dianggap tersedia. Kedua field opsional: client lama yang tidak mengenalnya
 menganggap cakupannya `PL` + `PB` untuk semua kitab.
 
+### `GET /api/verse`
+
+Teks satu ayat untuk tautan berbagi. Query: `translation` (default `tb`, id dari
+`/api/translations`), `book` (1–66 urutan kanonik), `chapter`, `verse`.
+
+Response 200:
+
+    {
+      "translation": {
+        "id": "tb", "name": "Terjemahan Baru",
+        "abbreviation": "TB", "language": "id"
+      },
+      "book": {"order": 43, "name": "Yohanes", "abbr": "Yoh"},
+      "chapter": 3,
+      "verse": 16,
+      "reference": "Yohanes 3:16",
+      "text": "Karena begitu besar kasih Allah ...",
+      "copyright": "SABDAweb",
+      "source": "https://alkitab.sabda.org",
+      "share_url": "https://alkitabdigital.my.id/tb/43/3/16"
+    }
+
+Teks diambil on-demand dari MCP resmi SABDA (`POST https://mcp.sabda.org/alkitab/`,
+tool `get_bible_verse`); backend **tidak menyimpan Alkitab di database**. Hasil
+di-cache di memori proses selama 6 jam (maks 1000 ayat) agar crawler media sosial
+tidak membanjiri SABDA. Parameter tidak valid → 400; ayat/terjemahan tidak ada →
+404; SABDA gagal dihubungi → 502.
+
+### Halaman berbagi (di situs PWA, bukan di backend)
+
+Tautan yang dibagikan: `https://alkitabdigital.my.id/<translation>/<book>/<chapter>/<verse>`
+(mis. `/tb/43/3/16`). Halaman statis `web/s.html` di build Flutter Web
+menangani URL itu (rewrite `.htaccess`) dan memilih salah satu:
+
+- **Paket Alkitab sudah tersimpan lokal** (`localStorage flutter.content_version`
+  > 0) → tujuan dititipkan di `localStorage flutter.alkitab_open_verse`
+  (`<book>/<chapter>/<verse>`), lalu redirect ke `/#/ayat/...`. Engine Flutter
+  bisa menormalkan URL saat boot, jadi route dibaca dari titipan itu; aplikasi
+  membuka ayat dari DB lokal (tanpa jaringan) lalu pindah ke tab Baca.
+- **Belum ada paket** → memanggil `/api/verse` di backend dan menampilkan ayat
+  tanpa mengunduh paket.
+
+UI halaman ini hanya menampilkan Alkitab Digital — nama/kredit SABDA tidak
+ditampilkan. Teks disisipkan lewat `textContent`, bukan `innerHTML`. Route
+aplikasi memakai terjemahan aktif di perangkat, bukan terjemahan di tautan;
+paket tidak pernah diunduh otomatis untuk tautan.
+
+Karena halaman statis, pratinjau media sosial hanya menampilkan judul umum
+(bukan teks ayat). Kalau pratinjau per-ayat dibutuhkan, halaman harus
+dirender server.
+
 ### `GET /api/health`
 
 Response 200:

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -22,10 +24,17 @@ Future<void> main() async {
       storage: storage,
       onDeps: (deps) {
         final onboardingDone = prefs.getBool('onboarding_done') ?? false;
+        final pending = prefs.getString(openVerseKey);
+        if (pending != null) unawaited(prefs.remove(openVerseKey));
+        final link =
+            (pending == null ? null : verseLinkFromKey(pending)) ??
+            verseLinkLocation(Uri.base.fragment);
         runApp(
           AlkitabApp(
             deps: deps,
-            router: createRouter(onboardingDone ? '/baca' : '/onboarding'),
+            router: createRouter(
+              link ?? (onboardingDone ? '/baca' : '/onboarding'),
+            ),
           ),
         );
       },
