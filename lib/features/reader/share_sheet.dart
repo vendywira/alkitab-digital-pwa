@@ -6,6 +6,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import '../../app/theme/tokens.dart';
+import '../../core/db/book_data.dart';
 import '../../core/services/captured_media.dart';
 import '../../core/services/file_download.dart';
 import '../../core/services/media_picker.dart';
@@ -21,14 +22,18 @@ const _cardPixelRatio = 3.0;
 /// Alamat publik yang ikut tercetak di kaki kartu.
 const _shareUrl = 'alkitabdigital.my.id';
 
-/// Tautan lengkap ayat di caption:
-/// `https://alkitabdigital.my.id/<terjemahan>/<kitab>/<pasal>/<ayat>`.
+/// Tautan lengkap ayat di caption, kitab memakai slug yang terbaca manusia:
+/// `https://alkitabdigital.my.id/<terjemahan>/<kitab>/<pasal>/<ayat>`
+/// (mis. `.../tb/yoh/3/16`).
 String verseShareLink({
   required String translationId,
   required int bookId,
   required int chapter,
   required int verse,
-}) => 'https://alkitabdigital.my.id/$translationId/$bookId/$chapter/$verse';
+}) {
+  final book = bookSlugOf(bookId) ?? '$bookId';
+  return 'https://alkitabdigital.my.id/$translationId/$book/$chapter/$verse';
+}
 
 class ShareBackground {
   const ShareBackground(this.label, this.colors, this.onColor);

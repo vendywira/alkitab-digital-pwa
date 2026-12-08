@@ -12,16 +12,22 @@ import '../../features/settings/settings_screen.dart';
 import '../../features/sync/sync_screen.dart';
 import 'app_shell.dart';
 
-final _verseLinkRe = RegExp(r'^/ayat/(\d{1,2})/(\d{1,3})/(\d{1,3})$');
+/// Kitab boleh slug (`yoh`, `mzm`, `1sa`) atau nomor kanonik lama (43).
+final _verseLinkRe = RegExp(r'^/ayat/([a-z0-9]{1,10})/(\d{1,3})/(\d{1,3})$');
 
 /// Kunci SharedPreferences/`localStorage` berisi `<kitab>/<pasal>/<ayat>`
 /// yang dititipkan halaman berbagi (`web/s.html`) sebelum redirect.
 const String openVerseKey = 'alkitab_open_verse';
 
 /// Lokasi awal dari tautan berbagi (`/#/ayat/<kitab>/<pasal>/<ayat>`), atau
-/// `null` kalau bukan tautan ayat.
-String? verseLinkLocation(String fragment) =>
-    _verseLinkRe.hasMatch(fragment) ? fragment : null;
+/// `null` kalau bukan tautan ayat. Nomor kitab di luar 1–66 ditolak.
+String? verseLinkLocation(String fragment) {
+  final match = _verseLinkRe.firstMatch(fragment);
+  if (match == null) return null;
+  final book = int.tryParse(match.group(1) ?? '');
+  if (book != null && (book < 1 || book > 66)) return null;
+  return fragment;
+}
 
 /// Lokasi dari nilai [openVerseKey], atau `null` kalau tidak valid.
 String? verseLinkFromKey(String value) {
@@ -50,7 +56,7 @@ GoRouter createRouter(String initialLocation) => GoRouter(
     GoRoute(
       path: '/ayat/:book/:chapter/:verse',
       builder: (context, state) => VerseLinkScreen(
-        bookId: int.tryParse(state.pathParameters['book'] ?? '') ?? 0,
+        book: state.pathParameters['book'] ?? '',
         chapter: int.tryParse(state.pathParameters['chapter'] ?? '') ?? 0,
         verse: int.tryParse(state.pathParameters['verse'] ?? '') ?? 0,
       ),

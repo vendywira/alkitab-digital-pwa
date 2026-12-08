@@ -66,11 +66,11 @@
     </article>
   </main>
   <script>
-    // Halaman berbagi: URL /<terjemahan>/<kitab>/<pasal>/<ayat> ditulis ulang
-    // oleh .htaccess menjadi /s.html?t=..&b=..&c=..&v=.. Kalau paket Alkitab
-    // sudah tersimpan lokal (aplikasi pernah dibuka), ayat dibuka dari DB
-    // lokal di dalam aplikasi. Kalau belum, teks diambil dari API backend
-    // tanpa mengunduh paket.
+    // Halaman berbagi: URL /<terjemahan>/<kitab>/<pasal>/<ayat> (kitab berupa
+    // slug seperti `yoh`/`mzm`) ditulis ulang oleh .htaccess menjadi
+    // /s.html?t=..&b=..&c=..&v=.. Kalau paket Alkitab sudah tersimpan lokal
+    // (aplikasi pernah dibuka), ayat dibuka dari DB lokal di dalam aplikasi.
+    // Kalau belum, teks diambil dari API backend tanpa mengunduh paket.
     (function () {
       var API = 'https://api.alkitabdigital.my.id';
       var card = document.getElementById('card');

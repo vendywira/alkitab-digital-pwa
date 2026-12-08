@@ -161,7 +161,8 @@ menganggap cakupannya `PL` + `PB` untuk semua kitab.
 ### `GET /api/verse`
 
 Teks satu ayat untuk tautan berbagi. Query: `translation` (default `tb`, id dari
-`/api/translations`), `book` (1–66 urutan kanonik), `chapter`, `verse`.
+`/api/translations`), `book` (slug `yoh`/`mzm`/`1sa`, atau nomor kanonik 1–66
+untuk kompatibilitas), `chapter`, `verse`.
 
 Response 200:
 
@@ -170,14 +171,14 @@ Response 200:
         "id": "tb", "name": "Terjemahan Baru",
         "abbreviation": "TB", "language": "id"
       },
-      "book": {"order": 43, "name": "Yohanes", "abbr": "Yoh"},
+      "book": {"order": 43, "name": "Yohanes", "slug": "yoh", "abbr": "Yoh"},
       "chapter": 3,
       "verse": 16,
       "reference": "Yohanes 3:16",
       "text": "Karena begitu besar kasih Allah ...",
       "copyright": "SABDAweb",
       "source": "https://alkitab.sabda.org",
-      "share_url": "https://alkitabdigital.my.id/tb/43/3/16"
+      "share_url": "https://alkitabdigital.my.id/tb/yoh/3/16"
     }
 
 Teks diambil on-demand dari MCP resmi SABDA (`POST https://mcp.sabda.org/alkitab/`,
@@ -188,8 +189,8 @@ tidak membanjiri SABDA. Parameter tidak valid → 400; ayat/terjemahan tidak ada
 
 ### `GET /api/commentary`
 
-Tafsiran satu ayat untuk layar "Tafsiran" di aplikasi. Query: `book` (1–66
-urutan kanonik), `chapter`, `verse`.
+Tafsiran satu ayat untuk layar "Tafsiran" di aplikasi. Query: `book` (slug
+`yoh` atau nomor 1–66), `chapter`, `verse`.
 
 Response 200:
 
@@ -223,9 +224,11 @@ layar menampilkan pesan "Tidak ada koneksi…" + tombol "Coba lagi".
 
 ### Halaman berbagi (di situs PWA, bukan di backend)
 
-Tautan yang dibagikan: `https://alkitabdigital.my.id/<translation>/<book>/<chapter>/<verse>`
-(mis. `/tb/43/3/16`). Halaman statis `web/s.html` di build Flutter Web
-menangani URL itu (rewrite `.htaccess`) dan memilih salah satu:
+Tautan yang dibagikan: `https://alkitabdigital.my.id/<translation>/<book-slug>/<chapter>/<verse>`
+(mis. `/tb/yoh/3/16`, `/tb/mzm/23/1`). Slug kitab sama dengan `canonBookSlugs`
+di `lib/core/db/book_data.dart` (huruf kecil dari `BOOK_CODES` backend).
+Halaman statis `web/s.html` di build Flutter Web menangani URL itu (rewrite
+`.htaccess`) dan memilih salah satu:
 
 - **Paket Alkitab sudah tersimpan lokal** (`localStorage flutter.content_version`
   > 0) → tujuan dititipkan di `localStorage flutter.alkitab_open_verse`

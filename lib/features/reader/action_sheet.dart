@@ -189,7 +189,7 @@ Future<void> showVerseActions(
                     const SizedBox(width: AppTokens.space4),
                     _ActionBox(
                       icon: Icons.headphones_outlined,
-                      label: 'Dengar ayat ini',
+                      label: 'Dengarkan',
                       onTap: () async {
                         final scope = AppScope.of(context);
                         Navigator.of(context).pop();

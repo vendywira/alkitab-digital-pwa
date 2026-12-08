@@ -68,3 +68,27 @@ canonBooks = [
   (order: 65, name: 'Yudas', testament: 'PB', chapters: 1),
   (order: 66, name: 'Wahyu', testament: 'PB', chapters: 22),
 ];
+
+/// Slug kitab untuk tautan berbagi. Harus sama dengan `BOOK_CODES` di
+/// `alkitab-api/app.py` (huruf kecil).
+const List<String> canonBookSlugs = [
+  'kej', 'kel', 'ima', 'bil', 'ula', 'yos', 'hak', 'rut', '1sa', '2sa',
+  '1ra', '2ra', '1ta', '2ta', 'ezr', 'neh', 'est', 'ayb', 'mzm', 'ams',
+  'pkh', 'kid', 'yes', 'yer', 'rat', 'yeh', 'dan', 'hos', 'yoe', 'amo',
+  'oba', 'yun', 'mik', 'nah', 'hab', 'zef', 'hag', 'zak', 'mal', 'mat',
+  'mrk', 'luk', 'yoh', 'kis', 'rom', '1ko', '2ko', 'gal', 'efe', 'flp',
+  'kol', '1te', '2te', '1ti', '2ti', 'tit', 'flm', 'ibr', 'yak', '1pt',
+  '2pt', '1yo', '2yo', '3yo', 'yud', 'why',
+];
+
+/// Nomor kitab dari slug (`mzm` → 19), atau `null`.
+int? bookOrderFromSlug(String slug) {
+  final index = canonBookSlugs.indexOf(slug.toLowerCase());
+  return index < 0 ? null : index + 1;
+}
+
+/// Slug kitab dari nomor kanonik, atau `null` bila di luar 1–66.
+String? bookSlugOf(int order) =>
+    order >= 1 && order <= canonBookSlugs.length
+    ? canonBookSlugs[order - 1]
+    : null;
