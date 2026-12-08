@@ -99,6 +99,43 @@ class Manifest {
 }
 
 /// Network hanya untuk manifest / download / sync.
+class CommentaryBlock {
+  const CommentaryBlock({
+    required this.type,
+    required this.text,
+    required this.depth,
+  });
+
+  /// `heading` atau `text`.
+  final String type;
+  final String text;
+
+  /// Tingkat outline (0 = terluar); penomoran sudah ada di [text].
+  final int depth;
+
+  factory CommentaryBlock.fromJson(Map<String, dynamic> json) =>
+      CommentaryBlock(
+        type: '${json['type'] ?? 'text'}',
+        text: '${json['text'] ?? ''}',
+        depth: (json['depth'] as num?)?.toInt() ?? 0,
+      );
+}
+
+class Commentary {
+  const Commentary({required this.reference, required this.blocks});
+
+  final String reference;
+  final List<CommentaryBlock> blocks;
+
+  factory Commentary.fromJson(Map<String, dynamic> json) => Commentary(
+    reference: '${json['reference'] ?? ''}',
+    blocks: [
+      for (final item in (json['blocks'] as List?) ?? const [])
+        if (item is Map<String, dynamic>) CommentaryBlock.fromJson(item),
+    ],
+  );
+}
+
 class ApiClient {
   ApiClient({Dio? dio, String? baseUrl})
     : _dio =
@@ -139,6 +176,23 @@ class ApiClient {
       for (final item in items)
         if (item is Map<String, dynamic>) Manifest.fromJson(item),
     ];
+  }
+
+    /// Tafsiran ayat dari backend (teks polos, sudah dibersihkan).
+  Future<Commentary> commentary({
+    required int bookId,
+    required int chapter,
+    required int verse,
+  }) async {
+    final res = await _dio.get<Map<String, dynamic>>(
+      '/api/commentary',
+      queryParameters: {
+        'book': bookId,
+        'chapter': chapter,
+        'verse': verse,
+      },
+    );
+    return Commentary.fromJson(res.data ?? const {});
   }
 
   Future<AudioChapter> audioTimings({

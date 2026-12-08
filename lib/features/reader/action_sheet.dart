@@ -153,6 +153,18 @@ Future<void> showVerseActions(
                   ),
                   const SizedBox(width: AppTokens.space4),
                   _ActionBox(
+                    icon: Icons.menu_book_outlined,
+                    label: 'Tafsiran',
+                    onTap: () {
+                      Navigator.of(context).pop();
+                      context.push(
+                        '/tafsiran/${verse.bookId}/${verse.chapter}/${verse.verse}'
+                        '?ref=${Uri.encodeComponent(reference)}',
+                      );
+                    },
+                  ),
+                  const SizedBox(width: AppTokens.space4),
+                  _ActionBox(
                     icon: Icons.ios_share,
                     label: 'Bagikan',
                     onTap: () {

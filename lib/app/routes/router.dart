@@ -4,6 +4,7 @@ import '../../features/download_manager/download_screen.dart';
 import '../../features/notes/note_editor_screen.dart';
 import '../../features/notes/notes_screen.dart';
 import '../../features/onboarding/onboarding_screen.dart';
+import '../../features/reader/commentary_screen.dart';
 import '../../features/reader/reader_screen.dart';
 import '../../features/reader/verse_link_screen.dart';
 import '../../features/search/search_screen.dart';
@@ -36,6 +37,15 @@ GoRouter createRouter(String initialLocation) => GoRouter(
     GoRoute(
       path: '/onboarding',
       builder: (context, state) => const OnboardingScreen(),
+    ),
+    GoRoute(
+      path: '/tafsiran/:book/:chapter/:verse',
+      builder: (context, state) => CommentaryScreen(
+        reference: state.uri.queryParameters['ref'] ?? 'Tafsiran',
+        bookId: int.tryParse(state.pathParameters['book'] ?? '') ?? 0,
+        chapter: int.tryParse(state.pathParameters['chapter'] ?? '') ?? 0,
+        verse: int.tryParse(state.pathParameters['verse'] ?? '') ?? 0,
+      ),
     ),
     GoRoute(
       path: '/ayat/:book/:chapter/:verse',

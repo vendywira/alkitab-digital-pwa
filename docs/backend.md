@@ -186,6 +186,35 @@ di-cache di memori proses selama 6 jam (maks 1000 ayat) agar crawler media sosia
 tidak membanjiri SABDA. Parameter tidak valid → 400; ayat/terjemahan tidak ada →
 404; SABDA gagal dihubungi → 502.
 
+### `GET /api/commentary`
+
+Tafsiran satu ayat untuk layar "Tafsiran" di aplikasi. Query: `book` (1–66
+urutan kanonik), `chapter`, `verse`.
+
+Response 200:
+
+    {
+      "reference": "Yohanes 3:16",
+      "book": {"order": 43, "name": "Yohanes"},
+      "chapter": 3,
+      "verse": 16,
+      "blocks": [
+        {"type": "text", "text": "Dalam pasal ini diceritakan tentang:", "depth": 0},
+        {"type": "heading", "text": "Percakapan Kristus dengan Nikodemus (3:1-21)", "depth": 0},
+        {"type": "text", "text": "I. Siapa Nikodemus ini. ...", "depth": 0},
+        {"type": "text", "text": "Inilah seorang Farisi, ...", "depth": 1}
+      ],
+      "source": "https://alkitab.sabda.org"
+    }
+
+Sumber: MCP SABDA `get_commentary`. HTML diubah server menjadi blok terstruktur:
+`type` = `heading`/`text`, `depth` = tingkat outline (penanda I., (1), [1] dari
+sumber dipertahankan di `text`; daftar `type="none"` tidak diberi bullet),
+artefak penanda hilang (`. `) dibuang, entity didekode, tag lain dibuang.
+Client menampilkan indentasi `depth` (maks 4 tingkat) dan judul tebal. Hasil
+di-cache di memori 6 jam (maks 200 ayat). Input tidak valid → 400; tidak ada
+tafsiran → 404; SABDA gagal → 502.
+
 ### Halaman berbagi (di situs PWA, bukan di backend)
 
 Tautan yang dibagikan: `https://alkitabdigital.my.id/<translation>/<book>/<chapter>/<verse>`
