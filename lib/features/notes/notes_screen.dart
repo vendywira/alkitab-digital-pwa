@@ -317,7 +317,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
 
   List<HighlightRow> _visibleHighlights(HighlightStore store) =>
       store.highlights.where((h) {
-        final tags = store.tagsByVerse[h.verseId] ?? const [];
+        final tags = store.tagsForHighlight(h);
         return (colorFilter == null || h.color == colorFilter) &&
             (tagFilter == null || tags.any((t) => t.id == tagFilter));
       }).toList();
@@ -455,21 +455,25 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
       separatorBuilder: (_, __) => const SizedBox(height: AppTokens.space12),
       itemBuilder: (context, i) {
         final h = items[i];
+        final endVerseId = h.refEndVerseId ?? h.verseId;
         return Observer(
           builder: (_) {
             final selectionMode = store.selectedHighlightIds.isNotEmpty;
             return HighlightCard(
               verseId: h.verseId,
               reference: store.verseLabels[h.verseId] ?? 'Ayat',
+              endReference: h.refEndVerseId == null
+                  ? null
+                  : store.verseLabels[h.refEndVerseId],
               content: scope.bible.db,
               colorName: h.color,
               date: h.updatedAt,
-              tags: store.tagsByVerse[h.verseId] ?? const [],
+              tags: store.tagsForHighlight(h),
               selected: store.selectedHighlightIds.contains(h.verseId),
               selectionMode: selectionMode,
               onLongPress: () => store.toggleHighlightSelect(h.verseId),
               onTagTap: () =>
-                  showManageTagsSheet(context, verseIds: [h.verseId]),
+                  showManageTagsSheet(context, verseIds: highlightVerseIds(h)),
               onTap: () async {
                 if (selectionMode) {
                   store.toggleHighlightSelect(h.verseId);
@@ -478,6 +482,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                 final bookId = h.verseId ~/ 1000000;
                 final chapter = (h.verseId % 1000000) ~/ 1000;
                 await scope.bible.openVerse(bookId, chapter, h.verseId % 1000);
+                scope.bible.rangeEnd = endVerseId % 1000;
                 if (context.mounted) context.go('/baca');
               },
             );
@@ -503,7 +508,7 @@ class _SelectionBar extends StatelessWidget {
 
   List<int> get _verseIds => tab == 1
       ? store.selectedBookmarkIds.toList()
-      : store.selectedHighlightIds.toList();
+      : store.selectedHighlightVerseIds;
 
   Future<void> _delete(BuildContext context) async {
     final count = _count;

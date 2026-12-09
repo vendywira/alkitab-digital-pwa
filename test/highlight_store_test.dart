@@ -72,6 +72,31 @@ void main() {
     expect(store.highlights, isEmpty);
   });
 
+  test('highlight rentang disimpan sebagai satu baris', () async {
+    await store.setHighlights([1001001, 1001002, 1001003], 'green');
+
+    final row = store.highlights.single;
+    expect(row.verseId, 1001001);
+    expect(row.refEndVerseId, 1001003);
+    expect(store.highlightAt(1001002)?.verseId, 1001001);
+    expect(store.highlightAt(1001004), null);
+
+    // Mengetuk ayat mana pun dalam rentang menghapus seluruh rentang.
+    await store.setHighlight(1001002, null);
+    expect(store.highlights, isEmpty);
+  });
+
+  test('ganti warna rentang mempertahankan tag ayat', () async {
+    await store.setHighlights([1001001, 1001002], 'yellow');
+    final tagId = await store.createTag('iman');
+    await store.setVerseTags(1001001, [tagId]);
+
+    await store.setHighlights([1001001, 1001002], 'green');
+
+    expect(store.highlights.single.color, 'green');
+    expect(store.tagsByVerse[1001001]?.map((t) => t.name), ['iman']);
+  });
+
   test('bookmark toggle', () async {
     await store.toggleBookmark(1001003);
     expect(store.bookmarks.length, 1);

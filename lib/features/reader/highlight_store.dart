@@ -66,6 +66,12 @@ abstract class _HighlightStore with Store {
       selectedBookmarkIds.length +
       selectedHighlightIds.length;
 
+  /// Semua ayat dari sorotan yang dipilih (rentang ikut diperluas).
+  List<int> get selectedHighlightVerseIds => [
+    for (final h in highlights)
+      if (selectedHighlightIds.contains(h.verseId)) ...highlightVerseIds(h),
+  ];
+
   late final Computed<List<TagRow>> _usedTags = Computed(() {
     final seen = <int>{};
     final out = <TagRow>[];
@@ -145,6 +151,12 @@ abstract class _HighlightStore with Store {
           h.verseId,
           () => verseLabelFor(names, h.verseId),
         );
+        if (h.refEndVerseId != null) {
+          verseLabels.putIfAbsent(
+            h.refEndVerseId!,
+            () => verseLabelFor(names, h.refEndVerseId!),
+          );
+        }
       }
       // Buang pilihan yang entrinya sudah tidak ada (mis. setelah impor atau
       // hapus dari layar lain) supaya hitungan seleksi tidak menggantung.
@@ -197,6 +209,27 @@ abstract class _HighlightStore with Store {
     return null;
   }
 
+  /// Sorotan yang mencakup [verseId] (awal atau salah satu ayat rentang).
+  HighlightRow? highlightAt(int verseId) {
+    for (final h in highlights) {
+      final end = h.refEndVerseId ?? h.verseId;
+      if (verseId >= h.verseId && verseId <= end) return h;
+    }
+    return null;
+  }
+
+  /// Tag dari seluruh ayat dalam rentang sorotan (tanpa duplikat).
+  List<TagRow> tagsForHighlight(HighlightRow h) {
+    final seen = <int>{};
+    final out = <TagRow>[];
+    for (final verseId in highlightVerseIds(h)) {
+      for (final tag in tagsByVerse[verseId] ?? const <TagRow>[]) {
+        if (seen.add(tag.id)) out.add(tag);
+      }
+    }
+    return out;
+  }
+
   @action
   Future<void> toggleBookmark(int verseId, {int? endVerseId}) async {
     await db.toggleBookmark(verseId, endVerseId: endVerseId);
@@ -205,23 +238,40 @@ abstract class _HighlightStore with Store {
 
   @action
   Future<void> setHighlight(int verseId, String? color) async {
+    // Ayat di dalam rentang berlaku sebagai satu kesatuan: warna baru dipasang
+    // (atau dihapus) untuk seluruh rentang, seperti bookmark.
+    final existing = highlightAt(verseId);
+    final start = existing?.verseId ?? verseId;
     if (color == null) {
-      await db.clearHighlight(verseId);
+      await db.clearHighlight(start);
     } else {
-      await db.setHighlight(verseId, color);
+      await db.setHighlight(start, color, endVerseId: existing?.refEndVerseId);
     }
     await load();
   }
 
-  /// Sorot/hapus sorotan beberapa ayat sekaligus.
+  /// Sorot/hapus sorotan beberapa ayat sekaligus sebagai satu rentang.
   @action
   Future<void> setHighlights(List<int> verseIds, String? color) async {
-    for (final verseId in verseIds) {
-      if (color == null) {
-        await db.clearHighlight(verseId);
-      } else {
-        await db.setHighlight(verseId, color);
+    if (verseIds.isEmpty) return;
+    final start = verseIds.reduce((a, b) => a < b ? a : b);
+    final end = verseIds.reduce((a, b) => a > b ? a : b);
+    final affected = highlights.where((h) {
+      final hEnd = h.refEndVerseId ?? h.verseId;
+      return h.verseId <= end && hEnd >= start;
+    }).toList();
+    if (color == null) {
+      for (final h in affected) {
+        await db.clearHighlight(h.verseId);
       }
+    } else {
+      // Ganti warna: hapus dulu baris lama tanpa membersihkan tag ayat.
+      await db.deleteHighlightRows(affected);
+      await db.setHighlight(
+        start,
+        color,
+        endVerseId: end == start ? null : end,
+      );
     }
     await load();
   }
@@ -378,18 +428,23 @@ abstract class _HighlightStore with Store {
   Future<void> deleteSelectedHighlights() async {
     final ids = selectedHighlightIds.toList();
     if (ids.isEmpty) return;
+    final rows = highlights.where((h) => ids.contains(h.verseId)).toList();
+    final verseIds = {for (final h in rows) ...highlightVerseIds(h)};
     _highlightUndo
       ..clear()
-      ..addAll(highlights.where((h) => ids.contains(h.verseId)));
+      ..addAll(rows);
     _highlightTagUndo
       ..clear()
       ..addAll({
-        for (final id in ids)
+        for (final id in verseIds)
           if ((tagsByVerse[id] ?? const <TagRow>[]).isNotEmpty)
             id: [for (final t in tagsByVerse[id]!) t.id],
       });
-    await setHighlights(ids, null);
+    for (final h in rows) {
+      await db.clearHighlight(h.verseId);
+    }
     clearSelection();
+    await load();
   }
 
   @action
@@ -468,6 +523,11 @@ abstract class _HighlightStore with Store {
     await load();
   }
 }
+
+/// Semua id ayat yang tercakup satu baris sorotan.
+List<int> highlightVerseIds(HighlightRow h) => [
+  for (var v = h.verseId; v <= (h.refEndVerseId ?? h.verseId); v++) v,
+];
 
 String verseLabelFor(Map<int, String> books, int id) {
   final order = id ~/ 1000000;

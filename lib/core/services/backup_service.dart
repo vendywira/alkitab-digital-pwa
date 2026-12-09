@@ -28,6 +28,7 @@ class BackupService {
         for (final h in await db.select(db.highlights).get())
           {
             'verseId': h.verseId,
+            'refEndVerseId': h.refEndVerseId,
             'color': h.color,
             'updatedAt': h.updatedAt.toIso8601String(),
           },
@@ -115,6 +116,7 @@ class BackupService {
         await db.into(db.highlights).insertOnConflictUpdate(
           HighlightsCompanion(
             verseId: Value(_int(h['verseId'])!),
+            refEndVerseId: Value(_int(h['refEndVerseId'])),
             color: Value(_string(h['color'])),
             updatedAt: Value(_date(h['updatedAt'])),
           ),

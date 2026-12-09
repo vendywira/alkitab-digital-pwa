@@ -15,6 +15,7 @@ import '../audio_player/audio_sheet.dart';
 import '../notes/manage_tags_sheet.dart';
 import '../settings/translation_sheet.dart';
 import 'action_sheet.dart';
+import 'highlight_store.dart';
 import 'reference_picker_sheet.dart';
 import 'verse_list.dart';
 
@@ -137,10 +138,12 @@ class _ReaderScreenState extends State<ReaderScreen> {
         final verses = bible.verses.toList();
         // Dibaca di dalam Observer supaya judul, penyorotan, dan daftar ayat
         // ikut berubah saat pasal diganti.
-        final colors = <int, Color?>{
-          for (final h in scope.highlights.highlights)
-            h.verseId: swatchColor(h.color),
-        };
+        final colors = <int, Color?>{};
+        for (final h in scope.highlights.highlights) {
+          for (final id in highlightVerseIds(h)) {
+            colors[id] = swatchColor(h.color);
+          }
+        }
         // Audio boleh menyorot selama pasal yang diputar termuat di daftar.
         // Jangan bergantung pada breadcrumb: guliran transien bisa sempat
         // menunjuk pasal sebelumnya dan mematikan sorotan/gulir audio.

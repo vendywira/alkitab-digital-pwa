@@ -20,6 +20,17 @@ class $HighlightsTable extends Highlights
     type: DriftSqlType.int,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _refEndVerseIdMeta = const VerificationMeta(
+    'refEndVerseId',
+  );
+  @override
+  late final GeneratedColumn<int> refEndVerseId = GeneratedColumn<int>(
+    'ref_end_verse_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _colorMeta = const VerificationMeta('color');
   @override
   late final GeneratedColumn<String> color = GeneratedColumn<String>(
@@ -42,7 +53,12 @@ class $HighlightsTable extends Highlights
     defaultValue: currentDateAndTime,
   );
   @override
-  List<GeneratedColumn> get $columns => [verseId, color, updatedAt];
+  List<GeneratedColumn> get $columns => [
+    verseId,
+    refEndVerseId,
+    color,
+    updatedAt,
+  ];
   @override
   String get aliasedName => _alias ?? actualTableName;
   @override
@@ -59,6 +75,15 @@ class $HighlightsTable extends Highlights
       context.handle(
         _verseIdMeta,
         verseId.isAcceptableOrUnknown(data['verse_id']!, _verseIdMeta),
+      );
+    }
+    if (data.containsKey('ref_end_verse_id')) {
+      context.handle(
+        _refEndVerseIdMeta,
+        refEndVerseId.isAcceptableOrUnknown(
+          data['ref_end_verse_id']!,
+          _refEndVerseIdMeta,
+        ),
       );
     }
     if (data.containsKey('color')) {
@@ -88,6 +113,10 @@ class $HighlightsTable extends Highlights
         DriftSqlType.int,
         data['${effectivePrefix}verse_id'],
       )!,
+      refEndVerseId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}ref_end_verse_id'],
+      ),
       color: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}color'],
@@ -107,10 +136,14 @@ class $HighlightsTable extends Highlights
 
 class HighlightRow extends DataClass implements Insertable<HighlightRow> {
   final int verseId;
+
+  /// Ayat terakhir rentang sorotan; null berarti satu ayat saja.
+  final int? refEndVerseId;
   final String color;
   final DateTime updatedAt;
   const HighlightRow({
     required this.verseId,
+    this.refEndVerseId,
     required this.color,
     required this.updatedAt,
   });
@@ -118,6 +151,9 @@ class HighlightRow extends DataClass implements Insertable<HighlightRow> {
   Map<String, Expression> toColumns(bool nullToAbsent) {
     final map = <String, Expression>{};
     map['verse_id'] = Variable<int>(verseId);
+    if (!nullToAbsent || refEndVerseId != null) {
+      map['ref_end_verse_id'] = Variable<int>(refEndVerseId);
+    }
     map['color'] = Variable<String>(color);
     map['updated_at'] = Variable<DateTime>(updatedAt);
     return map;
@@ -126,6 +162,9 @@ class HighlightRow extends DataClass implements Insertable<HighlightRow> {
   HighlightsCompanion toCompanion(bool nullToAbsent) {
     return HighlightsCompanion(
       verseId: Value(verseId),
+      refEndVerseId: refEndVerseId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(refEndVerseId),
       color: Value(color),
       updatedAt: Value(updatedAt),
     );
@@ -138,6 +177,7 @@ class HighlightRow extends DataClass implements Insertable<HighlightRow> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return HighlightRow(
       verseId: serializer.fromJson<int>(json['verseId']),
+      refEndVerseId: serializer.fromJson<int?>(json['refEndVerseId']),
       color: serializer.fromJson<String>(json['color']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
     );
@@ -147,20 +187,31 @@ class HighlightRow extends DataClass implements Insertable<HighlightRow> {
     serializer ??= driftRuntimeOptions.defaultSerializer;
     return <String, dynamic>{
       'verseId': serializer.toJson<int>(verseId),
+      'refEndVerseId': serializer.toJson<int?>(refEndVerseId),
       'color': serializer.toJson<String>(color),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
     };
   }
 
-  HighlightRow copyWith({int? verseId, String? color, DateTime? updatedAt}) =>
-      HighlightRow(
-        verseId: verseId ?? this.verseId,
-        color: color ?? this.color,
-        updatedAt: updatedAt ?? this.updatedAt,
-      );
+  HighlightRow copyWith({
+    int? verseId,
+    Value<int?> refEndVerseId = const Value.absent(),
+    String? color,
+    DateTime? updatedAt,
+  }) => HighlightRow(
+    verseId: verseId ?? this.verseId,
+    refEndVerseId: refEndVerseId.present
+        ? refEndVerseId.value
+        : this.refEndVerseId,
+    color: color ?? this.color,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
   HighlightRow copyWithCompanion(HighlightsCompanion data) {
     return HighlightRow(
       verseId: data.verseId.present ? data.verseId.value : this.verseId,
+      refEndVerseId: data.refEndVerseId.present
+          ? data.refEndVerseId.value
+          : this.refEndVerseId,
       color: data.color.present ? data.color.value : this.color,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
     );
@@ -170,6 +221,7 @@ class HighlightRow extends DataClass implements Insertable<HighlightRow> {
   String toString() {
     return (StringBuffer('HighlightRow(')
           ..write('verseId: $verseId, ')
+          ..write('refEndVerseId: $refEndVerseId, ')
           ..write('color: $color, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -177,37 +229,43 @@ class HighlightRow extends DataClass implements Insertable<HighlightRow> {
   }
 
   @override
-  int get hashCode => Object.hash(verseId, color, updatedAt);
+  int get hashCode => Object.hash(verseId, refEndVerseId, color, updatedAt);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       (other is HighlightRow &&
           other.verseId == this.verseId &&
+          other.refEndVerseId == this.refEndVerseId &&
           other.color == this.color &&
           other.updatedAt == this.updatedAt);
 }
 
 class HighlightsCompanion extends UpdateCompanion<HighlightRow> {
   final Value<int> verseId;
+  final Value<int?> refEndVerseId;
   final Value<String> color;
   final Value<DateTime> updatedAt;
   const HighlightsCompanion({
     this.verseId = const Value.absent(),
+    this.refEndVerseId = const Value.absent(),
     this.color = const Value.absent(),
     this.updatedAt = const Value.absent(),
   });
   HighlightsCompanion.insert({
     this.verseId = const Value.absent(),
+    this.refEndVerseId = const Value.absent(),
     required String color,
     this.updatedAt = const Value.absent(),
   }) : color = Value(color);
   static Insertable<HighlightRow> custom({
     Expression<int>? verseId,
+    Expression<int>? refEndVerseId,
     Expression<String>? color,
     Expression<DateTime>? updatedAt,
   }) {
     return RawValuesInsertable({
       if (verseId != null) 'verse_id': verseId,
+      if (refEndVerseId != null) 'ref_end_verse_id': refEndVerseId,
       if (color != null) 'color': color,
       if (updatedAt != null) 'updated_at': updatedAt,
     });
@@ -215,11 +273,13 @@ class HighlightsCompanion extends UpdateCompanion<HighlightRow> {
 
   HighlightsCompanion copyWith({
     Value<int>? verseId,
+    Value<int?>? refEndVerseId,
     Value<String>? color,
     Value<DateTime>? updatedAt,
   }) {
     return HighlightsCompanion(
       verseId: verseId ?? this.verseId,
+      refEndVerseId: refEndVerseId ?? this.refEndVerseId,
       color: color ?? this.color,
       updatedAt: updatedAt ?? this.updatedAt,
     );
@@ -230,6 +290,9 @@ class HighlightsCompanion extends UpdateCompanion<HighlightRow> {
     final map = <String, Expression>{};
     if (verseId.present) {
       map['verse_id'] = Variable<int>(verseId.value);
+    }
+    if (refEndVerseId.present) {
+      map['ref_end_verse_id'] = Variable<int>(refEndVerseId.value);
     }
     if (color.present) {
       map['color'] = Variable<String>(color.value);
@@ -244,6 +307,7 @@ class HighlightsCompanion extends UpdateCompanion<HighlightRow> {
   String toString() {
     return (StringBuffer('HighlightsCompanion(')
           ..write('verseId: $verseId, ')
+          ..write('refEndVerseId: $refEndVerseId, ')
           ..write('color: $color, ')
           ..write('updatedAt: $updatedAt')
           ..write(')'))
@@ -3666,12 +3730,14 @@ abstract class _$UserDb extends GeneratedDatabase {
 typedef $$HighlightsTableCreateCompanionBuilder =
     HighlightsCompanion Function({
       Value<int> verseId,
+      Value<int?> refEndVerseId,
       required String color,
       Value<DateTime> updatedAt,
     });
 typedef $$HighlightsTableUpdateCompanionBuilder =
     HighlightsCompanion Function({
       Value<int> verseId,
+      Value<int?> refEndVerseId,
       Value<String> color,
       Value<DateTime> updatedAt,
     });
@@ -3687,6 +3753,11 @@ class $$HighlightsTableFilterComposer
   });
   ColumnFilters<int> get verseId => $composableBuilder(
     column: $table.verseId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get refEndVerseId => $composableBuilder(
+    column: $table.refEndVerseId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -3715,6 +3786,11 @@ class $$HighlightsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<int> get refEndVerseId => $composableBuilder(
+    column: $table.refEndVerseId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get color => $composableBuilder(
     column: $table.color,
     builder: (column) => ColumnOrderings(column),
@@ -3737,6 +3813,11 @@ class $$HighlightsTableAnnotationComposer
   });
   GeneratedColumn<int> get verseId =>
       $composableBuilder(column: $table.verseId, builder: (column) => column);
+
+  GeneratedColumn<int> get refEndVerseId => $composableBuilder(
+    column: $table.refEndVerseId,
+    builder: (column) => column,
+  );
 
   GeneratedColumn<String> get color =>
       $composableBuilder(column: $table.color, builder: (column) => column);
@@ -3777,20 +3858,24 @@ class $$HighlightsTableTableManager
           updateCompanionCallback:
               ({
                 Value<int> verseId = const Value.absent(),
+                Value<int?> refEndVerseId = const Value.absent(),
                 Value<String> color = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => HighlightsCompanion(
                 verseId: verseId,
+                refEndVerseId: refEndVerseId,
                 color: color,
                 updatedAt: updatedAt,
               ),
           createCompanionCallback:
               ({
                 Value<int> verseId = const Value.absent(),
+                Value<int?> refEndVerseId = const Value.absent(),
                 required String color,
                 Value<DateTime> updatedAt = const Value.absent(),
               }) => HighlightsCompanion.insert(
                 verseId: verseId,
+                refEndVerseId: refEndVerseId,
                 color: color,
                 updatedAt: updatedAt,
               ),

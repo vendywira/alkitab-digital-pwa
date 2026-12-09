@@ -281,6 +281,7 @@ class HighlightCard extends StatelessWidget {
   const HighlightCard({
     required this.verseId,
     required this.reference,
+    this.endReference,
     required this.content,
     required this.colorName,
     required this.date,
@@ -295,6 +296,9 @@ class HighlightCard extends StatelessWidget {
 
   final int verseId;
   final String reference;
+
+  /// Label ayat terakhir untuk sorotan rentang.
+  final String? endReference;
   final ContentDb content;
   final String colorName;
   final DateTime date;
@@ -333,7 +337,7 @@ class HighlightCard extends StatelessWidget {
               ],
               Expanded(
                 child: Text(
-                  reference,
+                  bookmarkReference(reference, endReference),
                   style: AppText.cardRef.copyWith(fontSize: AppTokens.fs12),
                 ),
               ),

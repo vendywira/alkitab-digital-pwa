@@ -29,10 +29,7 @@ Future<void> showVerseActions(
     title: reference,
     child: Observer(
       builder: (_) {
-        final current = scope.highlights.highlights
-            .where((h) => h.verseId == verse.id)
-            .map((h) => h.color)
-            .firstOrNull;
+        final current = scope.highlights.highlightAt(verse.id)?.color;
         final bookmark = scope.highlights.bookmarkAt(verse.id);
         final bookmarked = bookmark != null;
         return SingleChildScrollView(
@@ -69,6 +66,8 @@ Future<void> showVerseActions(
                       key: Key('swatch-${entry.key}'),
                       color: entry.value,
                       selected: current == entry.key,
+                      // Ayat dalam rentang sorotan diperlakukan sebagai satu
+                      // kesatuan, sama seperti bookmark.
                       onTap: () => scope.highlights.setHighlight(
                         verse.id,
                         current == entry.key ? null : entry.key,

@@ -6,6 +6,9 @@ part 'user_db.g.dart';
 @DataClassName('HighlightRow')
 class Highlights extends Table {
   IntColumn get verseId => integer()();
+
+  /// Ayat terakhir rentang sorotan; null berarti satu ayat saja.
+  IntColumn get refEndVerseId => integer().nullable()();
   TextColumn get color => text()();
   DateTimeColumn get updatedAt => dateTime().withDefault(currentDateAndTime)();
 
@@ -144,7 +147,7 @@ class UserDb extends _$UserDb {
   UserDb(super.e);
 
   @override
-  int get schemaVersion => 9;
+  int get schemaVersion => 10;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -201,13 +204,50 @@ class UserDb extends _$UserDb {
     if (from < 9) {
       await _addColumn(m, audioSources, audioSources.books);
     }
+    if (from < 10) {
+      final added = await _addColumn(m, highlights, highlights.refEndVerseId);
+      // Sorotan lama tersimpan satu baris per ayat. Satukan ayat berurutan
+      // dengan warna sama agar tampil sebagai satu rentang seperti bookmark.
+      if (added) await _mergeHighlightRanges();
+    }
+  }
+
+  Future<void> _mergeHighlightRanges() async {
+    final rows = await (select(
+      highlights,
+    )..orderBy([(h) => OrderingTerm.asc(h.verseId)])).get();
+    var i = 0;
+    while (i < rows.length) {
+      final first = rows[i];
+      var last = first.verseId;
+      var j = i + 1;
+      // Ayat dalam satu pasal berurutan id-nya (verseId + 1); perbedaan besar
+      // menandai ganti pasal/kitab sehingga tidak digabung.
+      while (j < rows.length &&
+          rows[j].color == first.color &&
+          rows[j].verseId == last + 1) {
+        last = rows[j].verseId;
+        j++;
+      }
+      if (last != first.verseId) {
+        await (update(highlights)
+              ..where((h) => h.verseId.equals(first.verseId)))
+            .write(HighlightsCompanion(refEndVerseId: Value(last)));
+        for (var k = i + 1; k < j; k++) {
+          await (delete(
+            highlights,
+          )..where((h) => h.verseId.equals(rows[k].verseId))).go();
+        }
+      }
+      i = j;
+    }
   }
 
   /// Migrasi idempoten: DB yang sempat gagal di tengah upgrade (atau dibuka
   /// dua versi app sekaligus) bisa sudah punya kolom/tabel walau `user_version`
   /// masih lama. Tanpa cek ini, `ALTER TABLE` melempar "duplicate column name"
   /// dan app tidak pernah bisa boot lagi.
-  Future<void> _addColumn(
+  Future<bool> _addColumn(
     Migrator m,
     TableInfo table,
     GeneratedColumn column,
@@ -215,15 +255,17 @@ class UserDb extends _$UserDb {
     final rows = await customSelect(
       'PRAGMA table_info(${table.actualTableName})',
     ).get();
-    if (rows.any((r) => r.data['name'] == column.name)) return;
+    if (rows.any((r) => r.data['name'] == column.name)) return false;
     try {
       await m.addColumn(table, column);
+      return true;
     } catch (e) {
       // PRAGMA bisa kosong di web (di dalam transaksi/shared worker), jadi
       // `ALTER` tetap dicoba; kalau kolomnya ternyata sudah ada, itu tujuan
       // akhirnya juga. Jangan gagalkan boot karena kondisi yang sudah benar.
       if (!'$e'.contains('duplicate column')) rethrow;
       debugPrint('migrasi: kolom ${column.name} sudah ada, dilewati.');
+      return false;
     }
   }
 
@@ -243,15 +285,35 @@ class UserDb extends _$UserDb {
     return true;
   }
 
-  Future<void> setHighlight(int verseId, String color) =>
+  Future<void> setHighlight(int verseId, String color, {int? endVerseId}) =>
       into(highlights).insertOnConflictUpdate(
-        HighlightsCompanion.insert(verseId: Value(verseId), color: color),
+        HighlightsCompanion.insert(
+          verseId: Value(verseId),
+          color: color,
+          refEndVerseId: Value(endVerseId),
+        ),
       );
 
   Future<void> clearHighlight(int verseId) async {
+    final row = await (select(
+      highlights,
+    )..where((h) => h.verseId.equals(verseId))).getSingleOrNull();
     await (delete(highlights)..where((h) => h.verseId.equals(verseId))).go();
-    await _deleteOrphanVerseTags(verseId);
+    final end = row?.refEndVerseId ?? verseId;
+    for (var v = verseId; v <= end; v++) {
+      await _deleteOrphanVerseTags(v);
+    }
   }
+
+  /// Hapus baris sorotan tanpa membersihkan tag (dipakai saat ganti warna).
+  Future<void> deleteHighlightRows(Iterable<HighlightRow> rows) =>
+      transaction(() async {
+        for (final h in rows) {
+          await (delete(
+            highlights,
+          )..where((x) => x.verseId.equals(h.verseId))).go();
+        }
+      });
 
   /// Tag ayat ikut hilang saat tidak ada lagi bookmark/sorotan di ayat itu.
   Future<void> _deleteOrphanVerseTags(int verseId) async {

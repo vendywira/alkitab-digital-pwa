@@ -242,6 +242,26 @@ void main() {
     expect(top, lessThan(200));
   });
 
+  testWidgets('sorotan beberapa ayat tampil sebagai satu kartu rentang', (
+    tester,
+  ) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+    await h.deps.highlights.setHighlights([
+      verseId(1, 1, 1),
+      verseId(1, 1, 2),
+      verseId(1, 1, 3),
+    ], 'green');
+
+    await tester.pumpWidget(h.app('/koleksi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sorotan'));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(HighlightCard), findsOneWidget);
+    expect(find.text('Kejadian 1:1–3'), findsOneWidget);
+  });
+
   testWidgets('ketuk sorotan di koleksi menggulir ke ayatnya', (tester) async {
     final h = await makeHarness();
     addTearDown(h.close);

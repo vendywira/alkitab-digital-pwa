@@ -145,12 +145,11 @@ void main() {
     await tester.tap(find.byKey(const Key('range-swatch-green')));
     await tester.pumpAndSettle();
 
-    final ids = h.deps.highlights.highlights
-        .where((h) => h.color == 'green')
-        .map((h) => h.verseId)
-        .toSet();
-    expect(ids.contains(1001001), isTrue);
-    expect(ids.contains(1001002), isTrue);
+    final row = h.deps.highlights.highlightAt(1001001);
+    expect(row?.verseId, 1001001);
+    expect(row?.color, 'green');
+    expect(row?.refEndVerseId, 1001002);
+    expect(h.deps.highlights.highlightAt(1001002)?.verseId, 1001001);
     expect(find.byKey(const Key('range-highlight')), findsNothing);
   });
 
