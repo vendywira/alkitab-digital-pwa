@@ -179,6 +179,54 @@ mixin _$HighlightStore on _HighlightStore, Store {
     return _$undoDeleteAsyncAction.run(() => super.undoDelete());
   }
 
+  late final _$deleteSelectedBookmarksAsyncAction = AsyncAction(
+    '_HighlightStore.deleteSelectedBookmarks',
+    context: context,
+  );
+
+  @override
+  Future<void> deleteSelectedBookmarks() {
+    return _$deleteSelectedBookmarksAsyncAction.run(
+      () => super.deleteSelectedBookmarks(),
+    );
+  }
+
+  late final _$undoDeleteBookmarksAsyncAction = AsyncAction(
+    '_HighlightStore.undoDeleteBookmarks',
+    context: context,
+  );
+
+  @override
+  Future<void> undoDeleteBookmarks() {
+    return _$undoDeleteBookmarksAsyncAction.run(
+      () => super.undoDeleteBookmarks(),
+    );
+  }
+
+  late final _$deleteSelectedHighlightsAsyncAction = AsyncAction(
+    '_HighlightStore.deleteSelectedHighlights',
+    context: context,
+  );
+
+  @override
+  Future<void> deleteSelectedHighlights() {
+    return _$deleteSelectedHighlightsAsyncAction.run(
+      () => super.deleteSelectedHighlights(),
+    );
+  }
+
+  late final _$undoDeleteHighlightsAsyncAction = AsyncAction(
+    '_HighlightStore.undoDeleteHighlights',
+    context: context,
+  );
+
+  @override
+  Future<void> undoDeleteHighlights() {
+    return _$undoDeleteHighlightsAsyncAction.run(
+      () => super.undoDeleteHighlights(),
+    );
+  }
+
   late final _$_HighlightStoreActionController = ActionController(
     name: '_HighlightStore',
     context: context,
@@ -191,6 +239,66 @@ mixin _$HighlightStore on _HighlightStore, Store {
     );
     try {
       return super.toggleSelect(noteId);
+    } finally {
+      _$_HighlightStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
+  void toggleBookmarkSelect(int verseId) {
+    final _$actionInfo = _$_HighlightStoreActionController.startAction(
+      name: '_HighlightStore.toggleBookmarkSelect',
+    );
+    try {
+      return super.toggleBookmarkSelect(verseId);
+    } finally {
+      _$_HighlightStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
+  void toggleHighlightSelect(int verseId) {
+    final _$actionInfo = _$_HighlightStoreActionController.startAction(
+      name: '_HighlightStore.toggleHighlightSelect',
+    );
+    try {
+      return super.toggleHighlightSelect(verseId);
+    } finally {
+      _$_HighlightStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
+  void selectAllNotes(Iterable<int> ids) {
+    final _$actionInfo = _$_HighlightStoreActionController.startAction(
+      name: '_HighlightStore.selectAllNotes',
+    );
+    try {
+      return super.selectAllNotes(ids);
+    } finally {
+      _$_HighlightStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
+  void selectAllBookmarks(Iterable<int> ids) {
+    final _$actionInfo = _$_HighlightStoreActionController.startAction(
+      name: '_HighlightStore.selectAllBookmarks',
+    );
+    try {
+      return super.selectAllBookmarks(ids);
+    } finally {
+      _$_HighlightStoreActionController.endAction(_$actionInfo);
+    }
+  }
+
+  @override
+  void selectAllHighlights(Iterable<int> ids) {
+    final _$actionInfo = _$_HighlightStoreActionController.startAction(
+      name: '_HighlightStore.selectAllHighlights',
+    );
+    try {
+      return super.selectAllHighlights(ids);
     } finally {
       _$_HighlightStoreActionController.endAction(_$actionInfo);
     }

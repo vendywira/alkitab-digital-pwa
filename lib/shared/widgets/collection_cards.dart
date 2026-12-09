@@ -216,7 +216,10 @@ class BookmarkCard extends StatelessWidget {
     required this.content,
     this.tags = const [],
     this.highlightQuery = '',
+    this.selected = false,
+    this.selectionMode = false,
     this.onTap,
+    this.onLongPress,
     this.onTagTap,
     super.key,
   });
@@ -229,18 +232,27 @@ class BookmarkCard extends StatelessWidget {
   final ContentDb content;
   final List<TagRow> tags;
   final String highlightQuery;
+  final bool selected;
+  final bool selectionMode;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final VoidCallback? onTagTap;
 
   @override
   Widget build(BuildContext context) {
     return SurfaceCard(
       onTap: onTap,
+      onLongPress: onLongPress,
+      highlighted: selected,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
+              if (selectionMode) ...[
+                _Check(checked: selected),
+                const SizedBox(width: AppTokens.space8),
+              ],
               Expanded(
                 child: Text(
                   bookmarkReference(reference, endReference),
@@ -273,7 +285,10 @@ class HighlightCard extends StatelessWidget {
     required this.colorName,
     required this.date,
     this.tags = const [],
+    this.selected = false,
+    this.selectionMode = false,
     this.onTap,
+    this.onLongPress,
     this.onTagTap,
     super.key,
   });
@@ -284,7 +299,10 @@ class HighlightCard extends StatelessWidget {
   final String colorName;
   final DateTime date;
   final List<TagRow> tags;
+  final bool selected;
+  final bool selectionMode;
   final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
   final VoidCallback? onTagTap;
 
   @override
@@ -296,6 +314,8 @@ class HighlightCard extends StatelessWidget {
     return SurfaceCard(
       radius: AppTokens.radius14,
       onTap: onTap,
+      onLongPress: onLongPress,
+      highlighted: selected,
       padding: const EdgeInsets.fromLTRB(
         AppTokens.space14,
         AppTokens.space12,
@@ -307,6 +327,10 @@ class HighlightCard extends StatelessWidget {
         children: [
           Row(
             children: [
+              if (selectionMode) ...[
+                _Check(checked: selected),
+                const SizedBox(width: AppTokens.space8),
+              ],
               Expanded(
                 child: Text(
                   reference,

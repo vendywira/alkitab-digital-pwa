@@ -971,6 +971,116 @@ void main() {
     expect(find.text('Mazmur 23:1'), findsOneWidget);
     expect(find.text('Kejadian 1:3'), findsNothing);
   });
+
+  testWidgets('menambah pilihan catatan memperbarui centang dan hitungan', (
+    tester,
+  ) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+    await h.user.saveNote(verseId: 0, body: 'Catatan satu');
+    await h.user.saveNote(verseId: 0, body: 'Catatan dua');
+    await h.deps.highlights.load();
+
+    await tester.pumpWidget(h.app('/koleksi'));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.textContaining('Catatan satu'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 dipilih'), findsOneWidget);
+    expect(find.byIcon(Icons.check), findsOneWidget);
+
+    await tester.tap(find.textContaining('Catatan dua'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 dipilih'), findsOneWidget);
+    expect(find.byIcon(Icons.check), findsNWidgets(2));
+
+    await tester.tap(find.textContaining('Catatan dua'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 dipilih'), findsOneWidget);
+    expect(find.byIcon(Icons.check), findsOneWidget);
+  });
+
+  testWidgets('pindah tab membersihkan pilihan catatan', (tester) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+    await h.user.saveNote(verseId: 0, body: 'Isi catatan');
+    await h.deps.highlights.load();
+
+    await tester.pumpWidget(h.app('/koleksi'));
+    await tester.pumpAndSettle();
+    await tester.longPress(find.byType(NoteCard).first);
+    await tester.pumpAndSettle();
+    expect(find.text('1 dipilih'), findsOneWidget);
+
+    await tester.tap(find.text('Bookmark'));
+    await tester.pumpAndSettle();
+
+    expect(h.deps.highlights.selectedNoteIds, isEmpty);
+    expect(find.textContaining('dipilih'), findsNothing);
+  });
+
+  testWidgets('mode pilih bookmark mendukung tandai semua dan hapus', (
+    tester,
+  ) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+    await h.deps.highlights.toggleBookmark(verseId(1, 1, 4));
+    await h.deps.highlights.toggleBookmark(verseId(19, 23, 1));
+
+    await tester.pumpWidget(h.app('/koleksi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bookmark'));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.byType(BookmarkCard).first);
+    await tester.pumpAndSettle();
+    expect(find.text('1 dipilih'), findsOneWidget);
+    expect(find.text('Tandai semua'), findsOneWidget);
+
+    await tester.tap(find.text('Tandai semua'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 dipilih'), findsOneWidget);
+    expect(find.byIcon(Icons.check), findsNWidgets(2));
+
+    await tester.tap(find.text('Hapus'));
+    await tester.pumpAndSettle();
+    expect(h.deps.highlights.bookmarks, isEmpty);
+
+    await tester.tap(find.text('Urungkan'));
+    await tester.pumpAndSettle();
+    expect(h.deps.highlights.bookmarks.length, 2);
+  });
+
+  testWidgets('mode pilih sorotan mendukung tandai semua dan hapus', (
+    tester,
+  ) async {
+    final h = await makeHarness(demo: false);
+    addTearDown(h.close);
+    await h.deps.highlights.setHighlight(verseId(1, 1, 4), 'yellow');
+    await h.deps.highlights.setHighlight(verseId(19, 23, 1), 'blue');
+
+    await tester.pumpWidget(h.app('/koleksi'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sorotan'));
+    await tester.pumpAndSettle();
+
+    await tester.longPress(find.byType(HighlightCard).first);
+    await tester.pumpAndSettle();
+    expect(find.text('1 dipilih'), findsOneWidget);
+
+    await tester.tap(find.text('Tandai semua'));
+    await tester.pumpAndSettle();
+    expect(find.text('2 dipilih'), findsOneWidget);
+    expect(find.byIcon(Icons.check), findsNWidgets(2));
+
+    await tester.tap(find.text('Hapus'));
+    await tester.pumpAndSettle();
+    expect(h.deps.highlights.highlights, isEmpty);
+
+    await tester.tap(find.text('Urungkan'));
+    await tester.pumpAndSettle();
+    expect(h.deps.highlights.highlights.length, 2);
+  });
 }
 
 /// Cukup ayat panjang untuk membuat guliran nyata (ayat 30 jauh di bawah).

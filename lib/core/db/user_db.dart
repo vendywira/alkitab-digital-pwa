@@ -207,7 +207,11 @@ class UserDb extends _$UserDb {
   /// dua versi app sekaligus) bisa sudah punya kolom/tabel walau `user_version`
   /// masih lama. Tanpa cek ini, `ALTER TABLE` melempar "duplicate column name"
   /// dan app tidak pernah bisa boot lagi.
-  Future<void> _addColumn(Migrator m, TableInfo table, GeneratedColumn column) async {
+  Future<void> _addColumn(
+    Migrator m,
+    TableInfo table,
+    GeneratedColumn column,
+  ) async {
     final rows = await customSelect(
       'PRAGMA table_info(${table.actualTableName})',
     ).get();
@@ -285,6 +289,26 @@ class UserDb extends _$UserDb {
   Future<List<BookmarkRow>> allBookmarks() => (select(
     bookmarks,
   )..orderBy([(b) => OrderingTerm.desc(b.createdAt)])).get();
+
+  /// Hapus beberapa bookmark sekaligus; tag ayat yatim ikut dibersihkan.
+  Future<void> deleteBookmarks(List<int> verseIds) => transaction(() async {
+    for (final verseId in verseIds) {
+      await (delete(bookmarks)..where((b) => b.verseId.equals(verseId))).go();
+      await _deleteOrphanVerseTags(verseId);
+    }
+  });
+
+  Future<void> restoreBookmarks(List<BookmarkRow> rows) async {
+    for (final b in rows) {
+      await into(bookmarks).insertOnConflictUpdate(b);
+    }
+  }
+
+  Future<void> restoreHighlights(List<HighlightRow> rows) async {
+    for (final h in rows) {
+      await into(highlights).insertOnConflictUpdate(h);
+    }
+  }
 
   Future<int> saveNote({
     int? id,
@@ -417,9 +441,7 @@ class UserDb extends _$UserDb {
 
   Future<void> setVerseTagLinks(int verseId, List<int> tagIds) =>
       transaction(() async {
-        await (delete(
-          verseTags,
-        )..where((v) => v.verseId.equals(verseId))).go();
+        await (delete(verseTags)..where((v) => v.verseId.equals(verseId))).go();
         for (final tagId in tagIds) {
           await into(
             verseTags,
@@ -484,10 +506,9 @@ class UserDb extends _$UserDb {
   Future<void> saveAudioSource(AudioSourcesCompanion row) =>
       into(audioSources).insertOnConflictUpdate(row);
 
-  Future<AudioSourceRow?> audioSourceFor(String translationId) =>
-      (select(audioSources)
-            ..where((a) => a.translationId.equals(translationId)))
-          .getSingleOrNull();
+  Future<AudioSourceRow?> audioSourceFor(String translationId) => (select(
+    audioSources,
+  )..where((a) => a.translationId.equals(translationId))).getSingleOrNull();
 
   Future<String?> setting(String key) async {
     final row = await (select(

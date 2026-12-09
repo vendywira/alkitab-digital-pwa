@@ -43,14 +43,28 @@ abstract class _HighlightStore with Store {
   final ObservableList<HighlightRow> highlights =
       ObservableList<HighlightRow>();
   final ObservableSet<int> selectedNoteIds = ObservableSet<int>();
+  final ObservableSet<int> selectedBookmarkIds = ObservableSet<int>();
+  final ObservableSet<int> selectedHighlightIds = ObservableSet<int>();
   final ObservableMap<int, String> verseLabels = ObservableMap<int, String>();
 
   final List<_NoteUndo> _undo = [];
+  final List<BookmarkRow> _bookmarkUndo = [];
+  final List<HighlightRow> _highlightUndo = [];
+  final Map<int, List<int>> _bookmarkTagUndo = {};
+  final Map<int, List<int>> _highlightTagUndo = {};
 
   late final Computed<bool> _hasSelection = Computed(
-    () => selectedNoteIds.isNotEmpty,
+    () =>
+        selectedNoteIds.isNotEmpty ||
+        selectedBookmarkIds.isNotEmpty ||
+        selectedHighlightIds.isNotEmpty,
   );
   bool get hasSelection => _hasSelection.value;
+
+  int get selectedCount =>
+      selectedNoteIds.length +
+      selectedBookmarkIds.length +
+      selectedHighlightIds.length;
 
   late final Computed<List<TagRow>> _usedTags = Computed(() {
     final seen = <int>{};
@@ -132,6 +146,14 @@ abstract class _HighlightStore with Store {
           () => verseLabelFor(names, h.verseId),
         );
       }
+      // Buang pilihan yang entrinya sudah tidak ada (mis. setelah impor atau
+      // hapus dari layar lain) supaya hitungan seleksi tidak menggantung.
+      final noteIds = {for (final n in notes) n.id};
+      selectedNoteIds.removeWhere((id) => !noteIds.contains(id));
+      final bookmarkIds = {for (final b in bookmarks) b.verseId};
+      selectedBookmarkIds.removeWhere((id) => !bookmarkIds.contains(id));
+      final highlightIds = {for (final h in highlights) h.verseId};
+      selectedHighlightIds.removeWhere((id) => !highlightIds.contains(id));
       isLoading = false;
     } catch (e) {
       error = e.toString();
@@ -231,7 +253,49 @@ abstract class _HighlightStore with Store {
   }
 
   @action
-  void clearSelection() => selectedNoteIds.clear();
+  void toggleBookmarkSelect(int verseId) {
+    selectedBookmarkIds.contains(verseId)
+        ? selectedBookmarkIds.remove(verseId)
+        : selectedBookmarkIds.add(verseId);
+  }
+
+  @action
+  void toggleHighlightSelect(int verseId) {
+    selectedHighlightIds.contains(verseId)
+        ? selectedHighlightIds.remove(verseId)
+        : selectedHighlightIds.add(verseId);
+  }
+
+  /// Ganti pilihan catatan dengan [ids] (untuk "tandai semua").
+  @action
+  void selectAllNotes(Iterable<int> ids) {
+    selectedNoteIds
+      ..clear()
+      ..addAll(ids);
+  }
+
+  /// Ganti pilihan bookmark dengan [ids] (untuk "tandai semua").
+  @action
+  void selectAllBookmarks(Iterable<int> ids) {
+    selectedBookmarkIds
+      ..clear()
+      ..addAll(ids);
+  }
+
+  /// Ganti pilihan sorotan dengan [ids] (untuk "tandai semua").
+  @action
+  void selectAllHighlights(Iterable<int> ids) {
+    selectedHighlightIds
+      ..clear()
+      ..addAll(ids);
+  }
+
+  @action
+  void clearSelection() {
+    selectedNoteIds.clear();
+    selectedBookmarkIds.clear();
+    selectedHighlightIds.clear();
+  }
 
   @action
   Future<void> deleteSelected() async {
@@ -239,7 +303,14 @@ abstract class _HighlightStore with Store {
     if (ids.isEmpty) return;
     _undo.clear();
     for (final id in ids) {
-      final note = notes.firstWhere((n) => n.id == id);
+      NoteRow? note;
+      for (final n in notes) {
+        if (n.id == id) {
+          note = n;
+          break;
+        }
+      }
+      if (note == null) continue;
       _undo.add(
         _NoteUndo(
           note,
@@ -268,7 +339,77 @@ abstract class _HighlightStore with Store {
     await load();
   }
 
-  bool get canUndo => _undo.isNotEmpty;
+  @action
+  Future<void> deleteSelectedBookmarks() async {
+    final ids = selectedBookmarkIds.toList();
+    if (ids.isEmpty) return;
+    _bookmarkUndo
+      ..clear()
+      ..addAll(bookmarks.where((b) => ids.contains(b.verseId)));
+    _bookmarkTagUndo
+      ..clear()
+      ..addAll({
+        for (final id in ids)
+          if ((tagsByVerse[id] ?? const <TagRow>[]).isNotEmpty)
+            id: [for (final t in tagsByVerse[id]!) t.id],
+      });
+    await db.deleteBookmarks(ids);
+    clearSelection();
+    await load();
+  }
+
+  @action
+  Future<void> undoDeleteBookmarks() async {
+    if (_bookmarkUndo.isEmpty) return;
+    final rows = List<BookmarkRow>.from(_bookmarkUndo);
+    final tagLinks = {
+      for (final e in _bookmarkTagUndo.entries) e.key: List<int>.from(e.value),
+    };
+    _bookmarkUndo.clear();
+    _bookmarkTagUndo.clear();
+    await db.restoreBookmarks(rows);
+    for (final e in tagLinks.entries) {
+      await db.setVerseTagLinks(e.key, e.value);
+    }
+    await load();
+  }
+
+  @action
+  Future<void> deleteSelectedHighlights() async {
+    final ids = selectedHighlightIds.toList();
+    if (ids.isEmpty) return;
+    _highlightUndo
+      ..clear()
+      ..addAll(highlights.where((h) => ids.contains(h.verseId)));
+    _highlightTagUndo
+      ..clear()
+      ..addAll({
+        for (final id in ids)
+          if ((tagsByVerse[id] ?? const <TagRow>[]).isNotEmpty)
+            id: [for (final t in tagsByVerse[id]!) t.id],
+      });
+    await setHighlights(ids, null);
+    clearSelection();
+  }
+
+  @action
+  Future<void> undoDeleteHighlights() async {
+    if (_highlightUndo.isEmpty) return;
+    final rows = List<HighlightRow>.from(_highlightUndo);
+    final tagLinks = {
+      for (final e in _highlightTagUndo.entries) e.key: List<int>.from(e.value),
+    };
+    _highlightUndo.clear();
+    _highlightTagUndo.clear();
+    await db.restoreHighlights(rows);
+    for (final e in tagLinks.entries) {
+      await db.setVerseTagLinks(e.key, e.value);
+    }
+    await load();
+  }
+
+  bool get canUndo =>
+      _undo.isNotEmpty || _bookmarkUndo.isNotEmpty || _highlightUndo.isNotEmpty;
 
   /// Contoh isi koleksi seperti mockup, hanya saat DB user masih kosong.
   Future<void> seedDemo() async {

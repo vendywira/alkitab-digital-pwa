@@ -113,6 +113,66 @@ void main() {
     expect(store.tagsByVerse.containsKey(1001003), isFalse);
   });
 
+  test(
+    'seleksi bookmark: tandai semua, hapus, dan undo memulihkan tag',
+    () async {
+      await store.toggleBookmark(1001003);
+      final tagId = await store.createTag('iman');
+      await store.setVerseTags(1001003, [tagId]);
+
+      store.selectAllBookmarks([1001003]);
+      expect(store.selectedBookmarkIds, {1001003});
+      expect(store.hasSelection, isTrue);
+
+      await store.deleteSelectedBookmarks();
+      expect(store.bookmarks, isEmpty);
+      expect(store.selectedBookmarkIds, isEmpty);
+      expect(store.hasSelection, isFalse);
+      expect(store.tagsByVerse.containsKey(1001003), isFalse);
+
+      await store.undoDeleteBookmarks();
+      expect(store.bookmarks.single.verseId, 1001003);
+      expect(store.tagsByVerse[1001003]?.map((t) => t.name), ['iman']);
+    },
+  );
+
+  test(
+    'seleksi sorotan: tandai semua, hapus, dan undo memulihkan tag',
+    () async {
+      await store.setHighlight(1001003, 'yellow');
+      final tagId = await store.createTag('doa');
+      await store.setVerseTags(1001003, [tagId]);
+
+      store.selectAllHighlights([1001003]);
+      expect(store.selectedHighlightIds, {1001003});
+
+      await store.deleteSelectedHighlights();
+      expect(store.highlights, isEmpty);
+      expect(store.selectedHighlightIds, isEmpty);
+      expect(store.tagsByVerse.containsKey(1001003), isFalse);
+
+      await store.undoDeleteHighlights();
+      expect(store.highlights.single.verseId, 1001003);
+      expect(store.highlights.single.color, 'yellow');
+      expect(store.tagsByVerse[1001003]?.map((t) => t.name), ['doa']);
+    },
+  );
+
+  test('pilihan dibersihkan saat entrinya sudah tidak ada', () async {
+    await store.toggleBookmark(1001003);
+    await store.setHighlight(1001005, 'blue');
+    store.selectAllBookmarks([1001003]);
+    store.selectAllHighlights([1001005]);
+
+    await user.toggleBookmark(1001003);
+    await user.clearHighlight(1001005);
+    await store.load();
+
+    expect(store.selectedBookmarkIds, isEmpty);
+    expect(store.selectedHighlightIds, isEmpty);
+    expect(store.hasSelection, isFalse);
+  });
+
   test('label ayat dari verse id', () {
     expect(
       verseLabelFor({1: 'Kejadian', 43: 'Yohanes'}, 1001003),
