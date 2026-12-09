@@ -35,22 +35,30 @@ class NoteLineLayout extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final marker = this.marker;
-    if (marker == null) return child;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         // Baris biasa tidak menjorok sama sekali; hanya baris daftar yang
         // punya menjorok level + parit penanda + jarak ke teks.
-        SizedBox(width: level.clamp(0, maxNoteListLevel) * AppTokens.space16),
         SizedBox(
-          width: AppTokens.space24,
-          child: Text(
-            marker,
-            textAlign: TextAlign.right,
-            style: style.copyWith(color: AppTokens.textSoft),
-          ),
+          width: marker == null
+              ? 0
+              : level.clamp(0, maxNoteListLevel) * AppTokens.space16,
         ),
-        const SizedBox(width: AppTokens.space8),
+        SizedBox(
+          width: marker == null ? 0 : AppTokens.space24,
+          child: marker == null
+              ? null
+              : Text(
+                  marker,
+                  textAlign: TextAlign.right,
+                  style: style.copyWith(color: AppTokens.textSoft),
+                ),
+        ),
+        SizedBox(width: marker == null ? 0 : AppTokens.space8),
+        // Isi baris selalu di posisi yang sama dalam pohon widget, jadi kolom
+        // isian tidak dibuat ulang (dan fokus/kursor tidak lepas) ketika
+        // penanda daftar muncul atau hilang.
         Expanded(child: child),
       ],
     );

@@ -389,6 +389,9 @@ void main() {
       // Kursor tetap di posisi semula (bergeser oleh penanda) dan isian
       // masih siap diketik tanpa perlu menyentuh baris lagi.
       expect(controller.selection.baseOffset, 4 + 2);
+      // Koneksi input harus tetap terbuka: tanpa itu kursor tidak berkedip
+      // dan ketikan berikutnya tidak masuk walau fokus masih ada.
+      expect(tester.testTextInput.hasAnyClients, isTrue);
       expect(
         tester
             .widget<TextField>(find.byKey(const Key('note-body')))
@@ -404,6 +407,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.quoteLines, [true]);
       expect(controller.selection.baseOffset, 6);
+      expect(tester.testTextInput.hasAnyClients, isTrue);
       expect(
         tester
             .widget<TextField>(find.byKey(const Key('note-body')))
@@ -421,6 +425,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.text, 'satu dua tiga');
       expect(controller.selection.baseOffset, 4);
+      expect(tester.testTextInput.hasAnyClients, isTrue);
       expect(
         tester
             .widget<TextField>(find.byKey(const Key('note-body')))
@@ -540,6 +545,246 @@ void main() {
 
       // Penanda + level tersimpan apa adanya seperti format lama.
       expect(controller.serialize(), '• satu\n  • Dua');
+    });
+  });
+
+  testWidgets('editor: Enter pada butir kosong tetap menyisakan kursor', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/catatan/baru'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('note-body')), 'satu');
+      await tester.pumpAndSettle();
+      final controller =
+          tester
+                  .widget<EditableText>(
+                    find.descendant(
+                      of: find.byKey(const Key('note-body')),
+                      matching: find.byType(EditableText),
+                    ),
+                  )
+                  .controller
+              as NoteTextController;
+      await tester.tap(find.byIcon(Icons.format_list_bulleted));
+      await tester.pumpAndSettle();
+      expect(controller.text, '• satu');
+
+      // Enter melanjutkan butir, lalu Enter lagi pada butir kosong menutup
+      // daftar. Fokus dan kursor harus tetap ada di baris terakhir.
+      NoteTextController fieldController(String key) =>
+          tester
+                  .widget<EditableText>(
+                    find.descendant(
+                      of: find.byKey(Key(key)),
+                      matching: find.byType(EditableText),
+                    ),
+                  )
+                  .controller
+              as NoteTextController;
+      void pressEnterOn(String key) {
+        final field = fieldController(key);
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: '${field.text}\n',
+            selection: TextSelection.collapsed(
+              offset: field.text.length + 1,
+            ),
+          ),
+        );
+      }
+
+      pressEnterOn('note-body');
+      await tester.pumpAndSettle();
+      expect(controller.text, '• satu\n• ');
+      expect(find.byKey(const Key('note-body-1')), findsOneWidget);
+
+      pressEnterOn('note-body-1');
+      await tester.pumpAndSettle();
+      expect(controller.text, '• satu\n');
+      expect(controller.selection.isValid, isTrue);
+      final active = tester
+          .widget<TextField>(find.byKey(const Key('note-body-1')))
+          .focusNode!;
+      expect(active.hasFocus, isTrue);
+      expect(fieldController('note-body-1').selection.isValid, isTrue);
+      expect(
+        fieldController('note-body-1').selection.baseOffset,
+        fieldController('note-body-1').text.length,
+      );
+      // Kolom isian tidak boleh dibuat ulang saat penanda dilepas: koneksi
+      // input tetap terbuka dan ketikan berikutnya masuk ke baris itu.
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: 'lanjut',
+          selection: TextSelection.collapsed(offset: 6),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(controller.text, '• satu\nlanjut');
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('editor: butir kosong yang langsung diakhiri tetap berfokus', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/catatan/baru'));
+      await tester.pumpAndSettle();
+      final controller =
+          tester
+                  .widget<EditableText>(
+                    find.descendant(
+                      of: find.byKey(const Key('note-body')),
+                      matching: find.byType(EditableText),
+                    ),
+                  )
+                  .controller
+              as NoteTextController;
+      controller.selection = const TextSelection.collapsed(offset: 0);
+      await tester.tap(find.byIcon(Icons.format_list_bulleted));
+      await tester.pumpAndSettle();
+      expect(controller.text, '• ');
+
+      final line =
+          tester
+                  .widget<EditableText>(
+                    find.descendant(
+                      of: find.byKey(const Key('note-body')),
+                      matching: find.byType(EditableText),
+                    ),
+                  )
+                  .controller
+              as NoteTextController;
+      expect(line.text, '');
+
+      tester.testTextInput.updateEditingValue(
+        const TextEditingValue(
+          text: '\n',
+          selection: TextSelection.collapsed(offset: 1),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Daftar kosong berakhir; tampilan kembali ke kolom biasa dan kursor
+      // tetap di kolom itu.
+      final field = tester.widget<TextField>(find.byKey(const Key('note-body')));
+      expect(field.controller!.text, '');
+      expect(field.focusNode!.hasFocus, isTrue);
+      expect(field.controller!.selection.isValid, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('editor: akhir nomor dan kutipan tetap menerima ketikan', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/catatan/baru'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('note-body')), 'satu');
+      await tester.pumpAndSettle();
+      final controller =
+          tester
+                  .widget<EditableText>(
+                    find.descendant(
+                      of: find.byKey(const Key('note-body')),
+                      matching: find.byType(EditableText),
+                    ),
+                  )
+                  .controller
+              as NoteTextController;
+
+      NoteTextController fieldController(String key) =>
+          tester
+                  .widget<EditableText>(
+                    find.descendant(
+                      of: find.byKey(Key(key)),
+                      matching: find.byType(EditableText),
+                    ),
+                  )
+                  .controller
+              as NoteTextController;
+      void pressEnterOn(String key) {
+        final field = fieldController(key);
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: '${field.text}\n',
+            selection: TextSelection.collapsed(
+              offset: field.text.length + 1,
+            ),
+          ),
+        );
+      }
+
+      void typeOn(String key, String value) {
+        final field = fieldController(key);
+        tester.testTextInput.updateEditingValue(
+          TextEditingValue(
+            text: '${field.text}$value',
+            selection: TextSelection.collapsed(
+              offset: field.text.length + value.length,
+            ),
+          ),
+        );
+      }
+
+      await tester.tap(find.byIcon(Icons.format_list_numbered));
+      await tester.pumpAndSettle();
+      expect(controller.text, '1. satu');
+
+      // Akhiri daftar bernomor: penanda baris terakhir dilepas, tetapi kolom
+      // isiannya harus tetap kolom yang sama supaya kursor dan keyboard
+      // tidak terlepas.
+      pressEnterOn('note-body');
+      await tester.pumpAndSettle();
+      expect(controller.text, '1. satu\n2. ');
+      pressEnterOn('note-body-1');
+      await tester.pumpAndSettle();
+      expect(controller.text, '1. satu\n');
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+      expect(
+        tester
+            .widget<TextField>(find.byKey(const Key('note-body-1')))
+            .focusNode
+            ?.hasFocus,
+        isTrue,
+      );
+      typeOn('note-body-1', 'dua');
+      await tester.pumpAndSettle();
+      expect(controller.text, '1. satu\ndua');
+
+      // Baris itu lalu dijadikan kutipan: barisnya pindah ke dalam blok
+      // kutipan tanpa membuat ulang kolom isian.
+      await tester.ensureVisible(find.byIcon(Icons.format_quote));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.format_quote));
+      await tester.pumpAndSettle();
+      expect(controller.quoteLines, [false, true]);
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+
+      // Enter pada baris kutipan kosong mengakhiri kutipan; kursor kembali
+      // ke kolom yang sama dan ketikan berikutnya tetap masuk.
+      pressEnterOn('note-body-1');
+      await tester.pumpAndSettle();
+      expect(controller.text, '1. satu\ndua\n');
+      pressEnterOn('note-body-2');
+      await tester.pumpAndSettle();
+      expect(controller.text, '1. satu\ndua\n');
+      expect(controller.quoteLines, [false, true, false]);
+      expect(tester.testTextInput.hasAnyClients, isTrue);
+      typeOn('note-body-2', 'tiga');
+      await tester.pumpAndSettle();
+      expect(controller.text, '1. satu\ndua\ntiga');
+      expect(tester.takeException(), isNull);
     });
   });
 

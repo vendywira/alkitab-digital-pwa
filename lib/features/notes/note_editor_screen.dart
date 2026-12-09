@@ -2290,6 +2290,12 @@ class _ListLineField {
   final NoteTextController controller;
   final FocusNode focus;
 
+  /// Penanda baris dan status kutipan mengubah susunan widget di sekitarnya
+  /// (parit penanda, blok kutipan). Kunci global menjaga kolom isian tetap
+  /// elemen yang sama, sehingga fokus dan koneksi keyboard tidak terlepas
+  /// saat baris masuk/keluar daftar atau kutipan.
+  final anchor = GlobalKey();
+
   /// Menjorok + penanda (`  • `, `  2. `); kosong untuk baris biasa.
   String prefix = '';
   bool quote = false;
@@ -2486,10 +2492,23 @@ class _LineBodyFieldState extends State<_LineBodyField> {
       quotes.add(line.quote);
       offset = start + line.controller.text.length + 1;
     }
+    final merged = text.toString();
+    final selection = widget.controller.selection;
+    // Pilihan segmen bisa masih menunjuk offset baris lama (mis. sesudah
+    // menutup daftar). Selalu bawa ke dalam teks baru supaya kursor tidak
+    // hilang saat tampilan berpindah dari mode baris ke mode biasa.
+    final safeSelection = selection.isValid
+        ? TextSelection(
+            baseOffset: selection.baseOffset.clamp(0, merged.length),
+            extentOffset: selection.extentOffset.clamp(0, merged.length),
+            affinity: selection.affinity,
+            isDirectional: selection.isDirectional,
+          )
+        : TextSelection.collapsed(offset: merged.length);
     _runInternal(() {
       widget.controller.value = TextEditingValue(
-        text: text.toString(),
-        selection: widget.controller.selection,
+        text: merged,
+        selection: safeSelection,
       );
       widget.controller.formats = formats;
       widget.controller.quoteLines = quotes;
@@ -2607,6 +2626,9 @@ class _LineBodyFieldState extends State<_LineBodyField> {
           text: '',
           selection: TextSelection.collapsed(offset: 0),
         );
+        // Penanda sudah dilepas; pindahkan pilihan segmen ke awal baris yang
+        // sekarang menjadi baris biasa, bukan offset baris daftar yang lama.
+        _syncSegmentSelection(line);
       });
       _pushToSegment();
       _runInternal(() => widget.controller.renumberNumberedLists());
@@ -2776,6 +2798,7 @@ class _LineBodyFieldState extends State<_LineBodyField> {
         : noteBulletMarker;
     final baseStyle = line.quote ? noteQuoteStyle(widget.style) : widget.style;
     final textField = Focus(
+      key: line.anchor,
       onKeyEvent: (_, event) => _handleKey(line, event),
       child: TextField(
         key: index == 0 ? widget.fieldKey : Key('note-body-$index'),
