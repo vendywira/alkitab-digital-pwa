@@ -904,6 +904,22 @@ void main() {
     expect(h.deps.bible.hasPreviousChapter, isFalse);
   });
 
+  testWidgets('tautan rentang menyorot seluruh ayat rentang', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    await h.deps.bible.openVerse(1, 1, 1, endVerse: 3);
+    await tester.pumpAndSettle();
+
+    expect(h.deps.bible.rangeStart, 1);
+    expect(h.deps.bible.rangeEnd, 3);
+    final rows = tester.widgetList<ui.VerseRow>(find.byType(ui.VerseRow));
+    expect(rows.where((r) => r.selected).map((r) => r.number), [1, 2, 3]);
+  });
+
   testWidgets('tag bisa dibuat dari sheet aksi ayat', (tester) async {
     final h = await makeHarness();
     addTearDown(h.close);
@@ -928,7 +944,9 @@ void main() {
     expect(find.text('#iman'), findsOneWidget);
   });
 
-  testWidgets('sorotan rentang menawarkan tag untuk semua ayat', (tester) async {
+  testWidgets('tag rentang hanya muncul lewat opsi Tag, bukan otomatis', (
+    tester,
+  ) async {
     final h = await makeHarness();
     addTearDown(h.close);
 
@@ -941,9 +959,23 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.textContaining('Bumi itu belum berbentuk'));
     await tester.pumpAndSettle();
+    expect(find.text('Kejadian 1:1–2'), findsOneWidget);
+
+    // Menyorot rentang tidak lagi memaksa membuka tag.
     await tester.tap(find.byKey(const Key('range-highlight')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('range-swatch-green')));
+    await tester.pumpAndSettle();
+    expect(find.text('Kelola Tag'), findsNothing);
+
+    // Tag tetap bisa ditambahkan lewat opsi yang sama.
+    await tester.longPress(
+      find.textContaining('Pada mulanya Allah menciptakan'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Bumi itu belum berbentuk'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('range-tag')));
     await tester.pumpAndSettle();
 
     expect(find.text('Kelola Tag'), findsOneWidget);
@@ -955,6 +987,93 @@ void main() {
         h.deps.highlights.tagsByVerse[id]!.map((t) => t.name),
         contains('janji'),
       );
+    }
+  });
+
+  testWidgets('rentang ayat bisa dibagikan sebagai satu kartu', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    await tester.longPress(
+      find.textContaining('Pada mulanya Allah menciptakan'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Berfirmanlah Allah'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('range-share')));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Bagikan Ayat'), findsOneWidget);
+    // Satu kartu memuat referensi rentang dan seluruh teks ayatnya.
+    expect(find.textContaining('Kejadian 1:1–3'), findsWidgets);
+    expect(
+      find.textContaining('Pada mulanya Allah menciptakan'),
+      findsWidgets,
+    );
+    expect(find.textContaining('Berfirmanlah Allah'), findsWidgets);
+  });
+
+  testWidgets('opsi Dengar muncul untuk rentang saat audio tersedia', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    runInAction(() {
+      h.deps.audio.hasAudio = true;
+      h.deps.audio.hasTimings = true;
+      h.deps.audio.audioPl = true;
+      h.deps.audio.audioPb = true;
+    });
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    await tester.longPress(
+      find.textContaining('Pada mulanya Allah menciptakan'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Bumi itu belum berbentuk'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('range-listen')), findsOneWidget);
+    expect(find.byKey(const Key('range-share')), findsOneWidget);
+  });
+
+  testWidgets('bar pilihan rentang muat di layar sempit', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    await tester.longPress(
+      find.textContaining('Pada mulanya Allah menciptakan'),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.textContaining('Bumi itu belum berbentuk'));
+    await tester.pumpAndSettle();
+
+    expect(tester.takeException(), null);
+    expect(find.text('Kejadian 1:1–2'), findsOneWidget);
+    for (final key in [
+      'range-highlight',
+      'range-tag',
+      'range-note',
+      'range-bookmark',
+      'range-share',
+      'range-cancel',
+    ]) {
+      expect(find.byKey(Key(key)), findsOneWidget, reason: key);
     }
   });
 }

@@ -160,9 +160,10 @@ menganggap cakupannya `PL` + `PB` untuk semua kitab.
 
 ### `GET /api/verse`
 
-Teks satu ayat untuk tautan berbagi. Query: `translation` (default `tb`, id dari
-`/api/translations`), `book` (slug `yoh`/`mzm`/`1sa`, atau nomor kanonik 1–66
-untuk kompatibilitas), `chapter`, `verse`.
+Teks satu ayat atau rentang ayat untuk tautan berbagi. Query: `translation`
+(default `tb`, id dari `/api/translations`), `book` (slug `yoh`/`mzm`/`1sa`,
+atau nomor kanonik 1–66 untuk kompatibilitas), `chapter`, `verse` (nomor ayat,
+atau rentang `16-18` dalam pasal yang sama; maksimal 50 ayat).
 
 Response 200:
 
@@ -174,12 +175,16 @@ Response 200:
       "book": {"order": 43, "name": "Yohanes", "slug": "yoh", "abbr": "Yoh"},
       "chapter": 3,
       "verse": 16,
-      "reference": "Yohanes 3:16",
+      "verse_end": 18,
+      "reference": "Yohanes 3:16–18",
       "text": "Karena begitu besar kasih Allah ...",
       "copyright": "SABDAweb",
       "source": "https://alkitab.sabda.org",
-      "share_url": "https://alkitabdigital.my.id/tb/yoh/3/16"
+      "share_url": "https://alkitabdigital.my.id/tb/yoh/3/16-18"
     }
+
+Untuk ayat tunggal, `verse_end` tidak dikirim dan `reference`/`share_url`
+memakai satu nomor ayat.
 
 Teks diambil on-demand dari MCP resmi SABDA (`POST https://mcp.sabda.org/alkitab/`,
 tool `get_bible_verse`); backend **tidak menyimpan Alkitab di database**. Hasil
@@ -224,15 +229,18 @@ layar menampilkan pesan "Tidak ada koneksi…" + tombol "Coba lagi".
 
 ### Halaman berbagi (di situs PWA, bukan di backend)
 
-Tautan yang dibagikan: `https://alkitabdigital.my.id/<translation>/<book-slug>/<chapter>/<verse>`
-(mis. `/tb/yoh/3/16`, `/tb/mzm/23/1`). Slug kitab sama dengan `canonBookSlugs`
+Tautan yang dibagikan:
+`https://alkitabdigital.my.id/<translation>/<book-slug>/<chapter>/<verse>` atau
+`.../<verse-akhir>` untuk rentang (mis. `/tb/yoh/3/16`, `/tb/mzm/23/1`,
+`/tb/kej/1/1-3`). Slug kitab sama dengan `canonBookSlugs`
 di `lib/core/db/book_data.dart` (huruf kecil dari `BOOK_CODES` backend).
 Halaman statis `web/s.html` di build Flutter Web menangani URL itu (rewrite
 `.htaccess`) dan memilih salah satu:
 
 - **Paket Alkitab sudah tersimpan lokal** (`localStorage flutter.content_version`
   > 0) → tujuan dititipkan di `localStorage flutter.alkitab_open_verse`
-  (`<book>/<chapter>/<verse>`), lalu redirect ke `/#/ayat/...`. Engine Flutter
+  (`<book>/<chapter>/<verse>` atau `<book>/<chapter>/<verse-akhir>`), lalu
+  redirect ke `/#/ayat/...`. Engine Flutter
   bisa menormalkan URL saat boot, jadi route dibaca dari titipan itu; aplikasi
   membuka ayat dari DB lokal (tanpa jaringan) lalu pindah ke tab Baca.
 - **Belum ada paket** → memanggil `/api/verse` di backend dan menampilkan ayat

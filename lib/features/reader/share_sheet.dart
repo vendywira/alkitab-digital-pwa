@@ -24,15 +24,18 @@ const _shareUrl = 'alkitabdigital.my.id';
 
 /// Tautan lengkap ayat di caption, kitab memakai slug yang terbaca manusia:
 /// `https://alkitabdigital.my.id/<terjemahan>/<kitab>/<pasal>/<ayat>`
-/// (mis. `.../tb/yoh/3/16`).
+/// (mis. `.../tb/yoh/3/16`). Rentang memakai `ayat-akhir` (`.../tb/kej/1/1-3`).
 String verseShareLink({
   required String translationId,
   required int bookId,
   required int chapter,
   required int verse,
+  int? endVerse,
 }) {
   final book = bookSlugOf(bookId) ?? '$bookId';
-  return 'https://alkitabdigital.my.id/$translationId/$book/$chapter/$verse';
+  final span =
+      endVerse != null && endVerse > verse ? '$verse-$endVerse' : '$verse';
+  return 'https://alkitabdigital.my.id/$translationId/$book/$chapter/$span';
 }
 
 class ShareBackground {
@@ -87,6 +90,7 @@ Future<void> showShareSheet(
   required int bookId,
   required int chapter,
   required int verse,
+  int? endVerse,
   String translation = 'TB',
 }) {
   final shareLink = verseShareLink(
@@ -94,6 +98,7 @@ Future<void> showShareSheet(
     bookId: bookId,
     chapter: chapter,
     verse: verse,
+    endVerse: endVerse,
   );
   var background = 0;
   Uint8List? customBackground;
@@ -347,12 +352,16 @@ class _VerseCard extends StatelessWidget {
   final Uint8List? photo;
 
   double get _fontSize {
+    // Rentang beberapa ayat membuat teks jauh lebih panjang: turunkan ukuran
+    // huruf bertahap supaya seluruh kutipan tetap muat di kartu.
     final length = verseText.length;
     if (length <= 90) return 30;
     if (length <= 140) return 26;
     if (length <= 200) return 23;
     if (length <= 280) return 20;
-    return 18;
+    if (length <= 400) return 18;
+    if (length <= 560) return 16;
+    return 15;
   }
 
   @override

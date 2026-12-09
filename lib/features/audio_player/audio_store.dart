@@ -580,13 +580,15 @@ abstract class _AudioStore with Store {
     _startPrefetch();
   }
 
-  /// Putar hanya satu ayat: mulai di `begin` dan berhenti di `end`.
+  /// Putar satu ayat atau rentang ayat: mulai di ayat [verse] dan berhenti
+  /// setelah ayat [endVerse] (default: ayat itu sendiri).
   @action
   Future<void> playVerse({
     required String translationId,
     required int bookId,
     required int chapter,
     required int verse,
+    int? endVerse,
   }) async {
     if (!await prepareChapter(
       translationId: translationId,
@@ -600,11 +602,15 @@ abstract class _AudioStore with Store {
       error = 'Ayat ini tidak punya timing audio.';
       return;
     }
+    final last = endVerse ?? verse;
+    final lastTiming = chapterTimings
+        .where((t) => t.verse == last)
+        .firstOrNull;
     activeBookId = bookId;
     activeChapter = chapter;
     followAudio = true;
-    _limitVerse = verse;
-    _limitEnd = timing.end;
+    _limitVerse = last;
+    _limitEnd = lastTiming?.end ?? timing.end;
     _publishMedia(verse: verse);
     final key = AudioChapterService.audioKey(audioId, bookId, chapter);
     if (currentKey != key) {

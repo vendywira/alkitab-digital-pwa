@@ -264,14 +264,21 @@ abstract class _BibleStore with Store {
     return (book.id, chapter);
   }
 
-  /// Buka satu ayat dari sheet Pilih Ayat, sorot, lalu gulir ke paling atas.
+  /// Buka satu ayat (atau rentang) dari tautan/sheet Pilih Ayat, sorot, lalu
+  /// gulir ke paling atas.
   @action
-  Future<void> openVerse(int newBookId, int newChapter, int verse) async {
+  Future<void> openVerse(
+    int newBookId,
+    int newChapter,
+    int verse, {
+    int? endVerse,
+  }) async {
     await open(newBookId, newChapter);
     // Pasal sebelumnya ikut dimuat di atas agar bisa digulir ke belakang.
     await prependPreviousChapter();
+    final end = endVerse != null && endVerse >= verse ? endVerse : verse;
     rangeStart = verse;
-    rangeEnd = verse;
+    rangeEnd = end;
     _focusOn(verse);
   }
 

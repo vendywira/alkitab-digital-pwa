@@ -446,6 +446,7 @@ mixin _$AudioStore on _AudioStore, Store {
     required int bookId,
     required int chapter,
     required int verse,
+    int? endVerse,
   }) {
     return _$playVerseAsyncAction.run(
       () => super.playVerse(
@@ -453,6 +454,7 @@ mixin _$AudioStore on _AudioStore, Store {
         bookId: bookId,
         chapter: chapter,
         verse: verse,
+        endVerse: endVerse,
       ),
     );
   }

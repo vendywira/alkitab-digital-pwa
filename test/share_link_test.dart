@@ -16,4 +16,28 @@ void main() {
       'https://alkitabdigital.my.id/tb/mzm/23/1',
     );
   });
+
+  test('tautan caption memakai rentang ayat', () {
+    expect(
+      verseShareLink(
+        translationId: 'tb',
+        bookId: 1,
+        chapter: 1,
+        verse: 1,
+        endVerse: 3,
+      ),
+      'https://alkitabdigital.my.id/tb/kej/1/1-3',
+    );
+    // Ayat akhir yang tidak lebih besar dianggap ayat tunggal.
+    expect(
+      verseShareLink(
+        translationId: 'tb',
+        bookId: 1,
+        chapter: 1,
+        verse: 3,
+        endVerse: 3,
+      ),
+      'https://alkitabdigital.my.id/tb/kej/1/3',
+    );
+  });
 }

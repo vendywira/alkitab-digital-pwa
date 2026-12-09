@@ -411,4 +411,54 @@ void main() {
     expect(store.position, const Duration(seconds: 10));
     expect(audio.calls.contains('resume'), isTrue);
   });
+
+  test('putar rentang ayat: mulai di ayat pertama', () async {
+    final audio = _FakeAudioService();
+    final storage = audio.storage;
+    final user = UserDb(DatabaseConnection(NativeDatabase.memory()));
+    addTearDown(user.close);
+    await user.saveAudioSource(
+      AudioSourcesCompanion.insert(
+        translationId: 'tb',
+        audioId: 'tbsuara',
+        name: 'TB',
+        baseUrl: 'u',
+        karaokeVersion: 'tbsuara',
+      ),
+    );
+    await storage.saveFile('audio_tbsuara_1_1', Uint8List(1));
+    await storage.saveFile(
+      'timing_tbsuara_1_1',
+      Uint8List.fromList(
+        utf8.encode(
+          jsonEncode({
+            'audio_url': 'https://x/1.mp3',
+            'verses': [
+              {'verse': 1, 'begin': 0, 'end': 10},
+              {'verse': 2, 'begin': 10, 'end': 20},
+              {'verse': 3, 'begin': 20, 'end': 30},
+            ],
+          }),
+        ),
+      ),
+    );
+    final chapters = AudioChapterService(
+      ApiClient(dio: Dio()),
+      storage,
+      user,
+    );
+    final store = AudioStore(audio, chapters: chapters);
+
+    await store.playVerse(
+      translationId: 'tb',
+      bookId: 1,
+      chapter: 1,
+      verse: 1,
+      endVerse: 3,
+    );
+
+    expect(store.activeVerse, 1);
+    expect(store.position, Duration.zero);
+    expect(audio.calls.contains('resume'), isTrue);
+  });
 }

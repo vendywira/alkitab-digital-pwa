@@ -359,9 +359,14 @@ mixin _$BibleStore on _BibleStore, Store {
   );
 
   @override
-  Future<void> openVerse(int newBookId, int newChapter, int verse) {
+  Future<void> openVerse(
+    int newBookId,
+    int newChapter,
+    int verse, {
+    int? endVerse,
+  }) {
     return _$openVerseAsyncAction.run(
-      () => super.openVerse(newBookId, newChapter, verse),
+      () => super.openVerse(newBookId, newChapter, verse, endVerse: endVerse),
     );
   }
 

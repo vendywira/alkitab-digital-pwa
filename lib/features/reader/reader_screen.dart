@@ -17,6 +17,7 @@ import '../settings/translation_sheet.dart';
 import 'action_sheet.dart';
 import 'highlight_store.dart';
 import 'reference_picker_sheet.dart';
+import 'share_sheet.dart';
 import 'verse_list.dart';
 
 const Map<String, Color> highlightSwatches = {
@@ -281,6 +282,13 @@ class _ReaderScreenState extends State<ReaderScreen> {
                   ),
                   if (bible.multiSelect)
                     _SelectionBar(
+                      reference: referenceRangeOf(
+                        bible.books,
+                        bible.selectionBookId,
+                        bible.selectionChapter,
+                        bible.rangeStart,
+                        bible.rangeEnd,
+                      ),
                       count: bible.rangeEnd - bible.rangeStart + 1,
                       onHighlight: () async {
                         final color = await showRangeHighlightSheet(context);
@@ -294,10 +302,15 @@ class _ReaderScreenState extends State<ReaderScreen> {
                           color.isEmpty ? null : color,
                         );
                         bible.clearSelection();
-                        // Opsi tag saat sorotan rentang baru dibuat.
-                        if (color.isNotEmpty && context.mounted) {
-                          await showManageTagsSheet(context, verseIds: ids);
-                        }
+                      },
+                      // Tag bersifat opsional: dibuka hanya saat dipilih,
+                      // tidak lagi muncul otomatis setelah sorotan/bookmark.
+                      onTag: () {
+                        final ids = [
+                          for (final v in verses)
+                            if (bible.inRange(v)) v.id,
+                        ];
+                        showManageTagsSheet(context, verseIds: ids);
                       },
                       onNote: () {
                         final first = verses
@@ -347,19 +360,11 @@ class _ReaderScreenState extends State<ReaderScreen> {
                         final messenger = ScaffoldMessenger.of(context);
                         final existed =
                             scope.highlights.bookmarkAt(first.id) != null;
-                        final ids = [
-                          for (final v in verses)
-                            if (bible.inRange(v)) v.id,
-                        ];
                         await scope.highlights.toggleBookmark(
                           first.id,
                           endVerseId: endId == first.id ? null : endId,
                         );
                         bible.clearSelection();
-                        // Bookmark rentang baru: tawarkan tag untuk semua ayat.
-                        if (!existed && context.mounted) {
-                          await showManageTagsSheet(context, verseIds: ids);
-                        }
                         messenger.showSnackBar(
                           SnackBar(
                             content: Text(
@@ -370,6 +375,71 @@ class _ReaderScreenState extends State<ReaderScreen> {
                           ),
                         );
                       },
+                      onShare: () {
+                        final selected = [
+                          for (final v in verses)
+                            if (bible.inRange(v)) v,
+                        ];
+                        final first = selected.firstOrNull;
+                        if (first == null) return;
+                        final ref = referenceRangeOf(
+                          bible.books,
+                          bible.selectionBookId,
+                          bible.selectionChapter,
+                          bible.rangeStart,
+                          bible.rangeEnd,
+                        );
+                        final text = selected
+                            .map((v) => v.verseText.trim())
+                            .join(' ');
+                        final end = bible.rangeEnd;
+                        final translationId = scope.downloads.activeTranslation;
+                        final translation = scope.bible.translation;
+                        bible.clearSelection();
+                        showShareSheet(
+                          context,
+                          reference: ref,
+                          verseText: text,
+                          translationId: translationId,
+                          bookId: first.bookId,
+                          chapter: first.chapter,
+                          verse: first.verse,
+                          endVerse: end != first.verse ? end : null,
+                          translation: translation,
+                        );
+                      },
+                      onListen:
+                          scope.audio.hasTimings &&
+                              scope.audio.supportsBook(
+                                bible.selectionBookId,
+                                bible.testamentOf(bible.selectionBookId),
+                              )
+                          ? () {
+                              final first = verses
+                                  .where((v) => bible.inRange(v))
+                                  .firstOrNull;
+                              if (first == null) return;
+                              final end = bible.rangeEnd;
+                              bible.clearSelection();
+                              // Rentang diputar utuh: berhenti setelah ayat
+                              // terakhir yang dipilih.
+                              unawaited(
+                                scope.audio.playVerse(
+                                  translationId:
+                                      scope.downloads.activeTranslation,
+                                  bookId: first.bookId,
+                                  chapter: first.chapter,
+                                  verse: first.verse,
+                                  endVerse: end,
+                                ),
+                              );
+                              showAudioSheet(
+                                context,
+                                bookId: first.bookId,
+                                chapter: first.chapter,
+                              );
+                            }
+                          : null,
                       onCancel: bible.clearSelection,
                     ),
                 ],
@@ -504,62 +574,125 @@ class _TranslationChip extends StatelessWidget {
   }
 }
 
-/// Bar bawah saat memilih rentang: jumlah ayat + Sorot / Catatan / Bookmark /
-/// Batal.
+/// Bar bawah saat memilih rentang.
+///
+/// Baris atas menjelaskan apa yang dipilih (referensi + jumlah ayat) dengan
+/// tombol tutup; baris bawah berisi aksi berlabel supaya ikon tidak ambigu.
 class _SelectionBar extends StatelessWidget {
   const _SelectionBar({
+    required this.reference,
     required this.count,
     required this.onHighlight,
+    required this.onTag,
     required this.onNote,
     required this.onBookmark,
+    required this.onShare,
+    required this.onListen,
     required this.onCancel,
   });
 
+  final String reference;
   final int count;
   final VoidCallback onHighlight;
+  final VoidCallback onTag;
   final VoidCallback onNote;
   final VoidCallback onBookmark;
+  final VoidCallback onShare;
+
+  /// Null bila audio tidak tersedia untuk kitab ini.
+  final VoidCallback? onListen;
   final VoidCallback onCancel;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 72,
-      padding: const EdgeInsets.symmetric(horizontal: AppTokens.space16),
+      padding: const EdgeInsets.fromLTRB(
+        AppTokens.space16,
+        AppTokens.space8,
+        AppTokens.space8,
+        AppTokens.space8,
+      ),
       decoration: BoxDecoration(
         color: AppTokens.surfaceOf(context),
         border: Border(top: BorderSide(color: AppTokens.borderOf(context))),
       ),
-      child: Row(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            '$count ayat',
-            style: AppText.cardRef.copyWith(fontSize: AppTokens.fs12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  reference,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppText.cardRef.copyWith(
+                    fontSize: AppTokens.fs12,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              const SizedBox(width: AppTokens.space6),
+              Text(
+                '$count ayat',
+                style: AppText.meta11.copyWith(color: AppTokens.textSoft),
+              ),
+              GestureDetector(
+                key: const Key('range-cancel'),
+                onTap: onCancel,
+                behavior: HitTestBehavior.opaque,
+                child: Padding(
+                  padding: const EdgeInsets.all(AppTokens.space8),
+                  child: Icon(
+                    Icons.close,
+                    size: 20,
+                    color: AppTokens.textSoft,
+                  ),
+                ),
+              ),
+            ],
           ),
-          const Spacer(),
-          _BarButton(
-            key: const Key('range-highlight'),
-            label: 'Sorot',
-            filled: true,
-            onTap: onHighlight,
-          ),
-          const SizedBox(width: AppTokens.space6),
-          _BarButton(
-            key: const Key('range-note'),
-            label: 'Catatan',
-            onTap: onNote,
-          ),
-          const SizedBox(width: AppTokens.space6),
-          _BarButton(
-            key: const Key('range-bookmark'),
-            icon: Icons.bookmark_border,
-            onTap: onBookmark,
-          ),
-          const SizedBox(width: AppTokens.space6),
-          _BarButton(
-            key: const Key('range-cancel'),
-            label: 'Batal',
-            onTap: onCancel,
+          const SizedBox(height: AppTokens.space4),
+          Row(
+            children: [
+              _BarButton(
+                key: const Key('range-highlight'),
+                icon: Icons.brush_outlined,
+                label: 'Sorot',
+                filled: true,
+                onTap: onHighlight,
+              ),
+              _BarButton(
+                key: const Key('range-tag'),
+                icon: Icons.sell_outlined,
+                label: 'Tag',
+                onTap: onTag,
+              ),
+              _BarButton(
+                key: const Key('range-note'),
+                icon: Icons.edit_outlined,
+                label: 'Catatan',
+                onTap: onNote,
+              ),
+              _BarButton(
+                key: const Key('range-bookmark'),
+                icon: Icons.bookmark_border,
+                label: 'Bookmark',
+                onTap: onBookmark,
+              ),
+              _BarButton(
+                key: const Key('range-share'),
+                icon: Icons.ios_share,
+                label: 'Bagikan',
+                onTap: onShare,
+              ),
+              _BarButton(
+                key: const Key('range-listen'),
+                icon: Icons.headphones_outlined,
+                label: 'Dengar',
+                onTap: onListen,
+              ),
+            ],
           ),
         ],
       ),
@@ -567,45 +700,68 @@ class _SelectionBar extends StatelessWidget {
   }
 }
 
+/// Aksi bar: ikon di atas label, ikon saja sulit ditebak tanpa teks.
 class _BarButton extends StatelessWidget {
   const _BarButton({
-    this.label,
-    this.icon,
+    required this.label,
     required this.onTap,
+    this.icon,
     this.filled = false,
     super.key,
   });
 
-  final String? label;
+  final String label;
   final IconData? icon;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final bool filled;
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 36,
-        padding: const EdgeInsets.symmetric(horizontal: AppTokens.space12),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: filled ? AppTokens.primary : AppTokens.surfaceOf(context),
-          borderRadius: BorderRadius.circular(AppTokens.radius10),
-          border: filled ? null : Border.all(color: AppTokens.primary),
-        ),
-        child: icon != null
-            ? Icon(
-                icon,
-                size: 18,
-                color: filled ? Colors.white : AppTokens.primary,
-              )
-            : Text(
-                label ?? '',
-                style: AppText.buttonSm.copyWith(
-                  color: filled ? Colors.white : AppTokens.primary,
+    final enabled = onTap != null;
+    final iconColor = !enabled
+        ? AppTokens.textFaint
+        : filled
+        ? Colors.white
+        : AppTokens.primary;
+    final labelColor = !enabled
+        ? AppTokens.textFaint
+        : filled
+        ? Colors.white
+        : AppTokens.textOf(context);
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        behavior: HitTestBehavior.opaque,
+        child: Container(
+          height: 46,
+          margin: const EdgeInsets.symmetric(horizontal: 1),
+          decoration: BoxDecoration(
+            color: filled ? AppTokens.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(AppTokens.radius10),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              if (icon != null) Icon(icon, size: 18, color: iconColor),
+              if (icon != null) const SizedBox(height: 2),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: AppText.meta10.copyWith(
+                      fontSize: AppTokens.fs10,
+                      fontWeight: FontWeight.w600,
+                      color: labelColor,
+                    ),
+                  ),
                 ),
               ),
+            ],
+          ),
+        ),
       ),
     );
   }

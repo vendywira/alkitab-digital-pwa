@@ -66,11 +66,12 @@
     </article>
   </main>
   <script>
-    // Halaman berbagi: URL /<terjemahan>/<kitab>/<pasal>/<ayat> (kitab berupa
-    // slug seperti `yoh`/`mzm`) ditulis ulang oleh .htaccess menjadi
-    // /s.html?t=..&b=..&c=..&v=.. Kalau paket Alkitab sudah tersimpan lokal
-    // (aplikasi pernah dibuka), ayat dibuka dari DB lokal di dalam aplikasi.
-    // Kalau belum, teks diambil dari API backend tanpa mengunduh paket.
+    // Halaman berbagi: URL /<terjemahan>/<kitab>/<pasal>/<ayat> atau rentang
+    // /<terjemahan>/<kitab>/<pasal>/<ayat-akhir> (kitab berupa slug seperti
+    // `yoh`/`mzm`) ditulis ulang oleh .htaccess menjadi /s.html?t=..&b=..&c=..&v=..
+    // Kalau paket Alkitab sudah tersimpan lokal (aplikasi pernah dibuka), ayat
+    // dibuka dari DB lokal di dalam aplikasi. Kalau belum, teks diambil dari
+    // API backend tanpa mengunduh paket.
     (function () {
       var API = 'https://api.alkitabdigital.my.id';
       var card = document.getElementById('card');
@@ -107,7 +108,9 @@
       var c = params.get('c') || parts[2] || '';
       var v = params.get('v') || parts[3] || '';
 
-      if (!t || !b || !c || !v) {
+      // `v` boleh `16` (satu ayat) atau `1-3` (rentang dalam satu pasal).
+      var range = /^([0-9]+)(?:-([0-9]+))?$/.exec(v);
+      if (!t || !b || !c || !range || (range[2] && +range[2] < +range[1])) {
         fail('Tautan ayat tidak lengkap.');
         return;
       }

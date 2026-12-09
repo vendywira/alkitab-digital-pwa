@@ -13,7 +13,10 @@ import '../../features/sync/sync_screen.dart';
 import 'app_shell.dart';
 
 /// Kitab boleh slug (`yoh`, `mzm`, `1sa`) atau nomor kanonik lama (43).
-final _verseLinkRe = RegExp(r'^/ayat/([a-z0-9]{1,10})/(\d{1,3})/(\d{1,3})$');
+/// Ayat boleh rentang: `/ayat/kej/1/1-3`.
+final _verseLinkRe = RegExp(
+  r'^/ayat/([a-z0-9]{1,10})/(\d{1,3})/(\d{1,3})(?:-(\d{1,3}))?$',
+);
 
 /// Kunci SharedPreferences/`localStorage` berisi `<kitab>/<pasal>/<ayat>`
 /// yang dititipkan halaman berbagi (`web/s.html`) sebelum redirect.
@@ -26,6 +29,10 @@ String? verseLinkLocation(String fragment) {
   if (match == null) return null;
   final book = int.tryParse(match.group(1) ?? '');
   if (book != null && (book < 1 || book > 66)) return null;
+  final start = int.parse(match.group(3)!);
+  final end = match.group(4) == null ? null : int.parse(match.group(4)!);
+  // Rentang terbalik atau kosong ditolak, bukan dibuka setengah benar.
+  if (start < 1 || (end != null && end < start)) return null;
   return fragment;
 }
 
@@ -55,11 +62,15 @@ GoRouter createRouter(String initialLocation) => GoRouter(
     ),
     GoRoute(
       path: '/ayat/:book/:chapter/:verse',
-      builder: (context, state) => VerseLinkScreen(
-        book: state.pathParameters['book'] ?? '',
-        chapter: int.tryParse(state.pathParameters['chapter'] ?? '') ?? 0,
-        verse: int.tryParse(state.pathParameters['verse'] ?? '') ?? 0,
-      ),
+      builder: (context, state) {
+        final span = (state.pathParameters['verse'] ?? '').split('-');
+        return VerseLinkScreen(
+          book: state.pathParameters['book'] ?? '',
+          chapter: int.tryParse(state.pathParameters['chapter'] ?? '') ?? 0,
+          verse: int.tryParse(span.first) ?? 0,
+          endVerse: span.length > 1 ? int.tryParse(span[1]) : null,
+        );
+      },
     ),
     ShellRoute(
       builder: (context, state, child) =>
