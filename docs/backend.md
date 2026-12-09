@@ -194,8 +194,9 @@ tidak membanjiri SABDA. Parameter tidak valid → 400; ayat/terjemahan tidak ada
 
 ### `GET /api/commentary`
 
-Tafsiran satu ayat untuk layar "Tafsiran" di aplikasi. Query: `book` (slug
-`yoh` atau nomor 1–66), `chapter`, `verse`.
+Tafsiran satu ayat atau rentang untuk layar "Tafsiran" di aplikasi. Query:
+`book` (slug `yoh` atau nomor 1–66), `chapter`, `verse` (nomor ayat atau
+rentang `1-3` dalam pasal yang sama; maksimal 50 ayat).
 
 Response 200:
 
@@ -221,11 +222,32 @@ Client menampilkan indentasi `depth` (maks 4 tingkat) dan judul tebal. Hasil
 di-cache di memori backend 6 jam (maks 200 ayat). Input tidak valid → 400; tidak
 ada tafsiran → 404; SABDA gagal → 502.
 
+Untuk rentang, SABDA tidak mengirim catatan bila referensinya berupa rentang,
+jadi backend mengambil tiap ayat (cache per ayat dipakai ulang), melewati ayat
+tanpa tafsiran, lalu menggabungkan catatan identik per perikop. Respons rentang
+memakai `sections` dan tidak mengirim `blocks` di tingkat atas:
+
+    {
+      "reference": "Kejadian 1:1–3",
+      "book": {"order": 1, "name": "Kejadian", "slug": "kej"},
+      "chapter": 1, "verse": 1, "verse_end": 3,
+      "sections": [
+        {"reference": "Kejadian 1:1–2", "verse": 1, "verse_end": 2,
+         "blocks": [{"type": "text", "text": "...", "depth": 0}]},
+        {"reference": "Kejadian 1:3", "verse": 3, "verse_end": 3,
+         "blocks": [{"type": "text", "text": "...", "depth": 0}]}
+      ],
+      "source": "https://alkitab.sabda.org"
+    }
+
+Ayat tunggal tetap memakai bentuk `blocks` lama tanpa `sections`.
+
 Client menyimpan tafsiran yang pernah dibuka di storage lokal
-(`commentary_v1_<book>_<chapter>_<verse>.json`, IndexedDB di web / file di
-native) dan menampilkannya langsung saat dibuka lagi, termasuk offline. Saat
-online, versi baru menggantikan cache. Bila belum pernah dibuka dan offline,
-layar menampilkan pesan "Tidak ada koneksi…" + tombol "Coba lagi".
+(`commentary_v1_<book>_<chapter>_<verse>.json`, atau `..._<verse>-<akhir>.json`
+untuk rentang, IndexedDB di web / file di native) dan menampilkannya langsung
+saat dibuka lagi, termasuk offline. Saat online, versi baru menggantikan cache.
+Bila belum pernah dibuka dan offline, layar menampilkan pesan "Tidak ada
+koneksi…" + tombol "Coba lagi".
 
 ### Halaman berbagi (di situs PWA, bukan di backend)
 

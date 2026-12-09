@@ -269,6 +269,8 @@ void main() {
     expect(b.verseId, 1001001);
     expect(b.refEndVerseId, 1001003);
     expect(find.byIcon(Icons.bookmark), findsOneWidget);
+    // Tag untuk bookmark tetap opsional lewat aksi snackbar.
+    expect(find.text('Beri tag'), findsOneWidget);
   });
 
   testWidgets('cubit dua jari mengubah ukuran teks ayat', (tester) async {
@@ -944,7 +946,7 @@ void main() {
     expect(find.text('#iman'), findsOneWidget);
   });
 
-  testWidgets('tag rentang hanya muncul lewat opsi Tag, bukan otomatis', (
+  testWidgets('tag rentang opsional di sheet sorotan, tanpa tombol sendiri', (
     tester,
   ) async {
     final h = await makeHarness();
@@ -961,27 +963,30 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Kejadian 1:1–2'), findsOneWidget);
 
-    // Menyorot rentang tidak lagi memaksa membuka tag.
+    // Tag bukan aksi tersendiri di bar pilihan.
+    expect(find.byKey(const Key('range-tag')), findsNothing);
+
+    // Tag opsional ada di sheet sorotan, seperti sheet aksi satu ayat.
     await tester.tap(find.byKey(const Key('range-highlight')));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('range-swatch-green')));
-    await tester.pumpAndSettle();
+    expect(find.text('Sorot ayat terpilih'), findsOneWidget);
+    expect(find.text('Tag (opsional)'), findsOneWidget);
     expect(find.text('Kelola Tag'), findsNothing);
 
-    // Tag tetap bisa ditambahkan lewat opsi yang sama.
-    await tester.longPress(
-      find.textContaining('Pada mulanya Allah menciptakan'),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Bumi itu belum berbentuk'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('range-tag')));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Kelola Tag'), findsOneWidget);
     await tester.tap(find.text('#janji'));
     await tester.pumpAndSettle();
+    for (final id in [1001001, 1001002]) {
+      expect(
+        h.deps.highlights.tagsByVerse[id]!.map((t) => t.name),
+        contains('janji'),
+      );
+    }
 
+    // Warna dipilih dari sheet yang sama; tag yang sudah dipasang tetap ada.
+    await tester.tap(find.byKey(const Key('range-swatch-green')));
+    await tester.pumpAndSettle();
+    expect(h.deps.highlights.highlightAt(1001001)?.color, 'green');
+    expect(find.text('Kelola Tag'), findsNothing);
     for (final id in [1001001, 1001002]) {
       expect(
         h.deps.highlights.tagsByVerse[id]!.map((t) => t.name),
@@ -1067,9 +1072,9 @@ void main() {
     expect(find.text('Kejadian 1:1–2'), findsOneWidget);
     for (final key in [
       'range-highlight',
-      'range-tag',
       'range-note',
       'range-bookmark',
+      'range-commentary',
       'range-share',
       'range-cancel',
     ]) {

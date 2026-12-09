@@ -58,6 +58,8 @@ GoRouter createRouter(String initialLocation) => GoRouter(
         bookId: int.tryParse(state.pathParameters['book'] ?? '') ?? 0,
         chapter: int.tryParse(state.pathParameters['chapter'] ?? '') ?? 0,
         verse: int.tryParse(state.pathParameters['verse'] ?? '') ?? 0,
+        // Rentang dari multi-pilih ayat di layar Baca.
+        endVerse: int.tryParse(state.uri.queryParameters['end'] ?? ''),
       ),
     ),
     GoRoute(

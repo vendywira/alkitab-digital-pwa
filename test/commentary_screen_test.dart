@@ -28,8 +28,46 @@ class _FakeApi extends ApiClient {
     required int bookId,
     required int chapter,
     required int verse,
+    int? endVerse,
   }) async {
     if (error != null) throw error!;
+    if (endVerse != null && endVerse > verse) {
+      return const Commentary(
+        reference: 'Kejadian 1:1–3',
+        blocks: [],
+        sections: [
+          CommentarySection(
+            reference: 'Kejadian 1:1–2',
+            verse: 1,
+            verseEnd: 2,
+            blocks: [
+              CommentaryBlock(
+                type: 'heading',
+                text: 'Penciptaan',
+                depth: 0,
+              ),
+              CommentaryBlock(
+                type: 'text',
+                text: 'Allah menciptakan langit dan bumi.',
+                depth: 0,
+              ),
+            ],
+          ),
+          CommentarySection(
+            reference: 'Kejadian 1:3',
+            verse: 3,
+            verseEnd: 3,
+            blocks: [
+              CommentaryBlock(
+                type: 'text',
+                text: 'Terang dijadikan oleh firman Allah.',
+                depth: 0,
+              ),
+            ],
+          ),
+        ],
+      );
+    }
     return const Commentary(
       reference: 'Yohanes 3:16',
       blocks: [
@@ -155,6 +193,33 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(CommentaryScreen), findsNothing);
+  });
+
+  testWidgets('rentang ditampilkan per perikop tanpa duplikat', (tester) async {
+    final storage = _MemStorage();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CommentaryScreen(
+          reference: 'Kejadian 1:1–3',
+          bookId: 1,
+          chapter: 1,
+          verse: 1,
+          endVerse: 3,
+          api: _FakeApi(null),
+          storage: storage,
+          settings: settings,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Kejadian 1:1–3'), findsOneWidget);
+    expect(find.text('Kejadian 1:1–2'), findsOneWidget);
+    expect(find.text('Kejadian 1:3'), findsOneWidget);
+    expect(find.textContaining('Penciptaan'), findsOneWidget);
+    expect(find.textContaining('Terang dijadikan'), findsOneWidget);
+    // Hasil gabungan disimpan dengan kunci rentang.
+    expect(storage.files['commentary_v1_1_1_1-3.json'], isNotNull);
   });
 
   testWidgets('offline dengan cache langsung menampilkan tafsiran tersimpan', (

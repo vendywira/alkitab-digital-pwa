@@ -23,6 +23,7 @@ class CommentaryScreen extends StatefulWidget {
     required this.bookId,
     required this.chapter,
     required this.verse,
+    this.endVerse,
     this.api,
     this.storage,
     this.settings,
@@ -32,6 +33,9 @@ class CommentaryScreen extends StatefulWidget {
   final int bookId;
   final int chapter;
   final int verse;
+
+  /// Ayat akhir bila tafsiran dibuka untuk rentang multi-pilih.
+  final int? endVerse;
 
   /// Hanya untuk test; `null` berarti pakai service dari [AppScope].
   final ApiClient? api;
@@ -69,8 +73,12 @@ class _CommentaryScreenState extends State<CommentaryScreen> {
   double? _swipeStartX;
   int _swipeAt = 0;
 
-  String get _cacheKey =>
-      'commentary_v1_${widget.bookId}_${widget.chapter}_${widget.verse}.json';
+  String get _cacheKey {
+    final end = widget.endVerse;
+    final span = end != null && end > widget.verse ? '-$end' : '';
+    return 'commentary_v1_${widget.bookId}_${widget.chapter}_'
+        '${widget.verse}$span.json';
+  }
 
   SettingsStore get _settings =>
       widget.settings ?? AppScope.of(context).settings;
@@ -124,6 +132,7 @@ class _CommentaryScreenState extends State<CommentaryScreen> {
         bookId: widget.bookId,
         chapter: widget.chapter,
         verse: widget.verse,
+        endVerse: widget.endVerse,
       );
       if (!mounted) return;
       setState(() {
@@ -139,9 +148,11 @@ class _CommentaryScreenState extends State<CommentaryScreen> {
       setState(() {
         _loading = false;
         if (_commentary == null) {
+          final range = widget.endVerse != null &&
+              widget.endVerse! > widget.verse;
           _error =
-              'Tidak ada koneksi. Tafsiran ayat ini belum pernah dibuka, '
-              'jadi belum tersimpan di perangkat.';
+              'Tidak ada koneksi. Tafsiran ${range ? 'rentang' : 'ayat'} ini '
+              'belum pernah dibuka, jadi belum tersimpan di perangkat.';
         }
       });
     }
@@ -247,6 +258,36 @@ class _CommentaryScreenState extends State<CommentaryScreen> {
     );
   }
 
+  Widget _blockView(
+    BuildContext context,
+    CommentaryBlock block,
+    double textScale,
+  ) {
+    return Padding(
+      // Indentasi outline: I. > . > (1) > [1]. Penomoran dari sumber
+      // dipertahankan; kedalaman dibatasi agar teks tetap terbaca di layar
+      // sempit.
+      padding: EdgeInsets.only(
+        left: block.depth.clamp(0, 4) * 12.0,
+        top: block.type == 'heading'
+            ? AppTokens.space16
+            : AppTokens.space8,
+      ),
+      child: SelectableText(
+        block.text,
+        textAlign: block.type == 'heading'
+            ? TextAlign.center
+            : TextAlign.start,
+        style: block.type == 'heading'
+            ? AppText.pericope.copyWith(fontSize: AppTokens.fs17 * textScale)
+            : AppText.verse.copyWith(
+                fontSize: AppTokens.fs16 * textScale,
+                color: AppTokens.textOf(context),
+              ),
+      ),
+    );
+  }
+
   Widget _buildBody(BuildContext context, double textScale) {
     final commentary = _commentary;
     if (commentary != null) {
@@ -270,32 +311,26 @@ class _CommentaryScreenState extends State<CommentaryScreen> {
               ),
             ),
             const SizedBox(height: AppTokens.space12),
-            for (final block in commentary.blocks)
-              Padding(
-                // Indentasi outline: I. > . > (1) > [1]. Penomoran dari
-                // sumber dipertahankan; kedalaman dibatasi agar teks tetap
-                // terbaca di layar sempit.
-                padding: EdgeInsets.only(
-                  left: block.depth.clamp(0, 4) * 12.0,
-                  top: block.type == 'heading'
-                      ? AppTokens.space16
-                      : AppTokens.space8,
-                ),
-                child: SelectableText(
-                  block.text,
-                  textAlign: block.type == 'heading'
-                      ? TextAlign.center
-                      : TextAlign.start,
-                  style: block.type == 'heading'
-                      ? AppText.pericope.copyWith(
-                          fontSize: AppTokens.fs17 * textScale,
-                        )
-                      : AppText.verse.copyWith(
-                          fontSize: AppTokens.fs16 * textScale,
-                          color: AppTokens.textOf(context),
-                        ),
-                ),
-              ),
+            // Rentang: satu bagian per perikop, tanpa tafsiran yang berulang.
+            if (commentary.sections.isNotEmpty)
+              for (final section in commentary.sections) ...[
+                if (commentary.sections.length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppTokens.space20),
+                    child: Text(
+                      section.reference,
+                      style: AppText.meta11.copyWith(
+                        color: AppTokens.primary,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                for (final block in section.blocks)
+                  _blockView(context, block, textScale),
+              ]
+            else
+              for (final block in commentary.blocks)
+                _blockView(context, block, textScale),
           ],
         ),
       );

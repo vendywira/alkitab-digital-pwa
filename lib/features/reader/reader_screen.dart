@@ -8,7 +8,9 @@ import '../../app/routes/app_shell.dart' show tabSwipeEdge;
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
 import '../../core/db/content_db.dart';
+import '../../core/db/user_db.dart';
 import '../../shared/widgets/app_top_bar.dart';
+import '../../shared/widgets/kit.dart';
 import '../../shared/widgets/sheet.dart';
 import '../../shared/widgets/zoom_chip.dart';
 import '../audio_player/audio_sheet.dart';
@@ -291,26 +293,22 @@ class _ReaderScreenState extends State<ReaderScreen> {
                       ),
                       count: bible.rangeEnd - bible.rangeStart + 1,
                       onHighlight: () async {
-                        final color = await showRangeHighlightSheet(context);
-                        if (color == null) return;
                         final ids = [
                           for (final v in verses)
                             if (bible.inRange(v)) v.id,
                         ];
+                        // Tag opsional ada di sheet yang sama, seperti sheet
+                        // aksi satu ayat; tidak ada tombol Tag terpisah.
+                        final color = await showRangeHighlightSheet(
+                          context,
+                          verseIds: ids,
+                        );
+                        if (color == null) return;
                         await scope.highlights.setHighlights(
                           ids,
                           color.isEmpty ? null : color,
                         );
                         bible.clearSelection();
-                      },
-                      // Tag bersifat opsional: dibuka hanya saat dipilih,
-                      // tidak lagi muncul otomatis setelah sorotan/bookmark.
-                      onTag: () {
-                        final ids = [
-                          for (final v in verses)
-                            if (bible.inRange(v)) v.id,
-                        ];
-                        showManageTagsSheet(context, verseIds: ids);
                       },
                       onNote: () {
                         final first = verses
@@ -360,6 +358,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
                         final messenger = ScaffoldMessenger.of(context);
                         final existed =
                             scope.highlights.bookmarkAt(first.id) != null;
+                        final ids = [
+                          for (final v in verses)
+                            if (bible.inRange(v)) v.id,
+                        ];
                         await scope.highlights.toggleBookmark(
                           first.id,
                           endVerseId: endId == first.id ? null : endId,
@@ -372,7 +374,37 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   ? 'Bookmark dihapus'
                                   : 'Ayat ditandai sebagai bookmark',
                             ),
+                            // Tag tetap opsional: hanya bila pengguna mau.
+                            action: existed
+                                ? null
+                                : SnackBarAction(
+                                    label: 'Beri tag',
+                                    onPressed: () => showManageTagsSheet(
+                                      context,
+                                      verseIds: ids,
+                                    ),
+                                  ),
                           ),
+                        );
+                      },
+                      onCommentary: () {
+                        final first = verses
+                            .where((v) => bible.inRange(v))
+                            .firstOrNull;
+                        if (first == null) return;
+                        final ref = referenceRangeOf(
+                          bible.books,
+                          bible.selectionBookId,
+                          bible.selectionChapter,
+                          bible.rangeStart,
+                          bible.rangeEnd,
+                        );
+                        final end = bible.rangeEnd;
+                        bible.clearSelection();
+                        context.push(
+                          '/tafsiran/${first.bookId}/${first.chapter}/'
+                          '${first.verse}?ref=${Uri.encodeComponent(ref)}'
+                          '${end > first.verse ? '&end=$end' : ''}',
                         );
                       },
                       onShare: () {
@@ -583,9 +615,9 @@ class _SelectionBar extends StatelessWidget {
     required this.reference,
     required this.count,
     required this.onHighlight,
-    required this.onTag,
     required this.onNote,
     required this.onBookmark,
+    required this.onCommentary,
     required this.onShare,
     required this.onListen,
     required this.onCancel,
@@ -594,9 +626,9 @@ class _SelectionBar extends StatelessWidget {
   final String reference;
   final int count;
   final VoidCallback onHighlight;
-  final VoidCallback onTag;
   final VoidCallback onNote;
   final VoidCallback onBookmark;
+  final VoidCallback onCommentary;
   final VoidCallback onShare;
 
   /// Null bila audio tidak tersedia untuk kitab ini.
@@ -663,12 +695,6 @@ class _SelectionBar extends StatelessWidget {
                 onTap: onHighlight,
               ),
               _BarButton(
-                key: const Key('range-tag'),
-                icon: Icons.sell_outlined,
-                label: 'Tag',
-                onTap: onTag,
-              ),
-              _BarButton(
                 key: const Key('range-note'),
                 icon: Icons.edit_outlined,
                 label: 'Catatan',
@@ -679,6 +705,12 @@ class _SelectionBar extends StatelessWidget {
                 icon: Icons.bookmark_border,
                 label: 'Bookmark',
                 onTap: onBookmark,
+              ),
+              _BarButton(
+                key: const Key('range-commentary'),
+                icon: Icons.menu_book_outlined,
+                label: 'Tafsir',
+                onTap: onCommentary,
               ),
               _BarButton(
                 key: const Key('range-share'),
@@ -767,54 +799,106 @@ class _BarButton extends StatelessWidget {
   }
 }
 
-/// Pilih warna sorotan untuk rentang terpilih. String kosong = hapus sorotan.
-Future<String?> showRangeHighlightSheet(BuildContext context) {
+/// Pilih warna sorotan untuk rentang terpilih, dengan tag opsional seperti
+/// sheet aksi satu ayat. String kosong = hapus sorotan.
+Future<String?> showRangeHighlightSheet(
+  BuildContext context, {
+  required List<int> verseIds,
+}) {
+  final store = AppScope.of(context).highlights;
   return showAppSheet<String>(
     context,
     title: 'Sorot ayat terpilih',
-    child: Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Row(
+    child: Observer(
+      builder: (sheetContext) {
+        bool taggedEverywhere(int tagId) =>
+            verseIds.isNotEmpty &&
+            verseIds.every(
+              (id) => (store.tagsByVerse[id] ?? const <TagRow>[]).any(
+                (t) => t.id == tagId,
+              ),
+            );
+        Future<void> toggleTag(int tagId) async {
+          for (final id in verseIds) {
+            final ids = [
+              for (final t in store.tagsByVerse[id] ?? const <TagRow>[]) t.id,
+            ];
+            ids.contains(tagId) ? ids.remove(tagId) : ids.add(tagId);
+            await store.setVerseTags(id, ids);
+          }
+        }
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final entry in highlightSwatches.entries) ...[
-              GestureDetector(
-                key: Key('range-swatch-${entry.key}'),
-                onTap: () => Navigator.of(context).pop(entry.key),
-                child: Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: entry.value,
-                    borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-                    border: Border.all(color: AppTokens.borderOf(context)),
+            Row(
+              children: [
+                for (final entry in highlightSwatches.entries) ...[
+                  GestureDetector(
+                    key: Key('range-swatch-${entry.key}'),
+                    onTap: () => Navigator.of(context).pop(entry.key),
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(
+                        color: entry.value,
+                        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                        border: Border.all(color: AppTokens.borderOf(context)),
+                      ),
+                    ),
                   ),
+                  const SizedBox(width: AppTokens.space8),
+                ],
+              ],
+            ),
+            const SizedBox(height: AppTokens.space16),
+            Text(
+              'Tag (opsional)',
+              style: AppText.meta11.copyWith(fontSize: AppTokens.fs12),
+            ),
+            const SizedBox(height: AppTokens.space8),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final t in store.tags)
+                    TagChip(
+                      key: Key('range-tag-${t.id}'),
+                      label: '#${t.name}',
+                      selected: taggedEverywhere(t.id),
+                      onTap: () => toggleTag(t.id),
+                    ),
+                  TagChip(
+                    key: const Key('range-tag-add'),
+                    label: '+ Tag',
+                    onTap: () =>
+                        showManageTagsSheet(sheetContext, verseIds: verseIds),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: AppTokens.space16),
+            GestureDetector(
+              key: const Key('range-swatch-clear'),
+              onTap: () => Navigator.of(context).pop(''),
+              child: Container(
+                height: 44,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: AppTokens.surfaceOf(context),
+                  borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+                  border: Border.all(color: AppTokens.borderOf(context)),
+                ),
+                child: Text(
+                  'Hapus sorotan',
+                  style: AppText.body13.copyWith(color: AppTokens.danger),
                 ),
               ),
-              const SizedBox(width: AppTokens.space8),
-            ],
+            ),
           ],
-        ),
-        const SizedBox(height: AppTokens.space12),
-        GestureDetector(
-          key: const Key('range-swatch-clear'),
-          onTap: () => Navigator.of(context).pop(''),
-          child: Container(
-            height: 44,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppTokens.surfaceOf(context),
-              borderRadius: BorderRadius.circular(AppTokens.radiusSm),
-              border: Border.all(color: AppTokens.borderOf(context)),
-            ),
-            child: Text(
-              'Hapus sorotan',
-              style: AppText.body13.copyWith(color: AppTokens.danger),
-            ),
-          ),
-        ),
-      ],
+        );
+      },
     ),
   );
 }

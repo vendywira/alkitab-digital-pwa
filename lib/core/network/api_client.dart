@@ -127,11 +127,51 @@ class CommentaryBlock {
   };
 }
 
+/// Satu bagian tafsiran untuk satu perikop dalam rentang ayat.
+class CommentarySection {
+  const CommentarySection({
+    required this.reference,
+    required this.verse,
+    required this.verseEnd,
+    required this.blocks,
+  });
+
+  final String reference;
+  final int verse;
+  final int verseEnd;
+  final List<CommentaryBlock> blocks;
+
+  factory CommentarySection.fromJson(Map<String, dynamic> json) =>
+      CommentarySection(
+        reference: '${json['reference'] ?? ''}',
+        verse: (json['verse'] as num?)?.toInt() ?? 0,
+        verseEnd: (json['verse_end'] as num?)?.toInt() ?? 0,
+        blocks: [
+          for (final item in (json['blocks'] as List?) ?? const [])
+            if (item is Map<String, dynamic>) CommentaryBlock.fromJson(item),
+        ],
+      );
+
+  Map<String, dynamic> toJson() => {
+    'reference': reference,
+    'verse': verse,
+    'verse_end': verseEnd,
+    'blocks': [for (final block in blocks) block.toJson()],
+  };
+}
+
 class Commentary {
-  const Commentary({required this.reference, required this.blocks});
+  const Commentary({
+    required this.reference,
+    required this.blocks,
+    this.sections = const [],
+  });
 
   final String reference;
   final List<CommentaryBlock> blocks;
+
+  /// Bagian per perikop untuk tafsiran rentang; kosong untuk ayat tunggal.
+  final List<CommentarySection> sections;
 
   factory Commentary.fromJson(Map<String, dynamic> json) => Commentary(
     reference: '${json['reference'] ?? ''}',
@@ -139,11 +179,17 @@ class Commentary {
       for (final item in (json['blocks'] as List?) ?? const [])
         if (item is Map<String, dynamic>) CommentaryBlock.fromJson(item),
     ],
+    sections: [
+      for (final item in (json['sections'] as List?) ?? const [])
+        if (item is Map<String, dynamic>) CommentarySection.fromJson(item),
+    ],
   );
 
   Map<String, dynamic> toJson() => {
     'reference': reference,
     'blocks': [for (final block in blocks) block.toJson()],
+    if (sections.isNotEmpty)
+      'sections': [for (final section in sections) section.toJson()],
   };
 }
 
@@ -189,19 +235,19 @@ class ApiClient {
     ];
   }
 
-    /// Tafsiran ayat dari backend (teks polos, sudah dibersihkan).
+  /// Tafsiran ayat atau rentang dari backend (teks polos, sudah dibersihkan).
   Future<Commentary> commentary({
     required int bookId,
     required int chapter,
     required int verse,
+    int? endVerse,
   }) async {
+    final span = endVerse != null && endVerse > verse
+        ? '$verse-$endVerse'
+        : '$verse';
     final res = await _dio.get<Map<String, dynamic>>(
       '/api/commentary',
-      queryParameters: {
-        'book': bookId,
-        'chapter': chapter,
-        'verse': verse,
-      },
+      queryParameters: {'book': bookId, 'chapter': chapter, 'verse': span},
     );
     return Commentary.fromJson(res.data ?? const {});
   }
