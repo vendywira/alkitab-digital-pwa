@@ -43,6 +43,7 @@ class NoteEditorScreen extends StatefulWidget {
 class _NoteEditorScreenState extends State<NoteEditorScreen> {
   final body = NoteTextController();
   final title = TextEditingController();
+  final titleFocus = FocusNode();
   final tags = <TagRow>[];
   final attachments = <AttachmentsCompanion>[];
   final references = <NoteReferencesCompanion>[];
@@ -64,6 +65,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
   /// Ketikan dalam jeda ini digabung menjadi satu langkah undo.
   static const _typingGroup = Duration(milliseconds: 700);
+
+  /// Batas kasar memori riwayat; snapshot besar dipangkas lebih dulu.
+  static const _historyByteLimit = 2 * 1024 * 1024;
 
   /// Catatan baru langsung bisa ditulis; catatan yang sudah ada dibuka
   /// dalam mode baca dan baru bisa diubah lewat tombol Edit.
@@ -144,6 +148,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     body.dispose();
     title.removeListener(_onTitleChanged);
     title.dispose();
+    titleFocus.dispose();
     super.dispose();
   }
 
@@ -196,7 +201,26 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyZ, control: true):
+            _shortcutUndo,
+        const SingleActivator(LogicalKeyboardKey.keyZ, meta: true):
+            _shortcutUndo,
+        const SingleActivator(
+          LogicalKeyboardKey.keyZ,
+          control: true,
+          shift: true,
+        ): _shortcutRedo,
+        const SingleActivator(
+          LogicalKeyboardKey.keyZ,
+          meta: true,
+          shift: true,
+        ): _shortcutRedo,
+        const SingleActivator(LogicalKeyboardKey.keyY, control: true):
+            _shortcutRedo,
+      },
+      child: Scaffold(
       appBar: AppTopBar(
         leading: GestureDetector(
           onTap: () => context.pop(),
@@ -363,6 +387,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                               TextField(
                                 key: const Key('note-title'),
                                 controller: title,
+                                focusNode: titleFocus,
                                 maxLines: 1,
                                 cursorColor: AppTokens.primary,
                                 textInputAction: TextInputAction.next,
@@ -414,7 +439,16 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                 ),
               ],
             ),
+      ),
     );
+  }
+
+  void _shortcutUndo() {
+    if (editing) _undoEdit();
+  }
+
+  void _shortcutRedo() {
+    if (editing) _redoEdit();
   }
 
   /// Segmen terakhir yang difokuskan; tombol toolbar tetap mengenai segmen
@@ -578,9 +612,26 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
 
   void _pushUndo(_EditorSnapshot snapshot) {
     _undoStack.add(snapshot);
-    if (_undoStack.length > 100) _undoStack.removeAt(0);
     _redoStack.clear();
+    _trimHistory();
     _historyRevision.value++;
+  }
+
+  /// Batasi riwayat berdasarkan jumlah langkah dan perkiraan ukuran memori.
+  void _trimHistory() {
+    while (_undoStack.length > 100) {
+      _undoStack.removeAt(0);
+    }
+    var bytes = 0;
+    for (final s in _undoStack) {
+      bytes += s.estimatedBytes;
+    }
+    for (final s in _redoStack) {
+      bytes += s.estimatedBytes;
+    }
+    while (bytes > _historyByteLimit && _undoStack.length > 1) {
+      bytes -= _undoStack.removeAt(0).estimatedBytes;
+    }
   }
 
   void _undoEdit() {
@@ -590,6 +641,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final current = _capture();
     final target = _undoStack.removeLast();
     _redoStack.add(current);
+    _trimHistory();
     _applySnapshot(target);
   }
 
@@ -600,6 +652,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final current = _capture();
     final target = _redoStack.removeLast();
     _undoStack.add(current);
+    _trimHistory();
     _applySnapshot(target);
   }
 
@@ -627,6 +680,8 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       caret: hasSegments
           ? _activeSegment.controller.selection.baseOffset
           : 0,
+      titleFocused: titleFocus.hasFocus,
+      titleSelection: title.selection,
     );
   }
 
@@ -655,7 +710,13 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     setState(() {});
     // Kembalikan fokus dan kursor ke posisi saat snapshot diambil.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted || _segments.isEmpty) return;
+      if (!mounted) return;
+      if (snapshot.titleFocused) {
+        titleFocus.requestFocus();
+        title.selection = snapshot.titleSelection;
+        return;
+      }
+      if (_segments.isEmpty) return;
       final index = snapshot.activeIndex.clamp(0, _segments.length - 1);
       final segment = _segments[index];
       segment.focus.requestFocus();
@@ -757,6 +818,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       }
       _mergeSegments();
       _rebuildSegments();
+      _renumberAllLists();
     });
     _endEdit();
   }
@@ -785,6 +847,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       references.removeWhere((x) => identical(x, r));
       _mergeSegments();
       _rebuildSegments();
+      _renumberAllLists();
     });
     _endEdit();
   }
@@ -813,7 +876,21 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       segment.controller.continueQuoteLine();
     }
     if ('\n'.allMatches(current).length != '\n'.allMatches(previous).length) {
-      segment.controller.renumberNumberedLists();
+      _renumberAllLists();
+    }
+  }
+
+  /// Rapikan nomor daftar lintas segmen, sehingga daftar yang terpotong
+  /// lampiran/referensi tetap berurutan.
+  void _renumberAllLists() {
+    final counters = <int>[];
+    final lastOrdered = <bool>[];
+    for (final s in _segments) {
+      s.controller.renumberNumberedLists(
+        counters: counters,
+        lastOrdered: lastOrdered,
+      );
+      s.previous = s.controller.text;
     }
   }
 
@@ -1381,6 +1458,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         ),
       );
       _rebuildSegments();
+      _renumberAllLists();
     });
     _endEdit();
   }
@@ -1421,6 +1499,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         _mergeSegments();
         attachments.add(a.copyWith(position: Value(anchor)));
         _rebuildSegments();
+        _renumberAllLists();
       });
       _endEdit();
     }
@@ -1495,6 +1574,8 @@ class _EditorSnapshot {
     required this.tags,
     required this.activeIndex,
     required this.caret,
+    required this.titleFocused,
+    required this.titleSelection,
   });
 
   final String title;
@@ -1506,6 +1587,18 @@ class _EditorSnapshot {
   final List<TagRow> tags;
   final int activeIndex;
   final int caret;
+  final bool titleFocused;
+  final TextSelection titleSelection;
+
+  /// Perkiraan kasar untuk membatasi total memori riwayat.
+  int get estimatedBytes =>
+      title.length +
+      text.length +
+      formats.length * 32 +
+      quoteLines.length +
+      attachments.length * 64 +
+      references.length * 48 +
+      tags.length * 32;
 }
 
 /// Satu potongan isi catatan selama mengedit.

@@ -52,6 +52,38 @@ void main() {
     expect(controller.serialize(), 'merah biasa');
   });
 
+  test('format ikut bergeser saat teks berubah', () {
+    final inside = NoteTextController()..load('**tebal** biasa');
+    inside.value = const TextEditingValue(
+      text: 'tebXal biasa',
+      selection: TextSelection.collapsed(offset: 4),
+    );
+    expect(inside.serialize(), '**tebXal** biasa');
+
+    // Sisipan tepat di batas tidak ikut berformat.
+    final atStart = NoteTextController()..load('**tebal** biasa');
+    atStart.value = const TextEditingValue(
+      text: 'Xtebal biasa',
+      selection: TextSelection.collapsed(offset: 1),
+    );
+    expect(atStart.serialize(), 'X**tebal** biasa');
+
+    final atEnd = NoteTextController()..load('**tebal** biasa');
+    atEnd.value = const TextEditingValue(
+      text: 'tebalX biasa',
+      selection: TextSelection.collapsed(offset: 6),
+    );
+    expect(atEnd.serialize(), '**tebal**X biasa');
+
+    // Menghapus di dalam format memendekkan rentangnya.
+    final deleted = NoteTextController()..load('**tebal** biasa');
+    deleted.value = const TextEditingValue(
+      text: 'tbal biasa',
+      selection: TextSelection.collapsed(offset: 1),
+    );
+    expect(deleted.serialize(), '**tbal** biasa');
+  });
+
   test('daftar butir dan nomor diterapkan pada baris kursor', () {
     final controller = NoteTextController()..text = '1. satu\n';
     controller.selection = TextSelection.collapsed(
@@ -77,6 +109,35 @@ void main() {
       controller.text,
       '1. satu\n  1. anak\n  2. anak dua\n2. dua\n  1. anak lagi',
     );
+  });
+
+  test('nomor daftar berlanjut lintas segmen', () {
+    final first = NoteTextController()..text = '1. satu\n2. dua';
+    final second = NoteTextController()..text = '1. tiga';
+    final counters = <int>[];
+    final lastOrdered = <bool>[];
+    first.renumberNumberedLists(
+      counters: counters,
+      lastOrdered: lastOrdered,
+    );
+    second.renumberNumberedLists(
+      counters: counters,
+      lastOrdered: lastOrdered,
+    );
+    expect(second.text, '3. tiga');
+
+    // Baris biasa memutus urutan, jadi segmen berikutnya mulai dari 1 lagi.
+    final broken = NoteTextController()..text = 'biasa';
+    final after = NoteTextController()..text = '7. lagi';
+    broken.renumberNumberedLists(
+      counters: counters,
+      lastOrdered: lastOrdered,
+    );
+    after.renumberNumberedLists(
+      counters: counters,
+      lastOrdered: lastOrdered,
+    );
+    expect(after.text, '1. lagi');
   });
 
   test('Tab dan Shift+Tab mengubah level baris daftar', () {

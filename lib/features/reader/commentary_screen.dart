@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:dio/dio.dart' show DioException;
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 
@@ -143,16 +144,23 @@ class _CommentaryScreenState extends State<CommentaryScreen> {
       unawaited(
         storage.saveFile(_cacheKey, utf8.encode(jsonEncode(fresh.toJson()))),
       );
-    } catch (_) {
+    } catch (error) {
       if (!mounted) return;
+      final notFound =
+          error is DioException && error.response?.statusCode == 404;
       setState(() {
         _loading = false;
         if (_commentary == null) {
-          final range = widget.endVerse != null &&
-              widget.endVerse! > widget.verse;
-          _error =
-              'Tidak ada koneksi. Tafsiran ${range ? 'rentang' : 'ayat'} ini '
-              'belum pernah dibuka, jadi belum tersimpan di perangkat.';
+          if (notFound) {
+            // Jangan tampilkan pesan koneksi untuk ayat yang memang kosong.
+            _error = 'Belum ada tafsiran untuk ${widget.reference}.';
+          } else {
+            final range = widget.endVerse != null &&
+                widget.endVerse! > widget.verse;
+            _error =
+                'Tidak ada koneksi. Tafsiran ${range ? 'rentang' : 'ayat'} '
+                'ini belum pernah dibuka, jadi belum tersimpan di perangkat.';
+          }
         }
       });
     }

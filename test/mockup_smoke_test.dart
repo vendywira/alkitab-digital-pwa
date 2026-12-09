@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:alkitab_pwa/shared/note_markup.dart';
@@ -177,6 +178,43 @@ void main() {
       await tester.tap(find.byKey(const Key('note-redo')));
       await tester.pumpAndSettle();
       expect(bodyController().text, 'pertama kedua');
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('editor: pintasan keyboard undo dan redo', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/catatan/baru?verseId=1001003'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('note-body')), 'pertama');
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.enterText(
+        find.byKey(const Key('note-body')),
+        'pertama kedua',
+      );
+      await tester.pumpAndSettle();
+
+      String bodyText() => tester
+          .widget<TextField>(find.byKey(const Key('note-body')))
+          .controller!
+          .text;
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(bodyText(), 'pertama');
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyZ);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+      await tester.pumpAndSettle();
+      expect(bodyText(), 'pertama kedua');
       expect(tester.takeException(), isNull);
     });
   });

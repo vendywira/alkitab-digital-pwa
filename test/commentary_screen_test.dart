@@ -5,6 +5,7 @@ import 'package:alkitab_pwa/core/network/api_client.dart';
 import 'package:alkitab_pwa/core/services/storage_service.dart';
 import 'package:alkitab_pwa/features/reader/commentary_screen.dart';
 import 'package:alkitab_pwa/features/settings/settings_store.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -193,6 +194,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(CommentaryScreen), findsNothing);
+  });
+
+  testWidgets('tafsiran kosong memberi pesan yang jelas', (tester) async {
+    final options = RequestOptions(path: '/api/commentary');
+    final error = DioException(
+      requestOptions: options,
+      response: Response(requestOptions: options, statusCode: 404),
+    );
+    await tester.pumpWidget(
+      _screen(_FakeApi(error), _MemStorage(), settings),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Belum ada tafsiran'), findsOneWidget);
+    expect(find.textContaining('Tidak ada koneksi'), findsNothing);
   });
 
   testWidgets('rentang ditampilkan per perikop tanpa duplikat', (tester) async {

@@ -192,6 +192,10 @@ di-cache di memori proses selama 6 jam (maks 1000 ayat) agar crawler media sosia
 tidak membanjiri SABDA. Parameter tidak valid → 400; ayat/terjemahan tidak ada →
 404; SABDA gagal dihubungi → 502.
 
+Respons membawa `Cache-Control: public, max-age=21600, stale-while-revalidate=86400`
+dan `ETag`; permintaan dengan `If-None-Match` yang cocok dijawab 304. Endpoint
+dibatasi 120 permintaan/menit per IP (429) agar crawler tidak membanjiri SABDA.
+
 ### `GET /api/commentary`
 
 Tafsiran satu ayat atau rentang untuk layar "Tafsiran" di aplikasi. Query:
@@ -220,7 +224,9 @@ sumber dipertahankan di `text`; daftar `type="none"` tidak diberi bullet),
 artefak penanda hilang (`. `) dibuang, entity didekode, tag lain dibuang.
 Client menampilkan indentasi `depth` (maks 4 tingkat) dan judul tebal. Hasil
 di-cache di memori backend 6 jam (maks 200 ayat). Input tidak valid → 400; tidak
-ada tafsiran → 404; SABDA gagal → 502.
+ada tafsiran → 404; SABDA gagal → 502. Respons memakai `Cache-Control`/`ETag`
+yang sama dengan `/api/verse`; tafsiran kosong juga dijawab 404 agar klien bisa
+menampilkan "Belum ada tafsiran" alih-alih pesan koneksi.
 
 Untuk rentang, SABDA tidak mengirim catatan bila referensinya berupa rentang,
 jadi backend mengambil tiap ayat (cache per ayat dipakai ulang), melewati ayat
@@ -240,7 +246,9 @@ memakai `sections` dan tidak mengirim `blocks` di tingkat atas:
       "source": "https://alkitab.sabda.org"
     }
 
-Ayat tunggal tetap memakai bentuk `blocks` lama tanpa `sections`.
+Ayat tunggal tetap memakai bentuk `blocks` lama tanpa `sections`. Hasil gabungan
+rentang ikut di-cache (kunci tersendiri) selama 6 jam, jadi membuka ulang rentang
+yang sama tidak menghitung dedupe lagi.
 
 Client menyimpan tafsiran yang pernah dibuka di storage lokal
 (`commentary_v1_<book>_<chapter>_<verse>.json`, atau `..._<verse>-<akhir>.json`
@@ -273,9 +281,11 @@ ditampilkan. Teks disisipkan lewat `textContent`, bukan `innerHTML`. Route
 aplikasi memakai terjemahan aktif di perangkat, bukan terjemahan di tautan;
 paket tidak pernah diunduh otomatis untuk tautan.
 
-Karena halaman statis, pratinjau media sosial hanya menampilkan judul umum
-(bukan teks ayat). Kalau pratinjau per-ayat dibutuhkan, halaman harus
-dirender server.
+Halaman utama (`index.html`) membawa meta Open Graph/Twitter umum (judul,
+deskripsi, ikon 512 px), sedangkan tautan ayat memakai `s.html` yang judulnya
+diisi JavaScript. Karena crawler tidak menjalankan JavaScript, pratinjau media
+sosial untuk tautan ayat tetap menampilkan judul umum, bukan teks ayat. Kalau
+pratinjau per-ayat dibutuhkan, halaman harus dirender server.
 
 ### `GET /api/health`
 

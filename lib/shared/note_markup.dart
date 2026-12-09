@@ -353,6 +353,68 @@ _QuoteExtract _extractQuotes(String raw) {
   return (text: buffer.toString(), quoted: quoted, prefixStarts: prefixStarts);
 }
 
+/// Geser rentang format setelah teks berubah karena ketikan pengguna.
+///
+/// Sisipan di tengah format memperluas format; sisipan tepat di batas tidak
+/// ikut berformat, sama seperti editor teks biasa. Penggantian/penghapusan
+/// memetakan batas format ke teks yang tersisa.
+List<NoteFormat> _shiftFormatsForEdit(
+  List<NoteFormat> formats,
+  String oldText,
+  String newText,
+) {
+  var prefix = 0;
+  final maxPrefix = math.min(oldText.length, newText.length);
+  while (prefix < maxPrefix &&
+      oldText.codeUnitAt(prefix) == newText.codeUnitAt(prefix)) {
+    prefix++;
+  }
+  var suffix = 0;
+  final maxSuffix = math.min(
+    oldText.length - prefix,
+    newText.length - prefix,
+  );
+  while (suffix < maxSuffix &&
+      oldText.codeUnitAt(oldText.length - 1 - suffix) ==
+          newText.codeUnitAt(newText.length - 1 - suffix)) {
+    suffix++;
+  }
+  final oldEnd = oldText.length - suffix;
+  final delta = newText.length - oldText.length;
+  final inserted = newText.length - prefix - suffix;
+  final pureInsertion =
+      inserted > 0 &&
+      newText.replaceRange(prefix, prefix + inserted, '') == oldText;
+
+  int mapStart(int pos) {
+    if (pureInsertion) return pos < prefix ? pos : pos + inserted;
+    if (pos <= prefix) return pos;
+    if (pos >= oldEnd) return pos + delta;
+    return prefix;
+  }
+
+  int mapEnd(int pos) {
+    if (pureInsertion) return pos <= prefix ? pos : pos + inserted;
+    if (pos <= prefix) return pos;
+    if (pos >= oldEnd) return pos + delta;
+    return prefix + inserted;
+  }
+
+  return [
+    for (final f in formats)
+      if (mapEnd(f.end) > mapStart(f.start))
+        NoteFormat(
+          mapStart(f.start).clamp(0, newText.length),
+          mapEnd(f.end).clamp(0, newText.length),
+          f.mask,
+          fontSize: f.fontSize,
+          color: f.color,
+          fontFamily: f.fontFamily,
+          textAlign: f.textAlign,
+        ),
+  ];
+}
+
 /// Geser rentang format setelah penanda kutipan dibuang dari tampilan.
 List<NoteFormat> _shiftFormats(
   List<NoteFormat> formats,
@@ -522,6 +584,17 @@ class NoteTextController extends TextEditingController {
     text = parsed.text;
     formats = parsed.formats;
     quoteLines = parsed.quoteLines;
+  }
+
+  /// Jaga rentang format tetap menempel pada teksnya saat pengguna mengetik,
+  /// menghapus, atau menempel di tengah catatan.
+  @override
+  set value(TextEditingValue newValue) {
+    final oldText = text;
+    if (oldText != newValue.text && formats.isNotEmpty) {
+      formats = _shiftFormatsForEdit(formats, oldText, newValue.text);
+    }
+    super.value = newValue;
   }
 
   /// Teks siap simpan (penanda dikembalikan).
@@ -844,33 +917,36 @@ class NoteTextController extends TextEditingController {
   ///
   /// Level yang lebih dalam mulai dari 1 lagi setiap kali induknya berganti,
   /// dan baris biasa / butir memutus urutan nomor.
-  void renumberNumberedLists() {
+  void renumberNumberedLists({
+    List<int>? counters,
+    List<bool>? lastOrdered,
+  }) {
     final replacements = <({int start, int end, String value})>[];
-    final counters = <int>[];
-    final lastOrdered = <bool>[];
+    final counts = counters ?? <int>[];
+    final ordered = lastOrdered ?? <bool>[];
     var offset = 0;
     for (final line in text.split('\n')) {
       final info = parseNoteListLine(line);
       if (info == null) {
-        counters.clear();
-        lastOrdered.clear();
+        counts.clear();
+        ordered.clear();
         offset += line.length + 1;
         continue;
       }
       final level = info.level;
-      while (counters.length <= level) {
-        counters.add(0);
-        lastOrdered.add(false);
+      while (counts.length <= level) {
+        counts.add(0);
+        ordered.add(false);
       }
-      for (var i = level + 1; i < counters.length; i++) {
-        counters[i] = 0;
-        lastOrdered[i] = false;
+      for (var i = level + 1; i < counts.length; i++) {
+        counts[i] = 0;
+        ordered[i] = false;
       }
       if (info.ordered) {
-        final continues = lastOrdered[level] && counters[level] > 0;
-        final number = continues ? counters[level] + 1 : 1;
-        counters[level] = number;
-        lastOrdered[level] = true;
+        final continues = ordered[level] && counts[level] > 0;
+        final number = continues ? counts[level] + 1 : 1;
+        counts[level] = number;
+        ordered[level] = true;
         final prefix = noteListPrefix(level, ordered: true, number: number);
         if (info.prefix != prefix) {
           replacements.add((
@@ -880,8 +956,8 @@ class NoteTextController extends TextEditingController {
           ));
         }
       } else {
-        counters[level] = 0;
-        lastOrdered[level] = false;
+        counts[level] = 0;
+        ordered[level] = false;
       }
       offset += line.length + 1;
     }
