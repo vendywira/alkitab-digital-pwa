@@ -282,6 +282,16 @@ abstract class _BibleStore with Store {
     _focusOn(verse);
   }
 
+  /// Buka kembali posisi baca terakhir: pasal [chapter] kitab [bookId], gulir
+  /// ke ayat [verse]. Tidak menyorot ayat, beda dengan [openVerse].
+  @action
+  Future<void> reopenAt(int bookId, int chapter, int verse) async {
+    if (!books.any((b) => b.id == bookId)) return;
+    await open(bookId, chapter);
+    await prependPreviousChapter();
+    if (verse > 0) _focusOn(verse);
+  }
+
   /// Mulai pilih rentang dari satu ayat (tekan lama).  @action
   void startSelection(int verse, {int? bookId, int? chapter}) {
     multiSelect = true;

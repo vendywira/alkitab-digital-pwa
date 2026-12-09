@@ -115,6 +115,15 @@ Future<AppDeps> bootstrap(
   final settings = SettingsStore(prefs)..load();
   final bible = BibleStore(manager.content);
   await bible.load();
+  // Kembali ke ayat terakhir yang dibaca; tautan ayat tetap menang karena
+  // VerseLinkScreen membuka ayatnya setelah ini.
+  if (settings.lastReadBookId > 0 && settings.lastReadChapter > 0) {
+    await bible.reopenAt(
+      settings.lastReadBookId,
+      settings.lastReadChapter,
+      settings.lastReadVerse,
+    );
+  }
 
   final highlights = HighlightStore(manager.user, manager.content);
   await highlights.load();

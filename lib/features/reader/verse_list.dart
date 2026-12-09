@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
@@ -15,6 +17,7 @@ class VerseList extends StatefulWidget {
     required this.onTapVerse,
     this.onLongPressVerse,
     this.onChapterVisible,
+    this.onReadingPosition,
     this.onLoadMore,
     this.onLoadPrevious,
     this.hasMore = false,
@@ -46,6 +49,10 @@ class VerseList extends StatefulWidget {
 
   /// Dipanggil saat guliran masuk ke pasal lain (untuk breadcrumb).
   final void Function(int bookId, int chapter)? onChapterVisible;
+
+  /// Dipanggil saat guliran berhenti atau pasal berganti, membawa ayat teratas
+  /// yang masih terlihat (untuk menyimpan posisi baca terakhir).
+  final void Function(int bookId, int chapter, int verse)? onReadingPosition;
 
   /// Dipanggil saat guliran mendekati ayat terakhir.
   final VoidCallback? onLoadMore;
@@ -119,6 +126,12 @@ class _VerseListState extends State<VerseList> {
   int _lastActiveToken = 0;
   bool _wasFollowing = true;
 
+  /// Ayat teratas terakhir yang terlihat; dipakai untuk menyimpan posisi baca.
+  (int, int, int)? _visiblePosition;
+
+  /// Tulis posisi ditunda sampai guliran benar-benar tenang.
+  Timer? _positionTimer;
+
   /// Saat fokus diminta, semua baris dibangun dulu supaya baris tujuan punya
   /// context dan bisa digulir tepat ke atas (ListView normal hanya membangun
   /// baris yang terlihat). Nilainya harus berhingga; `double.infinity` membuat
@@ -157,6 +170,7 @@ class _VerseListState extends State<VerseList> {
 
   @override
   void dispose() {
+    _positionTimer?.cancel();
     _controller.dispose();
     super.dispose();
   }
@@ -168,6 +182,7 @@ class _VerseListState extends State<VerseList> {
         widget.verses.isEmpty ||
         oldWidget.verses.first.id != widget.verses.first.id) {
       _visibleChapterKey = null;
+      if (widget.verses.isNotEmpty) _schedulePositionReport();
     }
     if (widget.focusToken != _handledToken && widget.focusVerse > 0) {
       _handledToken = widget.focusToken;
@@ -286,6 +301,7 @@ class _VerseListState extends State<VerseList> {
       widget.onFollowAudio?.call(false);
     }
     _reportVisibleChapter();
+    if (notification is ScrollEndNotification) _schedulePositionReport();
     if (widget.onLoadPrevious != null &&
         notification.metrics.extentBefore <= 0 &&
         (notification is OverscrollNotification ||
@@ -304,32 +320,44 @@ class _VerseListState extends State<VerseList> {
   /// penanda bisa sudah dilepas dari pohon widget.
   void _reportVisibleChapter() {
     if (_suppressChapterReport) return;
-    int? bookId;
-    int? chapter;
-    int? fallbackBook;
-    int? fallbackChapter;
+    (int, int, int)? above;
+    (int, int, int)? below;
     for (final verse in widget.verses) {
       final element = _keys[verse.id]?.currentContext;
       if (element == null) continue;
       final box = element.findRenderObject();
       if (box is! RenderBox || !box.hasSize) continue;
       if (box.localToGlobal(Offset.zero).dy <= 80) {
-        bookId = verse.bookId;
-        chapter = verse.chapter;
+        above = (verse.bookId, verse.chapter, verse.verse);
         continue;
       }
       // Baris pertama di bawah garis atas: dipakai kalau tidak ada yang di atas.
-      fallbackBook ??= verse.bookId;
-      fallbackChapter ??= verse.chapter;
+      below = (verse.bookId, verse.chapter, verse.verse);
       break;
     }
-    bookId ??= fallbackBook;
-    chapter ??= fallbackChapter;
-    if (bookId == null || chapter == null) return;
+    // Ayat teratas yang masih menyentuh layar = posisi baca.
+    final position = above ?? below;
+    if (position == null) return;
+    _visiblePosition = position;
+    final (bookId, chapter, _) = position;
     final key = '$bookId:$chapter';
     if (key == _visibleChapterKey) return;
     _visibleChapterKey = key;
     widget.onChapterVisible?.call(bookId, chapter);
+  }
+
+  /// Hitung ulang ayat teratas setelah guliran tenang, lalu simpan posisinya.
+  /// Ditunda supaya tulis prefs tidak menahan animasi fling.
+  void _schedulePositionReport() {
+    _positionTimer?.cancel();
+    _positionTimer = Timer(const Duration(milliseconds: 300), () {
+      if (!mounted) return;
+      _reportVisibleChapter();
+      final position = _visiblePosition;
+      if (position != null) {
+        widget.onReadingPosition?.call(position.$1, position.$2, position.$3);
+      }
+    });
   }
 
   Future<void> _requestMore() async {

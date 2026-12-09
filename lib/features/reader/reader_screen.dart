@@ -252,6 +252,8 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                     }
                                   },
                                   onChapterVisible: bible.showChapter,
+                                  onReadingPosition:
+                                      scope.settings.saveReadingPosition,
                                   onLoadMore: bible.appendNextChapter,
                                   onLoadPrevious: bible.hasPreviousChapter
                                       ? bible.prependPreviousChapter
