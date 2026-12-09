@@ -32,11 +32,10 @@ class AlkitabApp extends StatelessWidget {
           storage: deps.storage,
           audioService: deps.audioService,
           switcher: deps.switcher,
-          child: MediaQuery.withClampedTextScaling(
-            minScaleFactor: deps.settings.textScale,
-            maxScaleFactor: deps.settings.textScale,
-            child: child ?? const SizedBox.shrink(),
-          ),
+          // Zoom teks hanya untuk isi Alkitab & tafsiran (dikalikan di
+          // VerseRow/commentary). Jangan skala seluruh app — navbar, tombol,
+          // sheet ikut membesar setelah restart.
+          child: child ?? const SizedBox.shrink(),
         ),
       ),
     );
