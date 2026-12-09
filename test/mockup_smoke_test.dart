@@ -149,6 +149,117 @@ void main() {
     });
   });
 
+  testWidgets('editor: undo dan redo ketikan', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/catatan/baru?verseId=1001003'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('note-body')), 'pertama');
+      await tester.pumpAndSettle();
+      // Tutup grup ketikan supaya "pertama" menjadi titik undo.
+      await tester.pump(const Duration(milliseconds: 800));
+      await tester.enterText(
+        find.byKey(const Key('note-body')),
+        'pertama kedua',
+      );
+      await tester.pumpAndSettle();
+
+      TextEditingController bodyController() => tester
+          .widget<TextField>(find.byKey(const Key('note-body')))
+          .controller!;
+      expect(bodyController().text, 'pertama kedua');
+
+      await tester.tap(find.byKey(const Key('note-undo')));
+      await tester.pumpAndSettle();
+      expect(bodyController().text, 'pertama');
+
+      await tester.tap(find.byKey(const Key('note-redo')));
+      await tester.pumpAndSettle();
+      expect(bodyController().text, 'pertama kedua');
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('editor: undo memulihkan format tebal', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/catatan/baru?verseId=1001003'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('note-body')), 'tebal uji');
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 800));
+      final controller = tester
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byKey(const Key('note-body')),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .controller as NoteTextController;
+      controller.selection = const TextSelection(
+        baseOffset: 0,
+        extentOffset: 5,
+      );
+      await tester.tap(find.byIcon(Icons.format_bold));
+      await tester.pumpAndSettle();
+      expect(controller.serialize(), '**tebal** uji');
+
+      await tester.tap(find.byKey(const Key('note-undo')));
+      await tester.pumpAndSettle();
+      final restored = tester
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byKey(const Key('note-body')),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .controller as NoteTextController;
+      expect(restored.serialize(), 'tebal uji');
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  testWidgets('editor: undo perubahan panel format', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+    await at390x844(tester, () async {
+      await tester.pumpWidget(h.app('/catatan/baru?verseId=1001003'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('note-body')), 'format uji');
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 800));
+
+      await tester.ensureVisible(find.text('Aa'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Aa'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('note-align-center')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Selesai'));
+      await tester.pumpAndSettle();
+
+      NoteTextController bodyController() => tester
+          .widget<EditableText>(
+            find.descendant(
+              of: find.byKey(const Key('note-body')),
+              matching: find.byType(EditableText),
+            ),
+          )
+          .controller as NoteTextController;
+      expect(bodyController().serialize(), contains('<align=center>'));
+
+      await tester.tap(find.byKey(const Key('note-undo')));
+      await tester.pumpAndSettle();
+      expect(
+        bodyController().serialize(),
+        isNot(contains('<align=center>')),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   testWidgets('editor: kutipan dan panel format teks', (tester) async {
     final h = await makeHarness();
     addTearDown(h.close);

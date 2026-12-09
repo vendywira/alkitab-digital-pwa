@@ -49,6 +49,22 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   bool loading = true;
   bool saving = false;
 
+  /// Riwayat undo/redo isi editor. Snapshot menyimpan judul, teks, format,
+  /// lampiran, referensi, dan tag supaya semua aksi bisa dibatalkan utuh.
+  final _undoStack = <_EditorSnapshot>[];
+  final _redoStack = <_EditorSnapshot>[];
+  final _historyRevision = ValueNotifier<int>(0);
+  _EditorSnapshot? _stable;
+  bool _historyReady = false;
+  bool _applyingSnapshot = false;
+  bool _typing = false;
+  DateTime? _lastTypingAt;
+  Timer? _typingIdle;
+  String _lastTitle = '';
+
+  /// Ketikan dalam jeda ini digabung menjadi satu langkah undo.
+  static const _typingGroup = Duration(milliseconds: 700);
+
   /// Catatan baru langsung bisa ditulis; catatan yang sudah ada dibuka
   /// dalam mode baca dan baru bisa diubah lewat tombol Edit.
   bool editing = false;
@@ -64,6 +80,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     super.initState();
     editing = widget.noteId == null;
     refEndVerseId = widget.endVerseId;
+    title.addListener(_onTitleChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
@@ -112,13 +129,20 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       );
     }
     if (editing) _rebuildSegments();
-    if (mounted) setState(() => loading = false);
+    if (!mounted) return;
+    setState(() => loading = false);
+    _lastTitle = title.text;
+    _historyReady = true;
+    _stable = _capture();
   }
 
   @override
   void dispose() {
+    _typingIdle?.cancel();
+    _historyRevision.dispose();
     _disposeSegments(_segments);
     body.dispose();
+    title.removeListener(_onTitleChanged);
     title.dispose();
     super.dispose();
   }
@@ -156,6 +180,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     ]);
     await store.load();
     if (!mounted) return;
+    _clearHistory();
+    _lastTitle = title.text;
+    _stable = _capture();
     if (widget.noteId == null) {
       context.pop();
     } else {
@@ -199,15 +226,42 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
           ),
         ),
         actions: [
+          if (editing)
+            ValueListenableBuilder<int>(
+              valueListenable: _historyRevision,
+              builder: (context, _, _) => Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _HistoryButton(
+                    key: const Key('note-undo'),
+                    icon: Icons.undo,
+                    tooltip: 'Urungkan',
+                    onTap: _undoStack.isEmpty ? null : _undoEdit,
+                  ),
+                  _HistoryButton(
+                    key: const Key('note-redo'),
+                    icon: Icons.redo,
+                    tooltip: 'Ulangi',
+                    onTap: _redoStack.isEmpty ? null : _redoEdit,
+                  ),
+                  const SizedBox(width: AppTokens.space4),
+                ],
+              ),
+            ),
           GestureDetector(
             onTap: loading || saving
                 ? null
                 : editing
                 ? _save
-                : () => setState(() {
-                    editing = true;
-                    _rebuildSegments();
-                  }),
+                : () {
+                    setState(() {
+                      editing = true;
+                      _rebuildSegments();
+                    });
+                    _clearHistory();
+                    _lastTitle = title.text;
+                    _stable = _capture();
+                  },
             behavior: HitTestBehavior.opaque,
             child: Text(
               saving
@@ -229,18 +283,34 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                   TextFieldTapRegion(
                     child: _Toolbar(
                       controller: _activeSegment.controller,
-                      onBold: () => _activeSegment.controller.toggleBold(),
-                      onItalic: () => _activeSegment.controller.toggleItalic(),
-                      onUnderline: () =>
-                          _activeSegment.controller.toggleUnderline(),
-                      onBullets: () => _activeSegment.controller.insertBullet(),
-                      onNumbers: () =>
-                          _activeSegment.controller.insertNumbered(),
-                      onIndent: () =>
-                          _activeSegment.controller.indentList(increase: true),
-                      onOutdent: () =>
-                          _activeSegment.controller.indentList(increase: false),
-                      onQuote: () => _activeSegment.controller.toggleQuote(),
+                      onBold: () => _applyFormatting(
+                        _activeSegment.controller.toggleBold,
+                      ),
+                      onItalic: () => _applyFormatting(
+                        _activeSegment.controller.toggleItalic,
+                      ),
+                      onUnderline: () => _applyFormatting(
+                        _activeSegment.controller.toggleUnderline,
+                      ),
+                      onBullets: () => _applyFormatting(
+                        _activeSegment.controller.insertBullet,
+                      ),
+                      onNumbers: () => _applyFormatting(
+                        _activeSegment.controller.insertNumbered,
+                      ),
+                      onIndent: () => _applyFormatting(
+                        () => _activeSegment.controller.indentList(
+                          increase: true,
+                        ),
+                      ),
+                      onOutdent: () => _applyFormatting(
+                        () => _activeSegment.controller.indentList(
+                          increase: false,
+                        ),
+                      ),
+                      onQuote: () => _applyFormatting(
+                        _activeSegment.controller.toggleQuote,
+                      ),
                       onTypography: _openTypography,
                       onAttach: _pickAttachment,
                       onReference: _insertReference,
@@ -255,10 +325,16 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
                       if (picked != null &&
                           mounted &&
                           !tags.any((t) => t.id == picked.id)) {
+                        _beginEdit();
                         setState(() => tags.add(picked));
+                        _endEdit();
                       }
                     },
-                    onRemove: (t) => setState(() => tags.remove(t)),
+                    onRemove: (t) {
+                      _beginEdit();
+                      setState(() => tags.remove(t));
+                      _endEdit();
+                    },
                   ),
                 Expanded(
                   child: ListView(
@@ -429,6 +505,173 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     });
   }
 
+  // --- Riwayat undo/redo ---------------------------------------------------
+
+  void _onTitleChanged() {
+    if (!_historyReady || _applyingSnapshot) return;
+    if (title.text == _lastTitle) return;
+    _lastTitle = title.text;
+    _recordTyping();
+  }
+
+  /// Rekam keadaan sekarang sebagai titik undo untuk perubahan berikutnya.
+  void _beginEdit() {
+    if (!_historyReady || _applyingSnapshot) return;
+    _commitTyping();
+    final stable = _stable;
+    if (stable != null) _pushUndo(stable);
+  }
+
+  /// Tutup satu langkah perubahan: jadikan keadaan sekarang titik stabil.
+  void _endEdit() {
+    if (!_historyReady || _applyingSnapshot) return;
+    _stable = _capture();
+    _lastTitle = title.text;
+    _historyRevision.value++;
+  }
+
+  /// Ketikan beruntun dalam jeda singkat menjadi satu langkah undo.
+  void _recordTyping() {
+    if (!_historyReady || _applyingSnapshot) return;
+    final now = DateTime.now();
+    final newGroup =
+        !_typing ||
+        _lastTypingAt == null ||
+        now.difference(_lastTypingAt!) > _typingGroup;
+    if (newGroup) {
+      final stable = _stable;
+      if (stable != null) _pushUndo(stable);
+      _typing = true;
+    }
+    _lastTypingAt = now;
+    _typingIdle?.cancel();
+    _typingIdle = Timer(_typingGroup, _closeTypingGroup);
+    _historyRevision.value++;
+  }
+
+  void _closeTypingGroup() {
+    if (!_typing) return;
+    _typing = false;
+    if (!mounted || !_historyReady) return;
+    _stable = _capture();
+    _lastTitle = title.text;
+  }
+
+  /// Ketikan yang masih berjalan diselesaikan sebelum aksi lain, supaya undo
+  /// aksi itu tidak ikut menghapus ketikan sebelumnya.
+  void _commitTyping() {
+    _typingIdle?.cancel();
+    if (!_typing) return;
+    _typing = false;
+    if (mounted && _historyReady) {
+      _stable = _capture();
+      _lastTitle = title.text;
+    }
+  }
+
+  /// Jalankan aksi toolbar sebagai satu langkah undo.
+  void _applyFormatting(VoidCallback action) {
+    _beginEdit();
+    action();
+    _endEdit();
+  }
+
+  void _pushUndo(_EditorSnapshot snapshot) {
+    _undoStack.add(snapshot);
+    if (_undoStack.length > 100) _undoStack.removeAt(0);
+    _redoStack.clear();
+    _historyRevision.value++;
+  }
+
+  void _undoEdit() {
+    if (!_historyReady) return;
+    _commitTyping();
+    if (_undoStack.isEmpty) return;
+    final current = _capture();
+    final target = _undoStack.removeLast();
+    _redoStack.add(current);
+    _applySnapshot(target);
+  }
+
+  void _redoEdit() {
+    if (!_historyReady) return;
+    _commitTyping();
+    if (_redoStack.isEmpty) return;
+    final current = _capture();
+    final target = _redoStack.removeLast();
+    _undoStack.add(current);
+    _applySnapshot(target);
+  }
+
+  void _clearHistory() {
+    _typingIdle?.cancel();
+    _typing = false;
+    _undoStack.clear();
+    _redoStack.clear();
+    _historyRevision.value++;
+  }
+
+  /// Keadaan lengkap editor saat ini; dipakai sebagai snapshot undo.
+  _EditorSnapshot _capture() {
+    _mergeSegments();
+    final hasSegments = _segments.isNotEmpty;
+    return _EditorSnapshot(
+      title: title.text,
+      text: body.text,
+      formats: List.of(body.formats),
+      quoteLines: List.of(body.quoteLines),
+      attachments: List.of(attachments),
+      references: List.of(references),
+      tags: List.of(tags),
+      activeIndex: hasSegments ? _segments.indexOf(_activeSegment) : -1,
+      caret: hasSegments
+          ? _activeSegment.controller.selection.baseOffset
+          : 0,
+    );
+  }
+
+  void _applySnapshot(_EditorSnapshot snapshot) {
+    _applyingSnapshot = true;
+    _typingIdle?.cancel();
+    _typing = false;
+    title.text = snapshot.title;
+    body.text = snapshot.text;
+    body.formats = List.of(snapshot.formats);
+    body.quoteLines = List.of(snapshot.quoteLines);
+    attachments
+      ..clear()
+      ..addAll(snapshot.attachments);
+    references
+      ..clear()
+      ..addAll(snapshot.references);
+    tags
+      ..clear()
+      ..addAll(snapshot.tags);
+    _rebuildSegments();
+    _lastTitle = snapshot.title;
+    _stable = snapshot;
+    _applyingSnapshot = false;
+    _historyRevision.value++;
+    setState(() {});
+    // Kembalikan fokus dan kursor ke posisi saat snapshot diambil.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _segments.isEmpty) return;
+      final index = snapshot.activeIndex.clamp(0, _segments.length - 1);
+      final segment = _segments[index];
+      segment.focus.requestFocus();
+      segment.controller.selection = TextSelection.collapsed(
+        offset: snapshot.caret.clamp(0, segment.controller.text.length),
+      );
+    });
+  }
+
+  /// Sidik jari format untuk mendeteksi perubahan dari panel format teks.
+  static String _formatFingerprint(List<NoteFormat> formats) => [
+    for (final f in formats)
+      '${f.start}:${f.end}:${f.mask}:${f.fontSize}:${f.color}:'
+          '${f.fontFamily}:${f.textAlign}',
+  ].join('|');
+
   /// Gabungkan segmen menjadi teks lengkap, format, dan posisi lampiran.
   void _mergeSegments() {
     if (_segments.isEmpty) return;
@@ -507,6 +750,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   }
 
   void _removeAttachment(AttachmentsCompanion a) {
+    _beginEdit();
     setState(() {
       for (final s in _segments) {
         s.attachments.removeWhere((x) => identical(x, a));
@@ -514,6 +758,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       _mergeSegments();
       _rebuildSegments();
     });
+    _endEdit();
   }
 
   /// Sisipkan baris kosong tepat setelah blok baru, supaya pengguna bisa
@@ -532,6 +777,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   }
 
   void _removeReference(NoteReferencesCompanion r) {
+    _beginEdit();
     setState(() {
       for (final s in _segments) {
         s.references.removeWhere((x) => identical(x, r));
@@ -540,6 +786,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       _mergeSegments();
       _rebuildSegments();
     });
+    _endEdit();
   }
 
   /// Saat mengetik: lanjutkan nomor setelah Enter di baris bernomor, lalu
@@ -553,6 +800,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     segment.previous = current;
     final caret = segment.controller.selection.baseOffset;
     if (previous == current) return;
+    _recordTyping();
     segment.controller.syncQuoteLines(previous);
     final insertedNewline =
         current.length == previous.length + 1 &&
@@ -805,6 +1053,9 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
   /// Panel format teks: pratinjau langsung, jenis huruf, ukuran, perataan,
   /// dan palet warna. Pilihan aktif ditandai agar terasa responsif.
   Future<void> _openTypography() async {
+    // Semua perubahan dari panel format dicatat sebagai satu langkah undo.
+    final before = _capture();
+    final beforeFormats = _formatFingerprint(before.formats);
     final active = _activeSegment.controller;
     final initial = active.formatAtSelection();
     var family = initial?.fontFamily;
@@ -1090,6 +1341,15 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
         ),
       ),
     );
+    if (!mounted) return;
+    final after = _capture();
+    if (_formatFingerprint(after.formats) != beforeFormats) {
+      _commitTyping();
+      _pushUndo(before);
+      _stable = after;
+      _lastTitle = title.text;
+      _historyRevision.value++;
+    }
   }
 
   Future<void> _insertReference() async {
@@ -1108,6 +1368,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     final picked = await pickReferenceForNote(context);
     if (picked == null || !mounted) return;
 
+    _beginEdit();
     setState(() {
       _insertBlankLine(segment, anchor);
       _mergeSegments();
@@ -1121,6 +1382,7 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
       );
       _rebuildSegments();
     });
+    _endEdit();
   }
 
   Future<void> _openReference(int startVerseId, int? endVerseId) async {
@@ -1153,12 +1415,14 @@ class _NoteEditorScreenState extends State<NoteEditorScreen> {
     if (kind == null || !mounted) return;
     final a = await showAttachmentSheet(context, kind);
     if (a != null && mounted) {
+      _beginEdit();
       setState(() {
         _insertBlankLine(segment, anchor);
         _mergeSegments();
         attachments.add(a.copyWith(position: Value(anchor)));
         _rebuildSegments();
       });
+      _endEdit();
     }
   }
 
@@ -1218,6 +1482,31 @@ List<NoteFormat> _sliceFormats(List<NoteFormat> formats, int start, int end) =>
             textAlign: f.textAlign,
           ),
     ];
+
+/// Keadaan editor pada satu titik waktu untuk undo/redo.
+class _EditorSnapshot {
+  const _EditorSnapshot({
+    required this.title,
+    required this.text,
+    required this.formats,
+    required this.quoteLines,
+    required this.attachments,
+    required this.references,
+    required this.tags,
+    required this.activeIndex,
+    required this.caret,
+  });
+
+  final String title;
+  final String text;
+  final List<NoteFormat> formats;
+  final List<bool> quoteLines;
+  final List<AttachmentsCompanion> attachments;
+  final List<NoteReferencesCompanion> references;
+  final List<TagRow> tags;
+  final int activeIndex;
+  final int caret;
+}
 
 /// Satu potongan isi catatan selama mengedit.
 ///
@@ -1406,6 +1695,41 @@ class _ColorSwatch extends StatelessWidget {
   }
 }
 
+/// Tombol undo/redo di app bar; redup saat riwayat kosong.
+class _HistoryButton extends StatelessWidget {
+  const _HistoryButton({
+    super.key,
+    required this.icon,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        canRequestFocus: false,
+        borderRadius: BorderRadius.circular(AppTokens.radiusSm),
+        child: SizedBox(
+          width: 32,
+          height: 36,
+          child: Icon(
+            icon,
+            size: 20,
+            color: onTap == null ? Colors.white38 : Colors.white,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _ToolbarButton extends StatelessWidget {
   const _ToolbarButton({
     super.key,
@@ -1416,7 +1740,7 @@ class _ToolbarButton extends StatelessWidget {
     this.color,
   });
 
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final String tooltip;
   final IconData? icon;
   final String? label;
@@ -1441,7 +1765,9 @@ class _ToolbarButton extends StatelessWidget {
                   ? Icon(
                       icon,
                       size: 20,
-                      color: color ?? AppTokens.textOf(context),
+                      color: onTap == null
+                          ? AppTokens.textFaint
+                          : color ?? AppTokens.textOf(context),
                     )
                   : Text(
                       label!,
@@ -1449,7 +1775,9 @@ class _ToolbarButton extends StatelessWidget {
                         fontFamily: AppTokens.fontFamily,
                         fontSize: AppTokens.fs15,
                         fontWeight: FontWeight.w600,
-                        color: color ?? AppTokens.textOf(context),
+                        color: onTap == null
+                            ? AppTokens.textFaint
+                            : color ?? AppTokens.textOf(context),
                       ),
                     ),
             ),
