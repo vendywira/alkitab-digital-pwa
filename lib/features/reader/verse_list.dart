@@ -132,6 +132,9 @@ class _VerseListState extends State<VerseList> {
   /// Tulis posisi ditunda sampai guliran benar-benar tenang.
   Timer? _positionTimer;
 
+  /// Waktu scan terakhir; scan per frame mahal, cukup ~10x per detik.
+  int _lastChapterScanMs = 0;
+
   /// Saat fokus diminta, semua baris dibangun dulu supaya baris tujuan punya
   /// context dan bisa digulir tepat ke atas (ListView normal hanya membangun
   /// baris yang terlihat). Nilainya harus berhingga; `double.infinity` membuat
@@ -300,8 +303,11 @@ class _VerseListState extends State<VerseList> {
         notification.dragDetails != null) {
       widget.onFollowAudio?.call(false);
     }
-    _reportVisibleChapter();
-    if (notification is ScrollEndNotification) _schedulePositionReport();
+    _reportVisibleChapterThrottled();
+    if (notification is ScrollEndNotification) {
+      _reportVisibleChapterThrottled(force: true);
+      _schedulePositionReport();
+    }
     if (widget.onLoadPrevious != null &&
         notification.metrics.extentBefore <= 0 &&
         (notification is OverscrollNotification ||
@@ -313,6 +319,14 @@ class _VerseListState extends State<VerseList> {
       _requestMore();
     }
     return false;
+  }
+
+  /// Scan render object tiap frame bikin guliran tersendat; batasi ~10x/detik.
+  void _reportVisibleChapterThrottled({bool force = false}) {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (!force && now - _lastChapterScanMs < 100) return;
+    _lastChapterScanMs = now;
+    _reportVisibleChapter();
   }
 
   /// Pasal dari ayat yang berada di puncak layar. Memakai baris ayat, bukan

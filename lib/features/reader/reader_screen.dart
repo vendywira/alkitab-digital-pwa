@@ -209,8 +209,13 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                 if (v > 200) bible.openChapter(-1);
                               },
                               child: NotificationListener<ScrollNotification>(
-                                onNotification: (_) {
-                                  _pokeZoom();
+                                onNotification: (n) {
+                                  // Per frame cukup sekali di awal/akhir;
+                                  // Timer baru tiap update bikin GC churn.
+                                  if (n is ScrollStartNotification ||
+                                      n is ScrollEndNotification) {
+                                    _pokeZoom();
+                                  }
                                   return false;
                                 },
                                 child: VerseList(
@@ -276,6 +281,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   followAudio: scope.audio.followAudio,
                                   onFollowAudio: scope.audio.setFollowAudio,
                                   textScale: scope.settings.textScale,
+                                  // ponytail: physics default (clamping di
+                                  // Android). BouncingScrollPhysics bikin drag
+                                  // di test/overscroll kena assert layout;
+                                  // coba lagi kalau Flutter sudah beres.
                                   physics: _pinching
                                       ? const NeverScrollableScrollPhysics()
                                       : null,
