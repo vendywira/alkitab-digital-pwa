@@ -91,8 +91,10 @@ abstract class _HighlightStore with Store {
   });
   List<TagRow> get usedTags => _usedTags.value;
 
+  /// [bookNames] dipakai saat boot: daftar kitab sudah diambil bootstrap,
+  /// jadi tidak perlu query `content.allBooks()` lagi di sini.
   @action
-  Future<void> load() async {
+  Future<void> load({Map<int, String>? bookNames}) async {
     isLoading = true;
     error = null;
     try {
@@ -124,8 +126,7 @@ abstract class _HighlightStore with Store {
       highlights
         ..clear()
         ..addAll(await db.allHighlights());
-      final books = await content.allBooks();
-      final names = {for (final b in books) b.id: b.name};
+      final names = bookNames ?? await _bookNamesForLabels();
       _bookNames = names;
       verseLabels.clear();
       for (final n in notes) {

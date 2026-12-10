@@ -89,6 +89,60 @@ mixin _$SettingsStore on _SettingsStore, Store {
     });
   }
 
+  late final _$lastReadBookIdAtom = Atom(
+    name: '_SettingsStore.lastReadBookId',
+    context: context,
+  );
+
+  @override
+  int get lastReadBookId {
+    _$lastReadBookIdAtom.reportRead();
+    return super.lastReadBookId;
+  }
+
+  @override
+  set lastReadBookId(int value) {
+    _$lastReadBookIdAtom.reportWrite(value, super.lastReadBookId, () {
+      super.lastReadBookId = value;
+    });
+  }
+
+  late final _$lastReadChapterAtom = Atom(
+    name: '_SettingsStore.lastReadChapter',
+    context: context,
+  );
+
+  @override
+  int get lastReadChapter {
+    _$lastReadChapterAtom.reportRead();
+    return super.lastReadChapter;
+  }
+
+  @override
+  set lastReadChapter(int value) {
+    _$lastReadChapterAtom.reportWrite(value, super.lastReadChapter, () {
+      super.lastReadChapter = value;
+    });
+  }
+
+  late final _$lastReadVerseAtom = Atom(
+    name: '_SettingsStore.lastReadVerse',
+    context: context,
+  );
+
+  @override
+  int get lastReadVerse {
+    _$lastReadVerseAtom.reportRead();
+    return super.lastReadVerse;
+  }
+
+  @override
+  set lastReadVerse(int value) {
+    _$lastReadVerseAtom.reportWrite(value, super.lastReadVerse, () {
+      super.lastReadVerse = value;
+    });
+  }
+
   late final _$setDarkModeAsyncAction = AsyncAction(
     '_SettingsStore.setDarkMode',
     context: context,
@@ -149,6 +203,18 @@ mixin _$SettingsStore on _SettingsStore, Store {
     return _$setAutoDownloadAsyncAction.run(() => super.setAutoDownload(value));
   }
 
+  late final _$saveReadingPositionAsyncAction = AsyncAction(
+    '_SettingsStore.saveReadingPosition',
+    context: context,
+  );
+
+  @override
+  Future<void> saveReadingPosition(int bookId, int chapter, int verse) {
+    return _$saveReadingPositionAsyncAction.run(
+      () => super.saveReadingPosition(bookId, chapter, verse),
+    );
+  }
+
   late final _$_SettingsStoreActionController = ActionController(
     name: '_SettingsStore',
     context: context,
@@ -185,6 +251,9 @@ darkMode: ${darkMode},
 textScale: ${textScale},
 translation: ${translation},
 autoDownload: ${autoDownload},
+lastReadBookId: ${lastReadBookId},
+lastReadChapter: ${lastReadChapter},
+lastReadVerse: ${lastReadVerse},
 zoomPercent: ${zoomPercent}
     ''';
   }

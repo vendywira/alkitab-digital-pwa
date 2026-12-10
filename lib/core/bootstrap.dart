@@ -94,13 +94,15 @@ Future<AppDeps> bootstrap(
     throw const ContentInstallException('Paket tidak bisa dibuka.');
   }
 
-  final books = (await manager.content.allBooks()).length;
+  // Simpan baris kitabnya: dipakai ulang oleh BibleStore dan HighlightStore
+  // supaya boot tidak melakukan query daftar kitab yang sama tiga kali.
+  final allBooks = await manager.content.allBooks();
   final verses = await manager.content.verseCount();
-  if (books < minContentBooks || verses < minContentVerses) {
+  if (allBooks.length < minContentBooks || verses < minContentVerses) {
     await manager.close();
     await _discard(prefs, storage, version, translation);
     throw ContentInstallException(
-      'Paket tidak lengkap ($books kitab, $verses ayat).',
+      'Paket tidak lengkap (${allBooks.length} kitab, $verses ayat).',
     );
   }
 
@@ -115,21 +117,31 @@ Future<AppDeps> bootstrap(
 
   final settings = SettingsStore(prefs)..load();
   final bible = BibleStore(manager.content);
-  await bible.load();
-  // Kembali ke ayat terakhir yang dibaca; tautan ayat tetap menang karena
-  // VerseLinkScreen membuka ayatnya setelah ini.
-  if (settings.lastReadBookId > 0 && settings.lastReadChapter > 0) {
-    await bible.reopenAt(
-      settings.lastReadBookId,
-      settings.lastReadChapter,
-      settings.lastReadVerse,
-    );
-  }
-
   final highlights = HighlightStore(manager.user, manager.content);
-  await highlights.load();
+  final lastBook = settings.lastReadBookId;
+  final lastChapter = settings.lastReadChapter;
+  final lastVerse = settings.lastReadVerse;
+  final bookNames = {for (final b in allBooks) b.id: b.name};
 
-  await AudioChapterService.ensureDefaults(manager.user);
+  // Pemuatan awal yang tidak saling bergantung dijalankan bersamaan. Daftar
+  // kitab dan pasal yang dipulihkan dilewatkan langsung supaya tidak ada query
+  // ulang: dulu boot memuat pasal 1:1 lalu segera membuka pasal terakhir,
+  // dan HighlightStore meng-query ulang seluruh kitab.
+  await Future.wait([
+    bible.loadInitial(
+      allBooks,
+      openBookId: lastBook > 0 ? lastBook : null,
+      openChapter: lastChapter > 0 ? lastChapter : null,
+    ),
+    highlights.load(bookNames: bookNames),
+    AudioChapterService.ensureDefaults(manager.user),
+  ]);
+  // Kembali ke ayat terakhir yang dibaca; tautan ayat tetap menang karena
+  // VerseLinkScreen membuka ayatnya setelah ini. reopenAt() tidak query ulang
+  // pasal yang sudah dimuat di atas.
+  if (lastBook > 0 && lastChapter > 0) {
+    await bible.reopenAt(lastBook, lastChapter, lastVerse);
+  }
   final audioService = AudioService(storage);
   final chapters = AudioChapterService(
     client,

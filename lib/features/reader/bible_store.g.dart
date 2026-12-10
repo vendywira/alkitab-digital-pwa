@@ -370,6 +370,18 @@ mixin _$BibleStore on _BibleStore, Store {
     );
   }
 
+  late final _$reopenAtAsyncAction = AsyncAction(
+    '_BibleStore.reopenAt',
+    context: context,
+  );
+
+  @override
+  Future<void> reopenAt(int bookId, int chapter, int verse) {
+    return _$reopenAtAsyncAction.run(
+      () => super.reopenAt(bookId, chapter, verse),
+    );
+  }
+
   late final _$_loadVersesAsyncAction = AsyncAction(
     '_BibleStore._loadVerses',
     context: context,

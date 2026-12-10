@@ -450,6 +450,58 @@ void main() {
     expect(verseOne().highlighted, isFalse);
   });
 
+  testWidgets('perubahan sorotan tidak membangun ulang daftar ayat', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    final before = tester.widget<VerseList>(find.byType(VerseList));
+    ui.VerseRow verseOne() => tester.widget<ui.VerseRow>(
+      find.byWidgetPredicate((w) => w is ui.VerseRow && w.number == 1).first,
+    );
+
+    await h.deps.highlights.setHighlights([1001001], 'yellow');
+    await tester.pump();
+
+    final after = tester.widget<VerseList>(find.byType(VerseList));
+    expect(identical(before, after), isTrue);
+    expect(verseOne().highlighted, isTrue);
+
+    await h.deps.highlights.setHighlights([1001001], null);
+    await tester.pump();
+    expect(verseOne().highlighted, isFalse);
+  });
+
+  testWidgets('perubahan bookmark tidak membangun ulang daftar ayat', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    final before = tester.widget<VerseList>(find.byType(VerseList));
+    ui.VerseRow verseOne() => tester.widget<ui.VerseRow>(
+      find.byWidgetPredicate((w) => w is ui.VerseRow && w.number == 1).first,
+    );
+
+    await h.deps.highlights.toggleBookmark(1001001);
+    await tester.pump();
+
+    final after = tester.widget<VerseList>(find.byType(VerseList));
+    expect(identical(before, after), isTrue);
+    expect(verseOne().bookmarked, isTrue);
+
+    await h.deps.highlights.toggleBookmark(1001001);
+    await tester.pump();
+    expect(verseOne().bookmarked, isFalse);
+  });
+
   testWidgets('chip ukuran teks melayang dan meredup saat diam', (
     tester,
   ) async {

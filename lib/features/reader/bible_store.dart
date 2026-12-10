@@ -102,15 +102,46 @@ abstract class _BibleStore with Store {
 
   String get title => '${currentBook?.name ?? 'Kejadian'} $chapter';
 
+  List<BookRow>? _initialBooks;
+  int? _initialBookId;
+  int? _initialChapter;
+
+  /// Muat awal dengan daftar kitab yang sudah diambil bootstrap, supaya tidak
+  /// di-query ulang, dan langsung membuka pasal yang dipulihkan sekali saja
+  /// (bukan memuat 1:1 lalu segera query pasal lain).
+  Future<void> loadInitial(
+    List<BookRow> initialBooks, {
+    int? openBookId,
+    int? openChapter,
+  }) {
+    _initialBooks = initialBooks;
+    _initialBookId = openBookId;
+    _initialChapter = openChapter;
+    return load();
+  }
+
   @action
   Future<void> load() async {
+    final initialBooks = _initialBooks;
+    final openBookId = _initialBookId;
+    final openChapter = _initialChapter;
+    _initialBooks = null;
+    _initialBookId = null;
+    _initialChapter = null;
     isLoading = true;
     error = null;
     try {
       books
         ..clear()
-        ..addAll(await db.allBooks());
+        ..addAll(initialBooks ?? await db.allBooks());
       translation = (await db.translation())?.abbreviation ?? 'TB';
+      if (openBookId != null) {
+        final book = books.where((b) => b.id == openBookId).firstOrNull;
+        if (book != null) {
+          bookId = openBookId;
+          chapter = (openChapter ?? 1).clamp(1, book.chapterCount);
+        }
+      }
       await _loadVerses();
       isLoading = false;
       unawaited(prefetchNeighbors());
@@ -332,8 +363,13 @@ abstract class _BibleStore with Store {
   /// ke ayat [verse]. Tidak menyorot ayat, beda dengan [openVerse].
   @action
   Future<void> reopenAt(int bookId, int chapter, int verse) async {
-    if (!books.any((b) => b.id == bookId)) return;
-    await open(bookId, chapter);
+    final book = books.where((b) => b.id == bookId).firstOrNull;
+    if (book == null) return;
+    final targetChapter = chapter.clamp(1, book.chapterCount);
+    // load() bisa sudah memuat pasal ini; jangan query ulang hanya untuk fokus.
+    if (this.bookId != bookId || this.chapter != targetChapter) {
+      await open(bookId, targetChapter);
+    }
     await prependPreviousChapter();
     if (verse > 0) _focusOn(verse);
   }

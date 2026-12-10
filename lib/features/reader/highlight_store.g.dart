@@ -51,8 +51,8 @@ mixin _$HighlightStore on _HighlightStore, Store {
   );
 
   @override
-  Future<void> load() {
-    return _$loadAsyncAction.run(() => super.load());
+  Future<void> load({Map<int, String>? bookNames}) {
+    return _$loadAsyncAction.run(() => super.load(bookNames: bookNames));
   }
 
   late final _$swapContentAsyncAction = AsyncAction(
@@ -63,6 +63,16 @@ mixin _$HighlightStore on _HighlightStore, Store {
   @override
   Future<void> swapContent(ContentDb newContent) {
     return _$swapContentAsyncAction.run(() => super.swapContent(newContent));
+  }
+
+  late final _$_reloadVerseMarksAsyncAction = AsyncAction(
+    '_HighlightStore._reloadVerseMarks',
+    context: context,
+  );
+
+  @override
+  Future<void> _reloadVerseMarks() {
+    return _$_reloadVerseMarksAsyncAction.run(() => super._reloadVerseMarks());
   }
 
   late final _$saveNoteAsyncAction = AsyncAction(

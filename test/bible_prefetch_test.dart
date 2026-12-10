@@ -14,6 +14,13 @@ class _GatedContentDb extends ContentDb {
 
   final List<String> queries = [];
   final Map<String, Completer<void>> gates = {};
+  int bookQueries = 0;
+
+  @override
+  Future<List<BookRow>> allBooks() {
+    bookQueries++;
+    return super.allBooks();
+  }
 
   @override
   Future<List<VerseRow>> chapterVerses(int bookId, int chapter) async {
@@ -114,6 +121,37 @@ void main() {
       bible.verses.map((v) => v.verseText).join(' '),
       contains('Karena begitu besar kasih Allah'),
     );
+  });
+
+  test('load memakai daftar kitab awal, tanpa query ulang', () async {
+    final gated = await _seededGatedDb();
+    final rows = await gated.allBooks();
+    gated
+      ..bookQueries = 0
+      ..queries.clear();
+
+    final bible = BibleStore(gated);
+    await bible.loadInitial(rows, openBookId: 1, openChapter: 2);
+
+    expect(gated.bookQueries, 0);
+    expect(bible.bookId, 1);
+    expect(bible.chapter, 2);
+    expect(gated.queries.where((q) => q == '1:2'), hasLength(1));
+  });
+
+  test('pulihkan posisi tidak query ulang pasal yang sudah dimuat', () async {
+    final gated = await _seededGatedDb();
+    final rows = await gated.allBooks();
+    final bible = BibleStore(gated);
+    await bible.loadInitial(rows, openBookId: 1, openChapter: 2);
+
+    gated.queries.clear();
+    await bible.reopenAt(1, 2, 1);
+
+    expect(gated.queries, isNot(contains('1:2')));
+    expect(bible.chapter, 2);
+    expect(bible.focusVerse, 1);
+    expect(bible.verses.first.chapter, 1);
   });
 
   test('buka pasal dari cache tidak menunggu query DB', () async {
