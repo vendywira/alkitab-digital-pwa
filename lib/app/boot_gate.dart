@@ -17,7 +17,7 @@ Future<bool> shouldShowOnboarding(
 ) async {
   if (prefs.getBool('onboarding_done') ?? false) return false;
   try {
-    return await activePackage(prefs, storage) == null;
+    return !await hasActivePackage(prefs, storage);
   } catch (_) {
     // Gagal membaca storage: anggap belum terpasang, bootstrap akan mengunduh.
     return true;

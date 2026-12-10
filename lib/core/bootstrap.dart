@@ -48,10 +48,12 @@ Future<AppDeps> bootstrap(
 
   var version = await activeContentVersion(prefs);
   final translation = activeTranslationId(prefs);
-  var package = await activePackage(prefs, storage);
+  // Cukup cek keberadaan, bukan isi: paket multi-MB baru dibaca kalau DB
+  // memang harus dibuat (instalasi pertama atau database hilang).
+  final installed = await hasActivePackage(prefs, storage);
   var fresh = false;
 
-  if (package == null) {
+  if (!installed) {
     onProgress?.call(0, 'Menghubungkan ke server…');
     final manifest = await client.manifest(translationId: translation);
     if (manifest.dbSchemaVersion != ContentDb.contentSchemaVersion) {
@@ -69,14 +71,12 @@ Future<AppDeps> bootstrap(
     );
     if (!ok) throw const ContentInstallException('Unduhan gagal.');
 
-    final bytes = await storage.readFile(
+    if (!await storage.exists(
       packageKey(manifest.version, translation: translation),
-    );
-    if (bytes == null) {
+    )) {
       throw const ContentInstallException('Paket tidak tersimpan.');
     }
     version = manifest.version;
-    package = bytes;
     fresh = true;
   }
 
@@ -85,7 +85,8 @@ Future<AppDeps> bootstrap(
   try {
     manager = await DbManager.open(
       version: version,
-      package: package,
+      packageLoader: () =>
+          storage.readFile(packageKey(version, translation: translation)),
       translation: translation,
     );
   } catch (_) {

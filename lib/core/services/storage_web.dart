@@ -41,6 +41,13 @@ class DbStorageService implements StorageService {
   }
 
   @override
+  Future<bool> exists(String key) async {
+    final db = await _open();
+    final txn = db.transaction(_store, idbModeReadOnly);
+    return await txn.objectStore(_store).count(key) > 0;
+  }
+
+  @override
   Future<void> deleteFile(String key) async {
     final db = await _open();
     final txn = db.transaction(_store, idbModeReadWrite);

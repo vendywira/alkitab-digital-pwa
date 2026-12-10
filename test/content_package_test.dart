@@ -29,6 +29,18 @@ void main() {
     expect(storage.files.containsKey('content_v2.db'), isTrue);
   });
 
+  test('hasActivePackage tidak membaca isi paket', () async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    final storage = MemoryStorage();
+
+    expect(await hasActivePackage(prefs, storage), isFalse);
+
+    await savePackage(prefs, storage, 2, Uint8List.fromList([1, 2, 3]));
+
+    expect(await hasActivePackage(prefs, storage), isTrue);
+  });
+
   test('pointer tidak turun kalau bukan paket aktif', () async {
     SharedPreferences.setMockInitialValues({'content_version': 5});
     final prefs = await SharedPreferences.getInstance();

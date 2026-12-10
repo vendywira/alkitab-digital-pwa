@@ -243,6 +243,14 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byIcon(Icons.bookmark), findsOneWidget);
+
+    // Set bookmark memakai Computed; perubahan data harus membatalkan cache.
+    await tester.tap(find.textContaining('Pada mulanya Allah menciptakan'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bookmark'));
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.bookmark), findsNothing);
   });
 
   testWidgets('rentang ayat bisa dibookmark, penanda di ayat pertama', (
@@ -394,6 +402,54 @@ void main() {
     expect(h.deps.bible.title, 'Kejadian 1');
   });
 
+  testWidgets('perubahan breadcrumb tidak membangun ulang baris ayat', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    final before = tester.widget<ui.VerseRow>(find.byType(ui.VerseRow).first);
+
+    // showChapter dipanggil ~10x/detik saat menggulir antar pasal; hanya
+    // breadcrumb yang perlu berubah, bukan seluruh daftar ayat.
+    h.deps.bible.showChapter(1, 2);
+    await tester.pump();
+
+    expect(find.text('Kejadian 2'), findsOneWidget);
+    final after = tester.widget<ui.VerseRow>(find.byType(ui.VerseRow).first);
+    expect(identical(before, after), isTrue);
+  });
+
+  testWidgets('warna sorotan ikut berubah saat data sorotan berubah', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    ui.VerseRow verseOne() => tester.widget<ui.VerseRow>(
+      find.byWidgetPredicate((w) => w is ui.VerseRow && w.number == 1).first,
+    );
+
+    await h.deps.highlights.setHighlights([1001001], 'yellow');
+    await tester.pump();
+
+    expect(verseOne().highlighted, isTrue);
+    expect(verseOne().highlightColor, AppTokens.highlight);
+
+    // Peta warna memakai Computed; perubahan daftar sorotan harus
+    // membatalkan cache-nya.
+    await h.deps.highlights.setHighlights([1001001], null);
+    await tester.pump();
+
+    expect(verseOne().highlighted, isFalse);
+  });
+
   testWidgets('chip ukuran teks melayang dan meredup saat diam', (
     tester,
   ) async {
@@ -527,6 +583,34 @@ void main() {
     );
     final active = tester.widget<ui.VerseRow>(find.byType(ui.VerseRow).last);
     expect(active.active, isTrue);
+  });
+
+  testWidgets('pergantian ayat audio tidak membangun ulang daftar ayat', (
+    tester,
+  ) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    final before = tester.widget<VerseList>(find.byType(VerseList));
+
+    runInAction(() {
+      h.deps.audio.activeBookId = 1;
+      h.deps.audio.activeChapter = 1;
+      h.deps.audio.followAudio = false;
+      h.deps.audio.activeVerse = 2;
+    });
+    await tester.pump();
+
+    // Daftar tidak ikut di-update; hanya baris ayat yang menyorot audio.
+    final after = tester.widget<VerseList>(find.byType(VerseList));
+    expect(identical(before, after), isTrue);
+    final activeRows = tester
+        .widgetList<ui.VerseRow>(find.byType(ui.VerseRow))
+        .where((r) => r.active);
+    expect(activeRows.map((r) => r.number), [2]);
   });
 
   testWidgets('ikon audio disembunyikan bila terjemahan tanpa audio', (
@@ -748,9 +832,10 @@ void main() {
     h.deps.bible.showChapter(2, 1);
     await tester.pumpAndSettle();
 
-    final list = tester.widget<VerseList>(find.byType(VerseList));
-    expect(list.activeVerse, 2);
-    expect(list.activeBookId, 1);
+    final active = tester
+        .widgetList<ui.VerseRow>(find.byType(ui.VerseRow))
+        .where((r) => r.active);
+    expect(active.map((r) => r.number), [2]);
   });
 
   testWidgets('posisi audio menyorot ayat yang benar', (tester) async {
@@ -777,8 +862,6 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final list = tester.widget<VerseList>(find.byType(VerseList));
-    expect(list.activeVerse, 2);
     final row = tester.widget<ui.VerseRow>(find.byType(ui.VerseRow).at(1));
     expect(row.active, isTrue);
   });
@@ -861,9 +944,47 @@ void main() {
         reason: 'ayat $verse harus terlihat',
       );
     }
-    final list = tester.widget<VerseList>(find.byType(VerseList));
-    expect(list.activeVerse, 30);
-    expect(list.followAudio, isTrue);
+    final active = tester
+        .widgetList<ui.VerseRow>(find.byType(ui.VerseRow))
+        .where((r) => r.active);
+    expect(active.map((r) => r.number), contains(30));
+    expect(h.deps.audio.followAudio, isTrue);
+  });
+
+  testWidgets('buka ayat jauh tidak membangun seluruh pasal', (tester) async {
+    final h = await makeHarness();
+    addTearDown(h.close);
+
+    for (var n = 1; n <= 150; n++) {
+      await h.content
+          .into(h.content.verses)
+          .insert(
+            VersesCompanion.insert(
+              id: Value(verseId(1, 2, n)),
+              bookId: 1,
+              chapter: 2,
+              verse: n,
+              verseText: 'Ayat uji $n. ' * 8,
+              pericope: Value(n % 20 == 1 ? 'Perikop $n' : null),
+            ),
+          );
+    }
+
+    await tester.pumpWidget(h.app());
+    await tester.pumpAndSettle();
+
+    await h.deps.bible.openVerse(1, 2, 120);
+    await tester.pumpAndSettle();
+
+    final target = find.byWidgetPredicate(
+      (w) => w is ui.VerseRow && w.number == 120,
+    );
+    expect(target, findsOneWidget);
+    final listTop = tester.getTopLeft(find.byType(ListView)).dy;
+    expect(tester.getTopLeft(target).dy, closeTo(listTop, 1));
+    // Cara lama membangun semua ~150 baris sekaligus. Fokus sekarang hanya
+    // membangun baris di sekitar target.
+    expect(find.byType(ui.VerseRow).evaluate().length, lessThan(90));
   });
 
   testWidgets('buka ayat dari pencarian memuat pasal sebelumnya di atas', (

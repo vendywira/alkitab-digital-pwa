@@ -89,6 +89,18 @@ Future<Uint8List?> activePackage(
   );
 }
 
+/// Apakah paket aktif tersimpan, tanpa memuat isinya ke memori.
+Future<bool> hasActivePackage(
+  SharedPreferences prefs,
+  StorageService storage,
+) async {
+  final version = await activeContentVersion(prefs);
+  if (version <= 0) return false;
+  return storage.exists(
+    packageKey(version, translation: activeTranslationId(prefs)),
+  );
+}
+
 /// Hanya menaikkan pointer; versi lama tidak pernah menimpa yang aktif.
 Future<void> activateVersion(SharedPreferences prefs, int version) async {
   final current = await activeContentVersion(prefs);

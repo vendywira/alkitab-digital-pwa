@@ -8,10 +8,11 @@ import '../../core/services/audio_chapter_service.dart';
 import '../../core/services/audio_service.dart';
 import '../../core/services/media_session.dart';
 import '../../core/services/wake_lock.dart';
+import '../reader/verse_audio.dart';
 
 part 'audio_store.g.dart';
 
-class AudioStore = _AudioStore with _$AudioStore;
+class AudioStore = _AudioStore with _$AudioStore implements VerseAudio;
 
 abstract class _AudioStore with Store {
   _AudioStore(

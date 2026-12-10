@@ -47,6 +47,10 @@ abstract class _HighlightStore with Store {
   final ObservableSet<int> selectedHighlightIds = ObservableSet<int>();
   final ObservableMap<int, String> verseLabels = ObservableMap<int, String>();
 
+  /// Nama kitab untuk label ayat, di-cache agar toggle bookmark/sorotan tidak
+  /// perlu query seluruh daftar kitab dari DB konten.
+  Map<int, String>? _bookNames;
+
   final List<_NoteUndo> _undo = [];
   final List<BookmarkRow> _bookmarkUndo = [];
   final List<HighlightRow> _highlightUndo = [];
@@ -122,6 +126,7 @@ abstract class _HighlightStore with Store {
         ..addAll(await db.allHighlights());
       final books = await content.allBooks();
       final names = {for (final b in books) b.id: b.name};
+      _bookNames = names;
       verseLabels.clear();
       for (final n in notes) {
         if (n.verseId > 0) {
@@ -177,7 +182,57 @@ abstract class _HighlightStore with Store {
   @action
   Future<void> swapContent(ContentDb newContent) async {
     content = newContent;
+    _bookNames = null;
     await load();
+  }
+
+  /// Muat ulang hanya bookmark/sorotan beserta labelnya. Jauh lebih ringan
+  /// daripada [load], yang juga menarik semua catatan, lampiran, referensi,
+  /// dan seluruh daftar kitab.
+  @action
+  Future<void> _reloadVerseMarks() async {
+    bookmarks
+      ..clear()
+      ..addAll(await db.allBookmarks());
+    highlights
+      ..clear()
+      ..addAll(await db.allHighlights());
+    tagsByVerse
+      ..clear()
+      ..addAll(await db.tagsByVerse());
+    final names = await _bookNamesForLabels();
+    for (final b in bookmarks) {
+      verseLabels[b.verseId] = verseLabelFor(names, b.verseId);
+      if (b.refEndVerseId != null) {
+        verseLabels.putIfAbsent(
+          b.refEndVerseId!,
+          () => verseLabelFor(names, b.refEndVerseId!),
+        );
+      }
+    }
+    for (final h in highlights) {
+      verseLabels.putIfAbsent(
+        h.verseId,
+        () => verseLabelFor(names, h.verseId),
+      );
+      if (h.refEndVerseId != null) {
+        verseLabels.putIfAbsent(
+          h.refEndVerseId!,
+          () => verseLabelFor(names, h.refEndVerseId!),
+        );
+      }
+    }
+    final bookmarkIds = {for (final b in bookmarks) b.verseId};
+    selectedBookmarkIds.removeWhere((id) => !bookmarkIds.contains(id));
+    final highlightIds = {for (final h in highlights) h.verseId};
+    selectedHighlightIds.removeWhere((id) => !highlightIds.contains(id));
+  }
+
+  Future<Map<int, String>> _bookNamesForLabels() async {
+    final cached = _bookNames;
+    if (cached != null) return cached;
+    final books = await content.allBooks();
+    return _bookNames = {for (final b in books) b.id: b.name};
   }
 
   @action
@@ -233,7 +288,7 @@ abstract class _HighlightStore with Store {
   @action
   Future<void> toggleBookmark(int verseId, {int? endVerseId}) async {
     await db.toggleBookmark(verseId, endVerseId: endVerseId);
-    await load();
+    await _reloadVerseMarks();
   }
 
   @action
@@ -247,7 +302,7 @@ abstract class _HighlightStore with Store {
     } else {
       await db.setHighlight(start, color, endVerseId: existing?.refEndVerseId);
     }
-    await load();
+    await _reloadVerseMarks();
   }
 
   /// Sorot/hapus sorotan beberapa ayat sekaligus sebagai satu rentang.
@@ -273,7 +328,7 @@ abstract class _HighlightStore with Store {
         endVerseId: end == start ? null : end,
       );
     }
-    await load();
+    await _reloadVerseMarks();
   }
 
   @action

@@ -2,10 +2,13 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_mobx/flutter_mobx.dart' show Observer;
+import 'package:mobx/mobx.dart' show ReactionDisposer, reaction;
 
 import '../../app/theme/tokens.dart';
 import '../../core/db/content_db.dart' as db;
 import '../../shared/widgets/verse_row.dart';
+import 'verse_audio.dart';
 
 /// Daftar ayat yang bisa berlanjut ke pasal/kitab berikutnya saat digulir.
 class VerseList extends StatefulWidget {
@@ -13,6 +16,7 @@ class VerseList extends StatefulWidget {
     required this.verses,
     required this.highlightColorOf,
     this.bookmarkedVerseIds = const {},
+    this.isBookmarked,
     required this.isSelected,
     required this.onTapVerse,
     this.onLongPressVerse,
@@ -31,6 +35,7 @@ class VerseList extends StatefulWidget {
     this.activeToken = 0,
     this.followAudio = true,
     this.onFollowAudio,
+    this.audio,
     this.textScale = 1.0,
     this.physics,
     super.key,
@@ -41,6 +46,10 @@ class VerseList extends StatefulWidget {
 
   /// Ayat pertama tiap bookmark; penanda hanya di ayat itu.
   final Set<int> bookmarkedVerseIds;
+
+  /// Sumber status bookmark per baris. Bila diisi, tiap baris membaca status
+  /// sendiri sehingga perubahan bookmark tidak membangun ulang layar baca.
+  final bool Function(int verseId)? isBookmarked;
   final bool Function(db.VerseRow verse) isSelected;
   final void Function(db.VerseRow verse) onTapVerse;
 
@@ -93,6 +102,11 @@ class VerseList extends StatefulWidget {
   /// Dipanggil saat pengguna menggulir manual (untuk berhenti mengikuti).
   final void Function(bool follow)? onFollowAudio;
 
+  /// Sumber status audio. Bila diisi, daftar membaca status langsung dari
+  /// store lewat Observer per baris sehingga pergantian ayat audio tidak
+  /// membangun ulang layar/daftar; properti `active*` di atas diabaikan.
+  final VerseAudio? audio;
+
   /// Faktor zoom teks ayat (1.0 = 100%).
   final double textScale;
 
@@ -126,6 +140,14 @@ class _VerseListState extends State<VerseList> {
   int _lastActiveToken = 0;
   bool _wasFollowing = true;
 
+  /// Mengikuti status audio langsung dari store (mode [VerseList.audio]).
+  ReactionDisposer? _audioReaction;
+
+  int get _activeVerse => widget.audio?.activeVerse ?? widget.activeVerse;
+  int get _activeChapter => widget.audio?.activeChapter ?? widget.activeChapter;
+  int get _activeBookId => widget.audio?.activeBookId ?? widget.activeBookId;
+  bool get _followAudio => widget.audio?.followAudio ?? widget.followAudio;
+
   /// Ayat teratas terakhir yang terlihat; dipakai untuk menyimpan posisi baca.
   (int, int, int)? _visiblePosition;
 
@@ -150,29 +172,50 @@ class _VerseListState extends State<VerseList> {
   @override
   void initState() {
     super.initState();
+    final audio = widget.audio;
+    if (audio != null) {
+      _listenAudio(audio);
+    }
     final hasActive =
-        widget.activeVerse > 0 &&
-        widget.activeChapter > 0 &&
-        widget.followAudio;
+        _activeVerse > 0 && _activeChapter > 0 && _followAudio;
     if (hasActive) {
       // Kembali dari tab lain saat audio berjalan: kejar ayat aktif, bukan
       // fokus lama dari pencarian.
       _handledToken = widget.focusToken;
-      _lastActiveVerse = widget.activeVerse;
-      _lastActiveChapter = widget.activeChapter;
-      _lastActiveBookId = widget.activeBookId;
-      _lastActiveToken = widget.activeToken;
+      _lastActiveVerse = _activeVerse;
+      _lastActiveChapter = _activeChapter;
+      _lastActiveBookId = _activeBookId;
+      _lastActiveToken = widget.audio?.recenterToken ?? widget.activeToken;
       _revealPending = true;
       _scheduleActiveReveal();
     } else if (widget.focusVerse > 0) {
       _handledToken = widget.focusToken;
-      _revealPending = true;
       _scheduleReveal();
     }
   }
 
+  /// Pantau perubahan ayat/pasal audio dan gulir ke ayat baru. Mode properti
+  /// lama tetap ditangani di [didUpdateWidget] untuk kompatibilitas.
+  void _listenAudio(VerseAudio audio) {
+    _audioReaction = reaction(
+      (_) => (
+        audio.activeBookId,
+        audio.activeChapter,
+        audio.activeVerse,
+        audio.recenterToken,
+        audio.followAudio,
+      ),
+      (_) {
+        if (audio.followAudio && audio.activeVerse > 0) {
+          _scheduleActiveReveal();
+        }
+      },
+    );
+  }
+
   @override
   void dispose() {
+    _audioReaction?.call();
     _positionTimer?.cancel();
     _controller.dispose();
     super.dispose();
@@ -181,6 +224,12 @@ class _VerseListState extends State<VerseList> {
   @override
   void didUpdateWidget(VerseList oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.verses.length != widget.verses.length ||
+        oldWidget.verses.isEmpty ||
+        widget.verses.isEmpty ||
+        oldWidget.verses.first.id != widget.verses.first.id) {
+      _pruneVerseKeys();
+    }
     if (oldWidget.verses.isEmpty ||
         widget.verses.isEmpty ||
         oldWidget.verses.first.id != widget.verses.first.id) {
@@ -189,9 +238,17 @@ class _VerseListState extends State<VerseList> {
     }
     if (widget.focusToken != _handledToken && widget.focusVerse > 0) {
       _handledToken = widget.focusToken;
-      _revealPending = true;
       _scheduleReveal();
     }
+
+    if (!identical(widget.audio, oldWidget.audio)) {
+      _audioReaction?.call();
+      _audioReaction = null;
+      final audio = widget.audio;
+      if (audio != null) _listenAudio(audio);
+    }
+    // Mode store audio: perubahan ayat ditangani reaction, bukan update widget.
+    if (widget.audio != null) return;
 
     final activeChanged =
         widget.activeVerse != _lastActiveVerse ||
@@ -214,6 +271,14 @@ class _VerseListState extends State<VerseList> {
     }
   }
 
+  /// Buang GlobalKey ayat yang sudah tidak ada di daftar. Tanpa ini, sesi
+  /// membaca panjang menumpuk ribuan key dan memperberat memori.
+  void _pruneVerseKeys() {
+    if (_keys.isEmpty) return;
+    final live = {for (final v in widget.verses) v.id};
+    _keys.removeWhere((id, _) => !live.contains(id));
+  }
+
   void _scheduleReveal() {
     final id = ++_revealId;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
@@ -228,22 +293,100 @@ class _VerseListState extends State<VerseList> {
           )
           .map((v) => v.id)
           .firstOrNull;
-      final target = focusId == null ? null : _keys[focusId]?.currentContext;
-      if (target != null) {
+      if (focusId == null) return;
+      if (_keys[focusId]?.currentContext != null) {
         // Tunggu animasi selesai sebelum cacheExtent dikembalikan; kalau
         // dipendekkan lebih dulu, estimasi maxScrollExtent bisa mengecil dan
         // offset terpotong balik ke atas.
-        await Scrollable.ensureVisible(
-          target,
-          alignment: 0,
-          duration: _scrollDurationFor(target),
-          curve: Curves.easeInOutCubic,
-        );
+        await _scrollToVerse(focusId, alignment: 0);
+      } else {
+        // Baris tujuan belum terbangun. Perkirakan posisinya dulu; kalau masih
+        // meleset, bangun semua baris seperti cara lama supaya fokus tetap
+        // tepat. Ini menghindari membangun seluruh pasal untuk kasus biasa.
+        await _revealByEstimate(focusId);
+        if (!mounted || id != _revealId) return;
+        if (_keys[focusId]?.currentContext == null) {
+          setState(() => _revealPending = true);
+          await WidgetsBinding.instance.endOfFrame;
+          if (!mounted || id != _revealId) return;
+        }
+        await _scrollToVerse(focusId, alignment: 0);
       }
-      if (mounted && id == _revealId) {
+      if (mounted && id == _revealId && _revealPending) {
         setState(() => _revealPending = false);
       }
     });
+  }
+
+  /// Gulir ke satu ayat sesudah context-nya dipastikan terbangun. BuildContext
+  /// tidak dibawa melewati await supaya aman dari pohon yang sudah dilepas.
+  Future<void> _scrollToVerse(
+    int verseId, {
+    required double alignment,
+    Duration? duration,
+    Curve curve = Curves.easeInOutCubic,
+  }) async {
+    final target = _keys[verseId]?.currentContext;
+    if (target == null) return;
+    await Scrollable.ensureVisible(
+      target,
+      alignment: alignment,
+      duration: duration ?? _scrollDurationFor(target),
+      curve: curve,
+    );
+  }
+
+  /// Lompat ke perkiraan posisi ayat fokus, lalu koreksi arah sekali bila
+  /// barisnya belum masuk cache. Ini menghindari membangun seluruh pasal hanya
+  /// untuk mendapat context ayat tujuan (berat di pasal panjang).
+  Future<void> _revealByEstimate(int focusId) async {
+    if (!_controller.hasClients) return;
+    final itemIndexById = <int, int>{};
+    var itemCount = 1; // + footer
+    String? previousPericope;
+    for (final v in widget.verses) {
+      if (v.pericope != null && v.pericope != previousPericope) itemCount++;
+      previousPericope = v.pericope;
+      itemIndexById[v.id] = itemCount - 1;
+      itemCount++;
+    }
+    final focusIndex = itemIndexById[focusId];
+    if (focusIndex == null) return;
+
+    final position = _controller.position;
+    final average = position.maxScrollExtent > 0
+        ? (position.maxScrollExtent / itemCount).clamp(30.0, 220.0)
+        : 80.0;
+    var estimate = (focusIndex * average).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+
+    for (var attempt = 0; attempt < 2; attempt++) {
+      _controller.jumpTo(estimate);
+      await WidgetsBinding.instance.endOfFrame;
+      if (!mounted) return;
+      if (_keys[focusId]?.currentContext != null) return;
+
+      // Cari indeks item yang sudah terbangun untuk mengoreksi arah lompatan.
+      var minBuilt = 1 << 30;
+      var maxBuilt = -1;
+      for (final v in widget.verses) {
+        if (_keys[v.id]?.currentContext == null) continue;
+        final i = itemIndexById[v.id];
+        if (i == null) continue;
+        if (i < minBuilt) minBuilt = i;
+        if (i > maxBuilt) maxBuilt = i;
+      }
+      if (maxBuilt < 0) break;
+      final nearest = focusIndex < minBuilt ? minBuilt : maxBuilt;
+      final delta = focusIndex - nearest;
+      if (delta == 0) break;
+      estimate = (estimate + delta * average).clamp(
+        _controller.position.minScrollExtent,
+        _controller.position.maxScrollExtent,
+      );
+    }
   }
 
   /// Jarak jauh (mis. ayat 100) diberi durasi lebih panjang supaya gulirannya
@@ -263,45 +406,62 @@ class _VerseListState extends State<VerseList> {
   }
 
   void _scheduleActiveReveal() {
-    if (widget.activeVerse <= 0) return;
-    // Bangun semua baris dulu: ayat aktif bisa berada jauh di luar viewport
-    // sehingga belum punya context dan tidak bisa digulir ke sana.
-    _revealPending = true;
+    if (_activeVerse <= 0) return;
     final revealId = ++_revealId;
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || revealId != _revealId) return;
-      if (widget.followAudio) {
-        final id = widget.verses
-            .where(
-              (v) =>
-                  v.verse == widget.activeVerse &&
-                  v.chapter == widget.activeChapter &&
-                  (widget.activeBookId == 0 ||
-                      v.bookId == widget.activeBookId),
-            )
-            .map((v) => v.id)
-            .firstOrNull;
-        final target = id == null ? null : _keys[id]?.currentContext;
-        if (target != null) {
-          await Scrollable.ensureVisible(
-            target,
-            alignment: 0.35,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOut,
-          );
-        }
+      if (!_followAudio) return;
+      final id = widget.verses
+          .where(
+            (v) =>
+                v.verse == _activeVerse &&
+                v.chapter == _activeChapter &&
+                (_activeBookId == 0 || v.bookId == _activeBookId),
+          )
+          .map((v) => v.id)
+          .firstOrNull;
+      if (id == null) return;
+      if (_keys[id]?.currentContext != null) {
+        await _scrollToVerse(
+          id,
+          alignment: 0.35,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
+      } else {
+        // Ayat aktif jauh di luar viewport: baru sekarang bangun semua baris
+        // agar punya context. Pergantian ayat biasa tidak perlu rebuild penuh.
+        setState(() => _revealPending = true);
+        await WidgetsBinding.instance.endOfFrame;
+        if (!mounted || revealId != _revealId) return;
+        await _scrollToVerse(
+          id,
+          alignment: 0.35,
+          duration: const Duration(milliseconds: 250),
+          curve: Curves.easeOut,
+        );
       }
-      if (mounted && revealId == _revealId) {
+      if (mounted && revealId == _revealId && _revealPending) {
         setState(() => _revealPending = false);
       }
     });
+  }
+
+  /// Guliran manual menghentikan mode mengikuti audio.
+  void _stopFollowing() {
+    final audio = widget.audio;
+    if (audio != null) {
+      audio.setFollowAudio(false);
+    } else {
+      widget.onFollowAudio?.call(false);
+    }
   }
 
   bool _onScroll(ScrollNotification notification) {
     if (notification.metrics.axis != Axis.vertical) return false;
     if (notification is ScrollStartNotification &&
         notification.dragDetails != null) {
-      widget.onFollowAudio?.call(false);
+      _stopFollowing();
     }
     _reportVisibleChapterThrottled();
     if (notification is ScrollEndNotification) {
@@ -416,7 +576,9 @@ class _VerseListState extends State<VerseList> {
     _requestingPrevious = true;
     _suppressChapterReport = true;
     try {
-      // Bangun semua baris agar ayat jangkar tetap punya context.
+      // Bangun semua baris agar ayat jangkar tetap punya context setelah pasal
+      // sebelumnya disisipkan di atas (ayat jangkar bisa terdorong jauh keluar
+      // jangkauan cacheExtent ListView).
       if (!_revealPending) {
         setState(() => _revealPending = true);
         await WidgetsBinding.instance.endOfFrame;
@@ -497,25 +659,52 @@ class _VerseListState extends State<VerseList> {
           final item = items[i];
           if (item is _Pericope) return _heading(context, item.title);
           final v = item as db.VerseRow;
-          final color = widget.highlightColorOf(v.id);
-          return VerseRow(
-            key: _keys.putIfAbsent(v.id, GlobalKey.new),
-            number: v.verse,
-            text: v.verseText,
-            textScale: widget.textScale,
-            highlighted: color != null,
-            highlightColor: color,
-            bookmarked: widget.bookmarkedVerseIds.contains(v.id),
-            selected: widget.isSelected(v),
-            active:
-                v.verse == widget.activeVerse &&
-                v.chapter == widget.activeChapter &&
-                (widget.activeBookId == 0 ||
-                    v.bookId == widget.activeBookId),
-            onTap: () => widget.onTapVerse(v),
-            onLongPress: widget.onLongPressVerse == null
-                ? null
-                : () => widget.onLongPressVerse!(v),
+          final key = _keys.putIfAbsent(v.id, GlobalKey.new);
+          final audio = widget.audio;
+          VerseRow row(bool active) {
+            final color = widget.highlightColorOf(v.id);
+            return VerseRow(
+              key: key,
+              number: v.verse,
+              text: v.verseText,
+              textScale: widget.textScale,
+              highlighted: color != null,
+              highlightColor: color,
+              bookmarked:
+                  widget.isBookmarked?.call(v.id) ??
+                  widget.bookmarkedVerseIds.contains(v.id),
+              selected: widget.isSelected(v),
+              active: active,
+              onTap: () => widget.onTapVerse(v),
+              onLongPress: widget.onLongPressVerse == null
+                  ? null
+                  : () => widget.onLongPressVerse!(v),
+            );
+          }
+
+          if (audio == null && widget.isBookmarked == null) {
+            return row(
+              v.verse == widget.activeVerse &&
+              v.chapter == widget.activeChapter &&
+              (widget.activeBookId == 0 ||
+                  v.bookId == widget.activeBookId),
+            );
+          }
+          // Tiap baris punya Observer sendiri: pergantian ayat audio, dan
+          // perubahan sorotan/bookmark, hanya membangun ulang baris yang
+          // terlihat, bukan Scaffold/app bar/daftar ayat.
+          return Observer(
+            builder: (_) => row(
+              audio == null
+                  ? v.verse == widget.activeVerse &&
+                        v.chapter == widget.activeChapter &&
+                        (widget.activeBookId == 0 ||
+                            v.bookId == widget.activeBookId)
+                  : v.verse == audio.activeVerse &&
+                        v.chapter == audio.activeChapter &&
+                        (audio.activeBookId == 0 ||
+                            v.bookId == audio.activeBookId),
+            ),
           );
         },
       ),

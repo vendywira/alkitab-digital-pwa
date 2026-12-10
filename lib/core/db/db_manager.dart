@@ -5,6 +5,7 @@ import 'package:drift_flutter/drift_flutter.dart';
 
 import 'content_db.dart';
 import 'package_file.dart';
+import 'package_loader.dart';
 import 'user_db.dart';
 
 /// Membuka dua DB terpisah. Konten hanya ditulis saat instalasi paket.
@@ -25,40 +26,47 @@ class DbManager {
 
   /// DB konten saja — dipakai untuk memvalidasi paket kandidat tanpa menyentuh
   /// DB pengguna yang sedang terbuka.
+  ///
+  /// [packageLoader] hanya dipanggil kalau database belum ada. Salinan byte
+  /// tidak disimpan di closure, jadi tidak menahan memori sepanjang sesi.
   static Future<ContentDb> openContent({
     required int version,
     Uint8List? package,
+    PackageLoader? packageLoader,
     String translation = 'tb',
   }) async {
     final name = contentDbName(version, translation: translation);
-    if (package != null) await writePackageIfAbsent(name, package);
-    return ContentDb(_open(name, package: package));
+    final load = package != null ? () async => package : packageLoader;
+    if (load != null) await writePackageIfAbsent(name, load);
+    return ContentDb(_open(name, initialize: load));
   }
 
   static Future<DbManager> open({
     required int version,
     Uint8List? package,
+    PackageLoader? packageLoader,
     String translation = 'tb',
   }) async {
     final content = await openContent(
       version: version,
       package: package,
+      packageLoader: packageLoader,
       translation: translation,
     );
-    final user = UserDb(_open('user_data', package: null));
+    final user = UserDb(_open('user_data'));
 
     return DbManager._(content, user, version);
   }
 
-  /// Native: `package` sudah ditulis ke `<documents>/<name>.sqlite` sebelum
-  /// dipanggil. Web: byte yang sama dipakai drift sebagai isi DB pertama.
-  static QueryExecutor _open(String name, {Uint8List? package}) =>
+  /// Native: paket ditulis ke `<documents>/<name>.sqlite` sebelum dibuka.
+  /// Web: byte yang sama dipakai drift sebagai isi DB pertama.
+  static QueryExecutor _open(String name, {PackageLoader? initialize}) =>
       driftDatabase(
         name: name,
         web: DriftWebOptions(
           sqlite3Wasm: Uri.parse('sqlite3.wasm'),
           driftWorker: Uri.parse('drift_worker.js'),
-          initializeDatabase: package == null ? null : () async => package,
+          initializeDatabase: initialize == null ? null : () => initialize(),
         ),
       );
 

@@ -91,6 +91,9 @@ class _MemStorage implements StorageService {
   Future<Uint8List?> readFile(String key) async => files[key];
 
   @override
+  Future<bool> exists(String key) async => files.containsKey(key);
+
+  @override
   Future<void> saveFile(String key, Uint8List bytes) async => files[key] = bytes;
 
   @override

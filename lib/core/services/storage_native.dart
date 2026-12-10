@@ -31,6 +31,9 @@ class DbStorageService implements StorageService {
   }
 
   @override
+  Future<bool> exists(String key) async => (await _file(key)).exists();
+
+  @override
   Future<void> deleteFile(String key) async {
     final f = await _file(key);
     if (await f.exists()) await f.delete();

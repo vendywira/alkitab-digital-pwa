@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:mobx/mobx.dart';
 
 import '../../core/db/content_db.dart';
@@ -21,6 +23,21 @@ abstract class _BibleStore with Store {
   final ObservableList<BookRow> books = ObservableList<BookRow>();
   final ObservableList<VerseRow> verses = ObservableList<VerseRow>();
   final ObservableList<VerseRow> searchResults = ObservableList<VerseRow>();
+
+  /// Pasal tetangga yang sudah diambil di latar, maksimal beberapa pasal.
+  /// Bukan observable: isinya hanya dipakai saat membuka pasal.
+  final Map<String, List<VerseRow>> _chapterCache = {};
+  final Map<String, Future<void>> _prefetchJobs = {};
+
+  /// Permintaan buka terbaru; hasil query yang lebih lama diabaikan supaya
+  /// geser cepat antar pasal tidak menimpa pasal yang sedang dibuka.
+  int _openToken = 0;
+
+  /// Jumlah open() yang masih berjalan. Tidak observable: selama daftar lama
+  /// tetap tampil, ganti pasal tidak perlu memicu rebuild layar untuk spinner.
+  int _opening = 0;
+
+  static const int _chapterCacheLimit = 10;
 
   @observable
   int bookId = 1;
@@ -96,6 +113,7 @@ abstract class _BibleStore with Store {
       translation = (await db.translation())?.abbreviation ?? 'TB';
       await _loadVerses();
       isLoading = false;
+      unawaited(prefetchNeighbors());
     } catch (e) {
       error = e.toString();
       isLoading = false;
@@ -109,6 +127,9 @@ abstract class _BibleStore with Store {
     error = null;
     try {
       db = newDb;
+      _openToken++;
+      _chapterCache.clear();
+      _prefetchJobs.clear();
       books
         ..clear()
         ..addAll(await db.allBooks());
@@ -116,6 +137,7 @@ abstract class _BibleStore with Store {
       // Pasal yang sama tetap dibuka; kalau di luar jangkauan, open() akan
       // meng-clamp.
       await _loadVerses();
+      unawaited(prefetchNeighbors());
     } catch (e) {
       error = e.toString();
     } finally {
@@ -143,12 +165,36 @@ abstract class _BibleStore with Store {
     selectionBookId = bookId;
     selectionChapter = chapter;
     appending = false;
-    isLoading = true;
-    try {
-      await _loadVerses();
-    } finally {
+    final token = ++_openToken;
+    final targetBook = bookId;
+    final targetChapter = chapter;
+    final cached = _cachedChapter(targetBook, targetChapter);
+    if (cached != null) {
+      // Pasal sudah di-prefetch: tampil seketika tanpa menunggu query.
+      verses
+        ..clear()
+        ..addAll(cached);
       isLoading = false;
+      unawaited(prefetchNeighbors());
+      return;
     }
+    // Spinner hanya saat layar benar-benar kosong. Kalau daftar lama masih
+    // tampil, jangan set isLoading: itu memicu satu rebuild penuh ekstra dan
+    // membuat chip zoom berkedip saat pasal diganti.
+    final showLoading = verses.isEmpty;
+    if (showLoading) isLoading = true;
+    _opening++;
+    try {
+      final rows = await _chapterRows(targetBook, targetChapter);
+      if (token != _openToken) return;
+      verses
+        ..clear()
+        ..addAll(rows);
+    } finally {
+      _opening--;
+      if (token == _openToken && showLoading) isLoading = false;
+    }
+    if (token == _openToken) unawaited(prefetchNeighbors());
   }
 
   /// Pindah `delta` pasal, menyeberang ke kitab berikutnya/sebelumnya.
@@ -162,13 +208,13 @@ abstract class _BibleStore with Store {
   /// Muat pasal setelah ayat terakhir yang sedang tampil (lanjutan gulir).
   @action
   Future<bool> appendNextChapter() async {
-    if (isLoading || appending || verses.isEmpty) return false;
+    if (_opening > 0 || isLoading || appending || verses.isEmpty) return false;
     final last = verses.last;
     final target = _shift(last.bookId, last.chapter, 1);
     if (target == null) return false;
     appending = true;
     try {
-      final more = await db.chapterVerses(target.$1, target.$2);
+      final more = await _chapterRows(target.$1, target.$2);
       if (more.isEmpty) return false;
       verses.addAll(more);
       return true;
@@ -182,13 +228,13 @@ abstract class _BibleStore with Store {
   /// Muat pasal sebelum ayat pertama yang sedang tampil (gulir ke atas).
   @action
   Future<bool> prependPreviousChapter() async {
-    if (isLoading || appending || verses.isEmpty) return false;
+    if (_opening > 0 || isLoading || appending || verses.isEmpty) return false;
     final first = verses.first;
     final target = _shift(first.bookId, first.chapter, -1);
     if (target == null) return false;
     appending = true;
     try {
-      final before = await db.chapterVerses(target.$1, target.$2);
+      final before = await _chapterRows(target.$1, target.$2);
       if (before.isEmpty) return false;
       verses.insertAll(0, before);
       return true;
@@ -338,11 +384,82 @@ abstract class _BibleStore with Store {
     focusToken++;
   }
 
+  /// Ambil dulu, baru ganti: selama query berjalan daftar lama tetap tampil,
+  /// jadi ganti pasal tidak berkedip kosong/spinner.
   @action
   Future<void> _loadVerses() async {
+    final rows = await _chapterRows(bookId, chapter);
     verses
       ..clear()
-      ..addAll(await db.chapterVerses(bookId, chapter));
+      ..addAll(rows);
+  }
+
+  String _chapterKey(int bookId, int chapter) => '$bookId:$chapter';
+
+  /// Pasal dari cache (kalau ada); urutan pemakaian diperbarui agar pasal yang
+  /// baru dibaca tidak cepat terbuang.
+  List<VerseRow>? _cachedChapter(int bookId, int chapter) {
+    final key = _chapterKey(bookId, chapter);
+    final rows = _chapterCache.remove(key);
+    if (rows != null) _chapterCache[key] = rows;
+    return rows;
+  }
+
+  void _rememberChapter(int bookId, int chapter, List<VerseRow> rows) {
+    final key = _chapterKey(bookId, chapter);
+    _chapterCache
+      ..remove(key)
+      ..[key] = rows;
+    while (_chapterCache.length > _chapterCacheLimit) {
+      _chapterCache.remove(_chapterCache.keys.first);
+    }
+  }
+
+  /// Cache hanya diisi oleh prefetch, bukan oleh setiap pembacaan: pasal yang
+  /// sedang dibuka selalu diambil dari DB supaya isinya tidak pernah basi.
+  Future<List<VerseRow>> _chapterRows(int bookId, int chapter) async {
+    final cached = _cachedChapter(bookId, chapter);
+    if (cached != null) return cached;
+    return db.chapterVerses(bookId, chapter);
+  }
+
+  /// Ambil pasal sebelum dan sesudah pasal aktif di latar supaya pindah pasal
+  /// langsung tampil dari cache. Gagal di sini tidak mengganggu pembacaan.
+  Future<void> prefetchNeighbors() async {
+    if (books.isEmpty) return;
+    final targets = [
+      _shift(bookId, chapter, 1),
+      _shift(bookId, chapter, -1),
+    ];
+    // Satu per satu, bukan bersamaan: dua query sekaligus saat pasal baru
+    // selesai dibuka menambah beban tepat di frame transisi.
+    for (final target in targets) {
+      if (target == null) continue;
+      await _prefetchChapter(target.$1, target.$2);
+    }
+  }
+
+  Future<void> _prefetchChapter(int bookId, int chapter) {
+    final key = _chapterKey(bookId, chapter);
+    if (_chapterCache.containsKey(key)) return Future.value();
+    final inFlight = _prefetchJobs[key];
+    if (inFlight != null) return inFlight;
+    final dbAtStart = db;
+    final job = () async {
+      try {
+        final rows = await dbAtStart.chapterVerses(bookId, chapter);
+        // Pasal kosong tidak perlu di-cache; query ulang nanti sangat murah.
+        if (rows.isNotEmpty && identical(db, dbAtStart)) {
+          _rememberChapter(bookId, chapter, rows);
+        }
+      } catch (_) {
+        // Prefetch gagal bukan error pengguna; pasal dimuat normal nanti.
+      } finally {
+        _prefetchJobs.remove(key);
+      }
+    }();
+    _prefetchJobs[key] = job;
+    return job;
   }
 
   @action

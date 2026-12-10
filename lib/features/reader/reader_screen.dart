@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mobx/mobx.dart' show Computed;
 
 import '../../app/routes/app_shell.dart' show tabSwipeEdge;
 import '../../app/scope.dart';
@@ -78,10 +79,36 @@ class _ReaderScreenState extends State<ReaderScreen> {
   double _zoomOpacity = 1;
   Timer? _zoomIdle;
 
+  /// Indeks warna sorotan dan set bookmark. Keduanya dihitung ulang hanya saat
+  /// daftar terkait berubah, bukan setiap rebuild layar.
+  Computed<Map<int, Color?>>? _highlightColors;
+  Computed<Set<int>>? _bookmarkedVerseIds;
+  HighlightStore? _highlightColorsSource;
+
   @override
   void initState() {
     super.initState();
     _pokeZoom();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final store = AppScope.of(context).highlights;
+    if (identical(store, _highlightColorsSource)) return;
+    _highlightColorsSource = store;
+    _highlightColors = Computed(() {
+      final colors = <int, Color?>{};
+      for (final h in store.highlights) {
+        for (final id in highlightVerseIds(h)) {
+          colors[id] = swatchColor(h.color);
+        }
+      }
+      return colors;
+    });
+    _bookmarkedVerseIds = Computed(
+      () => {for (final b in store.bookmarks) b.verseId},
+    );
   }
 
   @override
@@ -139,44 +166,18 @@ class _ReaderScreenState extends State<ReaderScreen> {
       builder: (_) {
         final bible = scope.bible;
         final verses = bible.verses.toList();
-        // Dibaca di dalam Observer supaya judul, penyorotan, dan daftar ayat
-        // ikut berubah saat pasal diganti.
-        final colors = <int, Color?>{};
-        for (final h in scope.highlights.highlights) {
-          for (final id in highlightVerseIds(h)) {
-            colors[id] = swatchColor(h.color);
-          }
-        }
-        // Audio boleh menyorot selama pasal yang diputar termuat di daftar.
-        // Jangan bergantung pada breadcrumb: guliran transien bisa sempat
-        // menunjuk pasal sebelumnya dan mematikan sorotan/gulir audio.
-        final audioHere =
-            scope.audio.activeBookId > 0 &&
-            verses.any(
-              (v) =>
-                  v.bookId == scope.audio.activeBookId &&
-                  v.chapter == scope.audio.activeChapter,
-            );
+        // Judul/breadcrumb punya Observer sendiri di app bar: guliran yang
+        // hanya mengganti breadcrumb tidak perlu membangun ulang daftar ayat.
+        // Sorotan/bookmark dibaca di Observer tiap baris (lihat VerseList),
+        // bukan di sini: kalau dibaca di sini, satu klik bookmark membangun
+        // ulang seluruh Scaffold, app bar, dan daftar ayat.
         // Snapshot di dalam builder: membaca isi ObservableList mendaftarkan
         // Observer sebagai pendengar, bukan hanya membaca referensinya.
         return Scaffold(
-          appBar: AppTopBar(
-            leading: _Breadcrumb(
-              label: bible.title,
-              onTap: () => showReferencePicker(context),
-            ),
-            actions: [
-              if (scope.audio.hasAudio &&
-                  scope.audio.supportsBook(
-                    bible.currentBook?.id ?? 0,
-                    bible.currentBook?.testament,
-                  ))
-                _AudioChip(onTap: () => showAudioSheet(context)),
-              _TranslationChip(
-                label: scope.settings.translation,
-                onTap: () => showTranslationSheet(context),
-              ),
-            ],
+          appBar: _ReaderAppBar(
+            onOpenPicker: () => showReferencePicker(context),
+            onOpenAudio: () => showAudioSheet(context),
+            onOpenTranslation: () => showTranslationSheet(context),
           ),
           body: Stack(
             children: [
@@ -184,7 +185,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   Expanded(
-                    child: bible.isLoading
+                    // Saat ganti pasal, daftar lama tetap tampil sampai ayat
+                    // baru siap; spinner hanya untuk layar yang benar-benar
+                    // kosong. Ini menghindari kedip di perangkat lambat.
+                    child: bible.isLoading && verses.isEmpty
                         ? const Center(child: CircularProgressIndicator())
                         : Listener(
                             onPointerDown: _onPointerDown,
@@ -220,11 +224,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                 },
                                 child: VerseList(
                                   verses: verses,
-                                  highlightColorOf: (id) => colors[id],
-                                  bookmarkedVerseIds: {
-                                    for (final b in scope.highlights.bookmarks)
-                                      b.verseId,
-                                  },
+                                  highlightColorOf: (id) =>
+                                      _highlightColors!.value[id],
+                                  isBookmarked: (id) =>
+                                      _bookmarkedVerseIds!.value.contains(id),
                                   isSelected: bible.inRange,
                                   onTapVerse: (v) {
                                     if (bible.multiSelect) {
@@ -268,18 +271,10 @@ class _ReaderScreenState extends State<ReaderScreen> {
                                   focusChapter: bible.focusChapter,
                                   focusBookId: bible.focusBookId,
                                   focusToken: bible.focusToken,
-                                  activeVerse: audioHere
-                                      ? scope.audio.activeVerse
-                                      : 0,
-                                  activeChapter: audioHere
-                                      ? scope.audio.activeChapter
-                                      : 0,
-                                  activeBookId: audioHere
-                                      ? scope.audio.activeBookId
-                                      : 0,
-                                  activeToken: scope.audio.recenterToken,
-                                  followAudio: scope.audio.followAudio,
-                                  onFollowAudio: scope.audio.setFollowAudio,
+                                  // Status audio dibaca langsung oleh VerseList
+                                  // lewat Observer per baris; pergantian ayat
+                                  // audio tidak merebuild layar ini.
+                                  audio: scope.audio,
                                   textScale: scope.settings.textScale,
                                   // ponytail: physics default (clamping di
                                   // Android). BouncingScrollPhysics bikin drag
@@ -505,6 +500,49 @@ class _ReaderScreenState extends State<ReaderScreen> {
                 ),
             ],
           ),
+        );
+      },
+    );
+  }
+}
+
+/// App bar baca dengan Observer sendiri. Breadcrumb berubah ~10x/detik saat
+/// menggulir; kalau dibaca di Observer utama, seluruh daftar ayat ikut dibangun
+/// ulang dan guliran terasa berat di perangkat lambat.
+class _ReaderAppBar extends StatelessWidget implements PreferredSizeWidget {
+  const _ReaderAppBar({
+    required this.onOpenPicker,
+    required this.onOpenAudio,
+    required this.onOpenTranslation,
+  });
+
+  final VoidCallback onOpenPicker;
+  final VoidCallback onOpenAudio;
+  final VoidCallback onOpenTranslation;
+
+  @override
+  Size get preferredSize => const Size.fromHeight(AppTokens.appBarHeight);
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = AppScope.of(context);
+    return Observer(
+      builder: (_) {
+        final bible = scope.bible;
+        return AppTopBar(
+          leading: _Breadcrumb(label: bible.title, onTap: onOpenPicker),
+          actions: [
+            if (scope.audio.hasAudio &&
+                scope.audio.supportsBook(
+                  bible.currentBook?.id ?? 0,
+                  bible.currentBook?.testament,
+                ))
+              _AudioChip(onTap: onOpenAudio),
+            _TranslationChip(
+              label: scope.settings.translation,
+              onTap: onOpenTranslation,
+            ),
+          ],
         );
       },
     );

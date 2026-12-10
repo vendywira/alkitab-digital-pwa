@@ -38,6 +38,9 @@ class MemoryStorage implements StorageService {
   Future<Uint8List?> readFile(String key) async => files[key];
 
   @override
+  Future<bool> exists(String key) async => files.containsKey(key);
+
+  @override
   Future<void> deleteFile(String key) async => files.remove(key);
 
   @override
