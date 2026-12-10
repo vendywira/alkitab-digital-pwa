@@ -111,5 +111,16 @@ class SeedService {
         }
       }
     });
+
+    // Indeks FTS5 dibangun setelah transaksi utama agar tidak merusak
+    // konsistensi DB (external content table).
+    await db.customStatement(
+      'CREATE VIRTUAL TABLE IF NOT EXISTS verses_fts '
+      'USING fts5(text, pericope, content=\'verses\', content_rowid=\'id\')',
+    );
+    await db.customStatement(
+      "INSERT INTO verses_fts(rowid, text, pericope) "
+      "SELECT id, text, COALESCE(pericope, '') FROM verses",
+    );
   }
 }

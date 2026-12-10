@@ -55,7 +55,8 @@ class SyncService {
       // Metadata audio bisa berubah tanpa versi konten naik; simpan supaya
       // cakupan perjanjian/kitab di UI ikut terbarui.
       await _saveAudio(manifest);
-      if (manifest.dbSchemaVersion != ContentDb.contentSchemaVersion) {
+      if (manifest.dbSchemaVersion < 2 ||
+          manifest.dbSchemaVersion > ContentDb.contentSchemaVersion) {
         await userDb.logSync(
           local,
           manifest.version,

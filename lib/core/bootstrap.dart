@@ -56,7 +56,8 @@ Future<AppDeps> bootstrap(
   if (!installed) {
     onProgress?.call(0, 'Menghubungkan ke server…');
     final manifest = await client.manifest(translationId: translation);
-    if (manifest.dbSchemaVersion != ContentDb.contentSchemaVersion) {
+    if (manifest.dbSchemaVersion < 2 ||
+        manifest.dbSchemaVersion > ContentDb.contentSchemaVersion) {
       throw const ContentInstallException(
         'Versi data tidak didukung. Perbarui aplikasi.',
       );

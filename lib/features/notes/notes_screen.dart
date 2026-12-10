@@ -28,6 +28,7 @@ class CollectionsScreen extends StatefulWidget {
 class _CollectionsScreenState extends State<CollectionsScreen> {
   final controller = TextEditingController();
   String query = '';
+  Set<int>? _noteFtsIds;
   int? tagFilter;
   String? colorFilter;
   int tab = 0;
@@ -55,6 +56,19 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
     super.dispose();
   }
 
+  Future<void> _refreshNoteFts(String q) async {
+    final trimmed = q.trim();
+    if (trimmed.isEmpty) {
+      if (mounted) setState(() => _noteFtsIds = null);
+      return;
+    }
+    final scope = AppScope.of(context);
+    final ids = await scope.highlights.db.searchNotes(trimmed);
+    if (mounted && query.trim() == trimmed) {
+      setState(() => _noteFtsIds = ids.isEmpty ? null : ids.toSet());
+    }
+  }
+
   void _selectTab(int i) {
     if (i < 0 || i >= _titles.length || i == tab) return;
     // Pilihan tidak boleh ikut pindah tab: aksi bar bawah hanya berlaku untuk
@@ -63,6 +77,7 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
     setState(() {
       tab = i;
       query = '';
+      _noteFtsIds = null;
       controller.clear();
       tagFilter = null;
       colorFilter = null;
@@ -161,7 +176,10 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
                       SearchField(
                         controller: controller,
                         hint: _hints[tab],
-                        onChanged: (v) => setState(() => query = v),
+                        onChanged: (v) {
+                          setState(() => query = v);
+                          _refreshNoteFts(v);
+                        },
                       ),
                       if (!store.hasSelection) ...[
                         const SizedBox(height: AppTokens.space10),
@@ -292,11 +310,14 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
         .join(' ')
         .toLowerCase();
     return store.notes.where((n) {
-      final matchesQuery =
-          q.isEmpty ||
-          n.body.toLowerCase().contains(q) ||
-          n.title.toLowerCase().contains(q) ||
-          refTextOf(n).contains(q);
+      final ftsIds = _noteFtsIds;
+    final matchesQuery =
+        q.isEmpty ||
+        (ftsIds != null && ftsIds.contains(n.id)) ||
+        refTextOf(n).contains(q) ||
+        (ftsIds == null &&
+            (n.body.toLowerCase().contains(q) ||
+                n.title.toLowerCase().contains(q)));
       final matchesTag =
           tagFilter == null ||
           (store.tagsByNote[n.id] ?? const []).any((t) => t.id == tagFilter);

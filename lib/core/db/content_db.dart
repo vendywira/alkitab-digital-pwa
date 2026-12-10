@@ -49,7 +49,7 @@ class ContentDb extends _$ContentDb {
 
   /// Naikkan angka ini (dan `PRAGMA user_version` di backend) kalau skema
   /// berubah; klien menolak paket dengan versi skema lain.
-  static const int contentSchemaVersion = 2;
+  static const int contentSchemaVersion = 3;
 
   @override
   int get schemaVersion => contentSchemaVersion;
@@ -62,6 +62,18 @@ class ContentDb extends _$ContentDb {
         'CREATE INDEX IF NOT EXISTS idx_verses_lookup '
         'ON verses (book_id, chapter, verse)',
       );
+      await customStatement(
+        'CREATE VIRTUAL TABLE IF NOT EXISTS verses_fts '
+        'USING fts5(text, pericope, content=\'verses\', content_rowid=\'id\')',
+      );
+    },
+    onUpgrade: (m, from, to) async {
+      if (from < 3) {
+        await customStatement(
+          'CREATE VIRTUAL TABLE IF NOT EXISTS verses_fts '
+          'USING fts5(text, pericope, content=\'verses\', content_rowid=\'id\')',
+        );
+      }
     },
   );
 
@@ -143,35 +155,82 @@ class ContentDb extends _$ContentDb {
   /// Cocokkan teks ayat DAN judul perikop. Judul perikop hanya menghasilkan
   /// satu baris (ayat pembuka perikop), bukan seluruh ayat dalam perikop.
   Future<List<VerseRow>> searchVerses(String query, {int limit = 50}) async {
-    final q = '%${query.replaceAll('%', '')}%';
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return const [];
+    final like = '%${trimmed.replaceAll('%', '')}%';
+    final pericopeOpening =
+        '(v.verse = 1 OR (SELECT p.pericope FROM verses p '
+        'WHERE p.book_id = v.book_id AND p.chapter = v.chapter '
+        'AND p.verse = v.verse - 1) IS NOT v.pericope)';
+
+    // Pakai FTS5 kalau tabel tersedia (DB konten v3). Fallback ke LIKE untuk
+    // DB lama/seed yang belum punya indeks FTS.
+    if (await _hasVersesFts()) {
+      final phrase = '"${trimmed.replaceAll('"', '""')}"';
+      final rows = await customSelect(
+        '''
+        SELECT v.* FROM verses v
+        WHERE v.id IN (
+          SELECT rowid FROM verses_fts WHERE verses_fts MATCH ?
+        )
+          AND (v.text LIKE ?
+               OR (v.pericope LIKE ? AND $pericopeOpening))
+        ORDER BY v.book_id, v.chapter, v.verse
+        LIMIT ?
+        ''',
+        variables: [
+          Variable(phrase),
+          Variable(like),
+          Variable(like),
+          Variable(limit),
+        ],
+        readsFrom: {verses},
+      ).get();
+      return _rowsToVerses(rows);
+    }
+
     final rows = await customSelect(
       '''
       SELECT v.* FROM verses v
       WHERE v.text LIKE ?
          OR (v.pericope LIKE ?
-             AND (v.verse = 1 OR (
-               SELECT p.pericope FROM verses p
-               WHERE p.book_id = v.book_id AND p.chapter = v.chapter
-                 AND p.verse = v.verse - 1
-             ) IS NOT v.pericope))
+             AND $pericopeOpening)
       ORDER BY v.book_id, v.chapter, v.verse
       LIMIT ?
       ''',
-      variables: [Variable(q), Variable(q), Variable(limit)],
+      variables: [Variable(like), Variable(like), Variable(limit)],
       readsFrom: {verses},
     ).get();
-    return [
-      for (final r in rows)
-        VerseRow(
-          id: r.read<int>('id'),
-          bookId: r.read<int>('book_id'),
-          chapter: r.read<int>('chapter'),
-          verse: r.read<int>('verse'),
-          verseText: r.read<String>('text'),
-          pericope: r.readNullable<String>('pericope'),
-        ),
-    ];
+    return _rowsToVerses(rows);
   }
+
+  Future<bool> _hasVersesFts() async {
+    try {
+      final rows = await customSelect(
+        "SELECT 1 FROM sqlite_master "
+        "WHERE type='table' AND name='verses_fts' LIMIT 1",
+      ).get();
+      if (rows.isEmpty) return false;
+      final count = await customSelect(
+        'SELECT COUNT(*) AS c FROM verses_fts',
+      ).getSingle();
+      return count.read<int>('c') > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  List<VerseRow> _rowsToVerses(List<QueryRow> rows) => [
+        for (final r in rows)
+          VerseRow(
+            id: r.read<int>('id'),
+            bookId: r.read<int>('book_id'),
+            chapter: r.read<int>('chapter'),
+            verse: r.read<int>('verse'),
+            verseText: r.read<String>('text'),
+            pericope: r.readNullable<String>('pericope'),
+          ),
+      ];
 
   Future<TranslationRow?> translation() =>
       select(translations).getSingleOrNull();

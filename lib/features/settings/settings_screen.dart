@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:flutter_mobx/flutter_mobx.dart';
 import 'package:go_router/go_router.dart';
 
@@ -436,7 +437,16 @@ Future<void> showAboutSheet(BuildContext context) => showAppSheet<void>(
         ),
       ),
       const SizedBox(height: AppTokens.space12),
-      Text('Versi 1.0.0 · Terjemahan Baru (TB)', style: AppText.meta11),
+      FutureBuilder<PackageInfo>(
+        future: PackageInfo.fromPlatform(),
+        builder: (context, snap) {
+          final version = snap.data?.version ?? '2.0.0';
+          return Text(
+            'Versi $version · Terjemahan Baru (TB)',
+            style: AppText.meta11,
+          );
+        },
+      ),
     ],
   ),
 );

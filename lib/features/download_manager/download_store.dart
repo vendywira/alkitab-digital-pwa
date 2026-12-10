@@ -205,7 +205,10 @@ abstract class _DownloadStore with Store {
   }
 
   Future<bool> _usable(Manifest m, Uint8List bytes) async {
-    if (m.dbSchemaVersion != ContentDb.contentSchemaVersion) return false;
+    if (m.dbSchemaVersion < 2 ||
+        m.dbSchemaVersion > ContentDb.contentSchemaVersion) {
+      return false;
+    }
     // Web: checksum + versi skema sudah cukup. Membuka kandidat lewat drift
     // bisa membuat database dengan nama tetap; kalau percobaan sebelumnya
     // meninggalkan DB kosong, initializeDatabase diabaikan dan validasi selalu

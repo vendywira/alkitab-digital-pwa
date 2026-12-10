@@ -5,6 +5,13 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+# Naikkan versi patch setiap rilis web, atau pakai versi manual dari argumen.
+if [[ $# -gt 0 ]]; then
+  ./scripts/bump_version.sh "$1"
+else
+  ./scripts/bump_version.sh
+fi
+
 API_BASE="${API_BASE:-https://api.alkitabdigital.my.id}"
 OUT="build/alkitab-pwa-web.tar.gz"
 

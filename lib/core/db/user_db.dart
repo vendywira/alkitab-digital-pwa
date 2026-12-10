@@ -147,7 +147,7 @@ class UserDb extends _$UserDb {
   UserDb(super.e);
 
   @override
-  int get schemaVersion => 12;
+  int get schemaVersion => 13;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -161,6 +161,7 @@ class UserDb extends _$UserDb {
       if (rows.isEmpty) {
         await m.createAll();
         await _createIndexes(m);
+        await _createNotesFts(m);
         return;
       }
       await _upgrade(m);
@@ -225,6 +226,36 @@ class UserDb extends _$UserDb {
       );
       await _createIndexes(m);
     }
+    if (from < 13) {
+      await _createNotesFts(m);
+    }
+  }
+
+  Future<void> _createNotesFts(Migrator m) async {
+    await m.database.customStatement(
+      'CREATE VIRTUAL TABLE IF NOT EXISTS notes_fts '
+      'USING fts5(title, body, content=\'notes\', content_rowid=\'id\')',
+    );
+    await m.database.customStatement(
+      "INSERT INTO notes_fts(notes_fts) VALUES ('rebuild')",
+    );
+    await m.database.customStatement(
+      'CREATE TRIGGER IF NOT EXISTS notes_ai AFTER INSERT ON notes BEGIN '
+      'INSERT INTO notes_fts(rowid, title, body) '
+      'VALUES (new.id, new.title, new.body); END;',
+    );
+    await m.database.customStatement(
+      'CREATE TRIGGER IF NOT EXISTS notes_ad AFTER DELETE ON notes BEGIN '
+      'INSERT INTO notes_fts(notes_fts, rowid, title, body) '
+      'VALUES (\'delete\', old.id, old.title, old.body); END;',
+    );
+    await m.database.customStatement(
+      'CREATE TRIGGER IF NOT EXISTS notes_au AFTER UPDATE ON notes BEGIN '
+      'INSERT INTO notes_fts(notes_fts, rowid, title, body) '
+      'VALUES (\'delete\', old.id, old.title, old.body); '
+      'INSERT INTO notes_fts(rowid, title, body) '
+      'VALUES (new.id, new.title, new.body); END;',
+    );
   }
 
   Future<void> _createIndexes(Migrator m) async {
@@ -463,6 +494,23 @@ class UserDb extends _$UserDb {
           (n) => OrderingTerm.asc(n.id),
         ]))
       .get();
+
+  /// Pencarian catatan lewat FTS5 (judul + isi). Mengembalikan id catatan yang
+  /// cocok; fallback ke daftar kosong bila FTS tidak tersedia.
+  Future<List<int>> searchNotes(String query) async {
+    final trimmed = query.trim();
+    if (trimmed.isEmpty) return const [];
+    final phrase = '"${trimmed.replaceAll('"', '""')}"';
+    try {
+      final rows = await customSelect(
+        'SELECT rowid FROM notes_fts WHERE notes_fts MATCH ?',
+        variables: [Variable(phrase)],
+      ).get();
+      return [for (final r in rows) r.read<int>('rowid')];
+    } catch (_) {
+      return const [];
+    }
+  }
 
   Future<NoteRow?> note(int id) =>
       (select(notes)..where((n) => n.id.equals(id))).getSingleOrNull();
