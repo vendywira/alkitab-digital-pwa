@@ -49,8 +49,22 @@ int? verseAt(Duration position, List<VerseTiming> timings) {
   if (timings.isEmpty) return null;
   final seconds = position.inMilliseconds / 1000.0;
   if (seconds < timings.first.begin) return timings.first.verse;
-  for (final t in timings) {
-    if (seconds >= t.begin && seconds < t.end) return t.verse;
+
+  // Timing terurut berdasarkan `begin`; cari indeks terbesar dengan begin <=
+  // seconds lewat binary search, lalu cek apakah masih di dalam interval.
+  var lo = 0;
+  var hi = timings.length - 1;
+  var idx = 0;
+  while (lo <= hi) {
+    final mid = (lo + hi) ~/ 2;
+    if (timings[mid].begin <= seconds) {
+      idx = mid;
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
   }
+  final t = timings[idx];
+  if (seconds < t.end) return t.verse;
   return null;
 }

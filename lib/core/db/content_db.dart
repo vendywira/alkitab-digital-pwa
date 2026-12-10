@@ -71,8 +71,39 @@ class ContentDb extends _$ContentDb {
   Future<BookRow?> book(int id) =>
       (select(books)..where((b) => b.id.equals(id))).getSingleOrNull();
 
-  Future<VerseRow?> verseById(int id) =>
-      (select(verses)..where((v) => v.id.equals(id))).getSingleOrNull();
+  /// Cache per instance: DB konten read-only, jadi baris ayat tidak berubah
+  /// sepanjang sesi. Mencegah query berulang untuk ayat yang sama (N+1 pada
+  /// kartu Koleksi, referensi, dsb.).
+  final Map<int, VerseRow?> _verseByIdCache = <int, VerseRow?>{};
+
+  Future<VerseRow?> verseById(int id) async {
+    if (_verseByIdCache.containsKey(id)) return _verseByIdCache[id];
+    final row = await (select(verses)..where((v) => v.id.equals(id)))
+        .getSingleOrNull();
+    _verseByIdCache[id] = row;
+    return row;
+  }
+
+  /// Ambil banyak ayat sekaligus (satu query) dan isi cache. Dipakai kartu
+  /// Koleksi/search supaya tidak ada query per kartu.
+  Future<List<VerseRow>> versesByIds(Iterable<int> ids) async {
+    final unique = <int>{...ids}.toList(growable: false);
+    if (unique.isEmpty) return const <VerseRow>[];
+    final missing = unique.where((id) => !_verseByIdCache.containsKey(id)).toList();
+    if (missing.isNotEmpty) {
+      final rows = await (select(verses)..where((v) => v.id.isIn(missing))).get();
+      for (final r in rows) {
+        _verseByIdCache[r.id] = r;
+      }
+      for (final id in missing) {
+        _verseByIdCache.putIfAbsent(id, () => null);
+      }
+    }
+    return [
+      for (final id in unique)
+        if (_verseByIdCache[id] != null) _verseByIdCache[id]!,
+    ];
+  }
 
   Future<int> verseCount() async {
     final row = await customSelect(
@@ -81,11 +112,26 @@ class ContentDb extends _$ContentDb {
     return row.read<int>('c');
   }
 
-  Future<List<VerseRow>> versesBetween(int startId, int endId) =>
-      (select(verses)
-            ..where((v) => v.id.isBetweenValues(startId, endId))
-            ..orderBy([(v) => OrderingTerm.asc(v.id)]))
-          .get();
+  /// Cache rentang ayat per pasangan (start,end). DB konten read-only, jadi
+  /// hasilnya stabil; menghindari query ulang saat `NoteReferenceCard` rebuild.
+  final Map<String, List<VerseRow>> _versesBetweenCache =
+      <String, List<VerseRow>>{};
+
+  Future<List<VerseRow>> versesBetween(int startId, int endId) async {
+    final key = '$startId:$endId';
+    final cached = _versesBetweenCache[key];
+    if (cached != null) return cached;
+    final rows =
+        await (select(verses)
+              ..where((v) => v.id.isBetweenValues(startId, endId))
+              ..orderBy([(v) => OrderingTerm.asc(v.id)]))
+            .get();
+    _versesBetweenCache[key] = rows;
+    for (final r in rows) {
+      _verseByIdCache[r.id] = r;
+    }
+    return rows;
+  }
 
   /// Wajib lewat `idx_verses_lookup` (book_id, chapter, verse).
   Future<List<VerseRow>> chapterVerses(int bookId, int chapter) =>

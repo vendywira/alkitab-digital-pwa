@@ -112,6 +112,20 @@ class PackageService {
     final exportTag = '${data['exported_at'] ?? ''}';
     var imported = 0;
 
+    // Ambil sekali di awal (bukan di dalam loop) agar impor tidak O(n²).
+    // Set sumber/id dipakai untuk cek duplikat tanpa scan ulang seluruh DB.
+    final existing = await db.allNotes();
+    final existingSourceIds = <String>{
+      for (final n in existing)
+        if (n.importedFrom != null) n.importedFrom!,
+    };
+    final existingKeys = <(int, String, String?)>{
+      for (final n in existing)
+        n.body.isNotEmpty
+            ? (n.verseId, n.body, null)
+            : (n.verseId, '', n.title),
+    };
+
     for (final raw in notes) {
       final note = raw as Map;
       final body = '${note['body'] ?? ''}';
@@ -131,16 +145,13 @@ class PackageService {
       final sourceId = exportTag.isEmpty || note['id'] == null
           ? null
           : 'package:$exportTag:${note['id']}';
-      final existing = await db.allNotes();
       if (sourceId != null) {
-        if (existing.any((n) => n.importedFrom == sourceId)) continue;
-      } else if (existing.any(
-        (n) =>
-            n.verseId == verseId &&
-            n.body == body &&
-            (body.isNotEmpty || n.title == title),
-      )) {
-        continue;
+        if (existingSourceIds.contains(sourceId)) continue;
+      } else {
+        final key = body.isNotEmpty
+            ? (verseId, body, null)
+            : (verseId, '', title);
+        if (existingKeys.contains(key)) continue;
       }
 
       final tagIds = <int>[];
@@ -218,6 +229,13 @@ class PackageService {
         );
       }
       if (refs.isNotEmpty) await db.saveReferences(noteId, refs);
+      if (sourceId != null) {
+        existingSourceIds.add(sourceId);
+      } else {
+        existingKeys.add(
+          body.isNotEmpty ? (verseId, body, null) : (verseId, '', title),
+        );
+      }
       imported++;
     }
     return imported;

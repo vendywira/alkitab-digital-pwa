@@ -147,7 +147,7 @@ class UserDb extends _$UserDb {
   UserDb(super.e);
 
   @override
-  int get schemaVersion => 10;
+  int get schemaVersion => 12;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -160,6 +160,7 @@ class UserDb extends _$UserDb {
       ).get();
       if (rows.isEmpty) {
         await m.createAll();
+        await _createIndexes(m);
         return;
       }
       await _upgrade(m);
@@ -210,6 +211,40 @@ class UserDb extends _$UserDb {
       // dengan warna sama agar tampil sebagai satu rentang seperti bookmark.
       if (added) await _mergeHighlightRanges();
     }
+    if (from < 11) {
+      await _createIndexes(m);
+    }
+    if (from < 12) {
+      // Indeks lama satu kolom diganti komposit supaya tie-break tidak perlu
+      // TEMP B-TREE saat ORDER BY updated_at/created_at + id/verse_id.
+      await m.database.customStatement(
+        'DROP INDEX IF EXISTS idx_notes_updated_at',
+      );
+      await m.database.customStatement(
+        'DROP INDEX IF EXISTS idx_bookmarks_created_at',
+      );
+      await _createIndexes(m);
+    }
+  }
+
+  Future<void> _createIndexes(Migrator m) async {
+    // Indeks untuk query yang dipakai saat baca catatan/sorotan/bookmark;
+    // PK sudah mencakup pencarian by id, jadi hanya kolom filter/sortir.
+    await m.database.customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_notes_updated_at '
+      'ON notes(updated_at DESC, id ASC)',
+    );
+    await m.database.customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_attachments_note_id ON attachments(note_id)',
+    );
+    await m.database.customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_note_references_note_id '
+      'ON note_references(note_id)',
+    );
+    await m.database.customStatement(
+      'CREATE INDEX IF NOT EXISTS idx_bookmarks_created_at '
+      'ON bookmarks(created_at DESC, verse_id ASC)',
+    );
   }
 
   Future<void> _mergeHighlightRanges() async {
@@ -350,7 +385,12 @@ class UserDb extends _$UserDb {
 
   Future<List<BookmarkRow>> allBookmarks() => (select(
     bookmarks,
-  )..orderBy([(b) => OrderingTerm.desc(b.createdAt)])).get();
+  )..orderBy([
+        (b) => OrderingTerm.desc(b.createdAt),
+        // Waktu bisa sama sampai milidetik; verseId menentukan urutan yang
+        // stabil (tidak bergantung pada indeks).
+        (b) => OrderingTerm.asc(b.verseId),
+      ])).get();
 
   /// Hapus beberapa bookmark sekaligus; tag ayat yatim ikut dibersihkan.
   Future<void> deleteBookmarks(List<int> verseIds) => transaction(() async {
@@ -415,8 +455,14 @@ class UserDb extends _$UserDb {
     });
   }
 
-  Future<List<NoteRow>> allNotes() =>
-      (select(notes)..orderBy([(n) => OrderingTerm.desc(n.updatedAt)])).get();
+  Future<List<NoteRow>> allNotes() => (select(notes)
+        ..orderBy([
+          (n) => OrderingTerm.desc(n.updatedAt),
+          // Waktu bisa sama sampai milidetik; id menentukan urutan yang stabil
+          // (tidak bergantung pada indeks) agar daftar tidak berubah-ubah.
+          (n) => OrderingTerm.asc(n.id),
+        ]))
+      .get();
 
   Future<NoteRow?> note(int id) =>
       (select(notes)..where((n) => n.id.equals(id))).getSingleOrNull();

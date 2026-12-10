@@ -214,6 +214,7 @@ class BookmarkCard extends StatelessWidget {
     required this.reference,
     this.endReference,
     required this.content,
+    this.verse,
     this.tags = const [],
     this.highlightQuery = '',
     this.selected = false,
@@ -230,6 +231,9 @@ class BookmarkCard extends StatelessWidget {
   /// Label ayat terakhir untuk bookmark rentang.
   final String? endReference;
   final ContentDb content;
+
+  /// Ayat yang sudah diambil batch (opsional). Bila ada, tidak perlu query.
+  final VerseRow? verse;
   final List<TagRow> tags;
   final String highlightQuery;
   final bool selected;
@@ -265,7 +269,7 @@ class BookmarkCard extends StatelessWidget {
           const SizedBox(height: AppTokens.space6),
           _VerseBody(
             verseId: verseId,
-            content: content,
+            verse: verse,
             query: highlightQuery,
             maxLines: 3,
           ),
@@ -283,6 +287,7 @@ class HighlightCard extends StatelessWidget {
     required this.reference,
     this.endReference,
     required this.content,
+    this.verse,
     required this.colorName,
     required this.date,
     this.tags = const [],
@@ -300,6 +305,9 @@ class HighlightCard extends StatelessWidget {
   /// Label ayat terakhir untuk sorotan rentang.
   final String? endReference;
   final ContentDb content;
+
+  /// Ayat yang sudah diambil batch (opsional). Bila ada, tidak perlu query.
+  final VerseRow? verse;
   final String colorName;
   final DateTime date;
   final List<TagRow> tags;
@@ -358,9 +366,9 @@ class HighlightCard extends StatelessWidget {
               color: band,
               borderRadius: BorderRadius.circular(AppTokens.radius4),
             ),
-            child: _VerseBody(
+            child:             _VerseBody(
               verseId: verseId,
-              content: content,
+              verse: verse,
               color: AppTokens.highlightInkOf(context),
               fontSize: AppTokens.fs12,
               maxLines: 2,
@@ -406,7 +414,7 @@ class _Check extends StatelessWidget {
 class _VerseBody extends StatelessWidget {
   const _VerseBody({
     required this.verseId,
-    required this.content,
+    this.verse,
     this.query = '',
     this.color,
     this.fontSize = AppTokens.fs13,
@@ -414,38 +422,38 @@ class _VerseBody extends StatelessWidget {
   });
 
   final int verseId;
-  final ContentDb content;
+
+  /// Ayat yang sudah diambil batch; bila ada, render langsung. Kartu Koleksi
+  /// tidak lagi mengambil per ayat agar tidak ada query N+1.
+  final VerseRow? verse;
   final String query;
   final Color? color;
   final double fontSize;
   final int maxLines;
 
+  Widget _text(BuildContext context, String text) => Text.rich(
+        TextSpan(children: _spans(context, text)),
+        maxLines: maxLines,
+        overflow: TextOverflow.ellipsis,
+        style: AppText.body13.copyWith(
+          fontSize: fontSize,
+          height: 1.45,
+          color: color ?? AppTokens.textOf(context),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<VerseRow?>(
-      future: content.verseById(verseId),
-      builder: (context, snap) {
-        final verse = snap.data;
-        if (verse == null) {
-          return Text(
-            '…',
-            style: AppText.body13.copyWith(
-              fontSize: fontSize,
-              color: color ?? AppTokens.textOf(context),
-            ),
-          );
-        }
-        return Text.rich(
-          TextSpan(children: _spans(context, verse.verseText)),
-          maxLines: maxLines,
-          overflow: TextOverflow.ellipsis,
-          style: AppText.body13.copyWith(
-            fontSize: fontSize,
-            height: 1.45,
-            color: color ?? AppTokens.textOf(context),
-          ),
-        );
-      },
+    final provided = verse;
+    if (provided != null) {
+      return _text(context, provided.verseText);
+    }
+    return Text(
+      '…',
+      style: AppText.body13.copyWith(
+        fontSize: fontSize,
+        color: color ?? AppTokens.textOf(context),
+      ),
     );
   }
 

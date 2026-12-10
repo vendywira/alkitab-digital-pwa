@@ -5,7 +5,7 @@ import '../../app/theme/tokens.dart';
 import '../../core/db/content_db.dart';
 import '../../core/db/user_db.dart';
 import '../../shared/note_markup.dart' show stripNoteMarkup;
-import '../reader/highlight_store.dart' show noteReferenceLabel, verseLabelFor;
+import '../reader/highlight_store.dart' show noteReferenceLabel;
 
 /// Judul tampilan: judul catatan, atau label referensi pertama.
 String noteDisplayTitle(
@@ -56,15 +56,15 @@ class NoteReferenceCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scope = AppScope.of(context);
-    final names = {for (final b in scope.bible.books) b.id: b.name};
-    final labels = <int, String>{...scope.highlights.verseLabels};
+    final store = scope.highlights;
+    final labels = <int, String>{...store.verseLabels};
     labels.putIfAbsent(
       reference.startVerseId,
-      () => verseLabelFor(names, reference.startVerseId),
+      () => store.verseLabelCached(reference.startVerseId),
     );
     final endId = reference.endVerseId;
     if (endId != null) {
-      labels.putIfAbsent(endId, () => verseLabelFor(names, endId));
+      labels.putIfAbsent(endId, () => store.verseLabelCached(endId));
     }
     final label = noteReferenceLabel(
       labels,

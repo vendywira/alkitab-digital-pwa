@@ -63,6 +63,12 @@ abstract class _AudioStore with Store {
     setMediaActionHandler(_onMediaAction);
     _subs.add(
       service.player.positionStream.listen((p) {
+        // Event-driven: terapkan posisi dengan throttle ringan agar tidak
+        // memicu rebuild/sync terlalu sering pada browser yang melaporkan
+        // posisi sangat rapat. Saat memutar satu ayat, tetap langsung.
+        final now = DateTime.now().millisecondsSinceEpoch;
+        if (!_shouldApplyPosition(now)) return;
+        _lastApplyMs = now;
         runInAction(() => _applyPosition(p));
       }),
     );
@@ -81,12 +87,15 @@ abstract class _AudioStore with Store {
         );
       }),
     );
-    // posisiStream di sebagian browser jarang terpicu; polling ringan
-    // memastikan sorotan & gulir tetap mengikuti audio.
-    _ticker = Timer.periodic(const Duration(milliseconds: 300), (_) {
+    // Fallback polling lebih lambat: hanya untuk browser yang jarang
+    // mengirim positionStream. Throttle tetap berlaku.
+    _ticker = Timer.periodic(const Duration(milliseconds: 500), (_) {
       if (!playing) return;
       final p = service.player.position;
       if (p == position) return;
+      final now = DateTime.now().millisecondsSinceEpoch;
+      if (!_shouldApplyPosition(now)) return;
+      _lastApplyMs = now;
       runInAction(() => _applyPosition(p));
     });
   }
@@ -269,6 +278,16 @@ abstract class _AudioStore with Store {
 
   final List<StreamSubscription<Object?>> _subs = [];
   Timer? _ticker;
+
+  /// Throttle penerapan posisi audio (ms) agar UI tidak rebuild terlalu sering.
+  static const int _positionThrottleMs = 150;
+  int _lastApplyMs = 0;
+
+  bool _shouldApplyPosition(int nowMs) {
+    // Saat memutar satu ayat, batas akhir harus dipantau tanpa delay.
+    if (_limitEnd > 0) return true;
+    return nowMs - _lastApplyMs >= _positionThrottleMs;
+  }
 
   @observable
   bool playing = false;

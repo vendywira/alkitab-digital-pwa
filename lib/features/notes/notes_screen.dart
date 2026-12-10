@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../../app/routes/app_shell.dart' show tabSwipeEdge;
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
+import '../../core/db/content_db.dart';
 import '../../core/db/user_db.dart';
 import '../../shared/widgets/app_top_bar.dart';
 import '../../shared/widgets/collection_cards.dart';
@@ -395,40 +396,50 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
         message: 'Tandai ayat dari layar Baca.',
       );
     }
-    return ListView.separated(
-      padding: const EdgeInsets.only(bottom: AppTokens.space16),
-      itemCount: items.length,
-      separatorBuilder: (_, __) => const SizedBox(height: AppTokens.space12),
-      itemBuilder: (context, i) {
-        final b = items[i];
-        final endVerseId = b.refEndVerseId ?? b.verseId;
-        return Observer(
-          builder: (_) {
-            final selectionMode = store.selectedBookmarkIds.isNotEmpty;
-            return BookmarkCard(
-              verseId: b.verseId,
-              reference: store.verseLabels[b.verseId] ?? 'Ayat',
-              endReference: b.refEndVerseId == null
-                  ? null
-                  : store.verseLabels[b.refEndVerseId],
-              content: scope.bible.db,
-              tags: store.tagsByVerse[b.verseId] ?? const [],
-              highlightQuery: query.startsWith('"') ? '' : query,
-              selected: store.selectedBookmarkIds.contains(b.verseId),
-              selectionMode: selectionMode,
-              onLongPress: () => store.toggleBookmarkSelect(b.verseId),
-              onTagTap: () =>
-                  showManageTagsSheet(context, verseIds: [b.verseId]),
-              onTap: () async {
-                if (selectionMode) {
-                  store.toggleBookmarkSelect(b.verseId);
-                  return;
-                }
-                final bookId = b.verseId ~/ 1000000;
-                final chapter = (b.verseId % 1000000) ~/ 1000;
-                await scope.bible.openVerse(bookId, chapter, b.verseId % 1000);
-                scope.bible.rangeEnd = endVerseId % 1000;
-                if (context.mounted) context.go('/baca');
+    final ids = items.map((b) => b.verseId).toSet();
+    return FutureBuilder<Map<int, VerseRow>>(
+      future: scope.bible.db.versesByIds(ids).then(
+        (rows) => {for (final r in rows) r.id: r},
+      ),
+      builder: (context, snap) {
+        final verses = snap.data ?? const <int, VerseRow>{};
+        return ListView.separated(
+          padding: const EdgeInsets.only(bottom: AppTokens.space16),
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const SizedBox(height: AppTokens.space12),
+          itemBuilder: (context, i) {
+            final b = items[i];
+            final endVerseId = b.refEndVerseId ?? b.verseId;
+            return Observer(
+              builder: (_) {
+                final selectionMode = store.selectedBookmarkIds.isNotEmpty;
+                return BookmarkCard(
+                  verseId: b.verseId,
+                  reference: store.verseLabels[b.verseId] ?? 'Ayat',
+                  endReference: b.refEndVerseId == null
+                      ? null
+                      : store.verseLabels[b.refEndVerseId],
+                  content: scope.bible.db,
+                  verse: verses[b.verseId],
+                  tags: store.tagsByVerse[b.verseId] ?? const [],
+                  highlightQuery: query.startsWith('"') ? '' : query,
+                  selected: store.selectedBookmarkIds.contains(b.verseId),
+                  selectionMode: selectionMode,
+                  onLongPress: () => store.toggleBookmarkSelect(b.verseId),
+                  onTagTap: () =>
+                      showManageTagsSheet(context, verseIds: [b.verseId]),
+                  onTap: () async {
+                    if (selectionMode) {
+                      store.toggleBookmarkSelect(b.verseId);
+                      return;
+                    }
+                    final bookId = b.verseId ~/ 1000000;
+                    final chapter = (b.verseId % 1000000) ~/ 1000;
+                    await scope.bible.openVerse(bookId, chapter, b.verseId % 1000);
+                    scope.bible.rangeEnd = endVerseId % 1000;
+                    if (context.mounted) context.go('/baca');
+                  },
+                );
               },
             );
           },
@@ -449,41 +460,51 @@ class _CollectionsScreenState extends State<CollectionsScreen> {
         message: 'Pilih warna dari Aksi Ayat.',
       );
     }
-    return ListView.separated(
-      padding: const EdgeInsets.only(bottom: AppTokens.space16),
-      itemCount: items.length,
-      separatorBuilder: (_, __) => const SizedBox(height: AppTokens.space12),
-      itemBuilder: (context, i) {
-        final h = items[i];
-        final endVerseId = h.refEndVerseId ?? h.verseId;
-        return Observer(
-          builder: (_) {
-            final selectionMode = store.selectedHighlightIds.isNotEmpty;
-            return HighlightCard(
-              verseId: h.verseId,
-              reference: store.verseLabels[h.verseId] ?? 'Ayat',
-              endReference: h.refEndVerseId == null
-                  ? null
-                  : store.verseLabels[h.refEndVerseId],
-              content: scope.bible.db,
-              colorName: h.color,
-              date: h.updatedAt,
-              tags: store.tagsForHighlight(h),
-              selected: store.selectedHighlightIds.contains(h.verseId),
-              selectionMode: selectionMode,
-              onLongPress: () => store.toggleHighlightSelect(h.verseId),
-              onTagTap: () =>
-                  showManageTagsSheet(context, verseIds: highlightVerseIds(h)),
-              onTap: () async {
-                if (selectionMode) {
-                  store.toggleHighlightSelect(h.verseId);
-                  return;
-                }
-                final bookId = h.verseId ~/ 1000000;
-                final chapter = (h.verseId % 1000000) ~/ 1000;
-                await scope.bible.openVerse(bookId, chapter, h.verseId % 1000);
-                scope.bible.rangeEnd = endVerseId % 1000;
-                if (context.mounted) context.go('/baca');
+    final ids = items.map((h) => h.verseId).toSet();
+    return FutureBuilder<Map<int, VerseRow>>(
+      future: scope.bible.db.versesByIds(ids).then(
+        (rows) => {for (final r in rows) r.id: r},
+      ),
+      builder: (context, snap) {
+        final verses = snap.data ?? const <int, VerseRow>{};
+        return ListView.separated(
+          padding: const EdgeInsets.only(bottom: AppTokens.space16),
+          itemCount: items.length,
+          separatorBuilder: (_, __) => const SizedBox(height: AppTokens.space12),
+          itemBuilder: (context, i) {
+            final h = items[i];
+            final endVerseId = h.refEndVerseId ?? h.verseId;
+            return Observer(
+              builder: (_) {
+                final selectionMode = store.selectedHighlightIds.isNotEmpty;
+                return HighlightCard(
+                  verseId: h.verseId,
+                  reference: store.verseLabels[h.verseId] ?? 'Ayat',
+                  endReference: h.refEndVerseId == null
+                      ? null
+                      : store.verseLabels[h.refEndVerseId],
+                  content: scope.bible.db,
+                  verse: verses[h.verseId],
+                  colorName: h.color,
+                  date: h.updatedAt,
+                  tags: store.tagsForHighlight(h),
+                  selected: store.selectedHighlightIds.contains(h.verseId),
+                  selectionMode: selectionMode,
+                  onLongPress: () => store.toggleHighlightSelect(h.verseId),
+                  onTagTap: () =>
+                      showManageTagsSheet(context, verseIds: highlightVerseIds(h)),
+                  onTap: () async {
+                    if (selectionMode) {
+                      store.toggleHighlightSelect(h.verseId);
+                      return;
+                    }
+                    final bookId = h.verseId ~/ 1000000;
+                    final chapter = (h.verseId % 1000000) ~/ 1000;
+                    await scope.bible.openVerse(bookId, chapter, h.verseId % 1000);
+                    scope.bible.rangeEnd = endVerseId % 1000;
+                    if (context.mounted) context.go('/baca');
+                  },
+                );
               },
             );
           },

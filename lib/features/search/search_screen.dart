@@ -4,7 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../app/scope.dart';
 import '../../app/theme/tokens.dart';
-import '../../core/db/content_db.dart' show BookRow;
+import '../../core/db/content_db.dart' show BookRow, VerseRow;
 import '../../core/parser/book_aliases.dart';
 import '../../core/parser/reference_parser.dart';
 import '../../shared/widgets/app_top_bar.dart';
@@ -302,34 +302,55 @@ class _SearchScreenState extends State<SearchScreen> {
                             if (bookmarks.isNotEmpty) ...[
                               const SectionLabel('Bookmark'),
                               const SizedBox(height: AppTokens.space8),
-                              for (final b in bookmarks) ...[
-                                BookmarkCard(
-                                  verseId: b.verseId,
-                                  reference:
-                                      store.verseLabels[b.verseId] ?? 'Ayat',
-                                  endReference: b.refEndVerseId == null
-                                      ? null
-                                      : store.verseLabels[b.refEndVerseId],
-                                  content: bible.db,
-                                  tags:
-                                      store.tagsByVerse[b.verseId] ?? const [],
-                                  highlightQuery: query,
-                                  onTap: () async {
-                                    final bookId = b.verseId ~/ 1000000;
-                                    final chapter =
-                                        (b.verseId % 1000000) ~/ 1000;
-                                    await bible.openVerse(
-                                      bookId,
-                                      chapter,
-                                      b.verseId % 1000,
-                                    );
-                                    bible.rangeEnd =
-                                        (b.refEndVerseId ?? b.verseId) % 1000;
-                                    if (context.mounted) context.go('/baca');
-                                  },
-                                ),
-                                const SizedBox(height: AppTokens.space8),
-                              ],
+                              FutureBuilder<Map<int, VerseRow>>(
+                                future: bible.db.versesByIds(
+                                  bookmarks.map((b) => b.verseId),
+                                ).then((rows) => {for (final r in rows) r.id: r}),
+                                builder: (context, snap) {
+                                  final verses =
+                                      snap.data ?? const <int, VerseRow>{};
+                                  return Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (final b in bookmarks) ...[
+                                        BookmarkCard(
+                                          verseId: b.verseId,
+                                          reference:
+                                              store.verseLabels[b.verseId] ??
+                                              'Ayat',
+                                          endReference: b.refEndVerseId == null
+                                              ? null
+                                              : store.verseLabels[b.refEndVerseId],
+                                          content: bible.db,
+                                          verse: verses[b.verseId],
+                                          tags:
+                                              store.tagsByVerse[b.verseId] ??
+                                              const [],
+                                          highlightQuery: query,
+                                          onTap: () async {
+                                            final bookId = b.verseId ~/ 1000000;
+                                            final chapter =
+                                                (b.verseId % 1000000) ~/ 1000;
+                                            await bible.openVerse(
+                                              bookId,
+                                              chapter,
+                                              b.verseId % 1000,
+                                            );
+                                            bible.rangeEnd =
+                                                (b.refEndVerseId ?? b.verseId) %
+                                                1000;
+                                            if (context.mounted) {
+                                              context.go('/baca');
+                                            }
+                                          },
+                                        ),
+                                        const SizedBox(height: AppTokens.space8),
+                                      ],
+                                    ],
+                                  );
+                                },
+                              ),
                             ],
                           ],
                         ),

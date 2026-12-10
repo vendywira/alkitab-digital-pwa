@@ -51,6 +51,26 @@ abstract class _HighlightStore with Store {
   /// perlu query seluruh daftar kitab dari DB konten.
   Map<int, String>? _bookNames;
 
+  // Cache label ayat yang dihitung di luar load() (mis. referensi baru
+  // sebelum reload) agar tidak dihitung ulang setiap build.
+  final Map<int, String> _labelCache = <int, String>{};
+
+  /// Nama kitab yang sudah dimuat untuk label ayat; dipakai ulang agar tidak
+  /// membangun ulang map pada setiap build `NoteReferenceCard`.
+  // ignore: library_private_types_in_public_api
+  Map<int, String>? get bookNames => _bookNames;
+
+  /// Label ayat dengan cache in-memory; dipakai `NoteReferenceCard` untuk
+  /// referensi yang belum masuk `verseLabels`.
+  String verseLabelCached(int verseId) {
+    final cached = verseLabels[verseId] ?? _labelCache[verseId];
+    if (cached != null) return cached;
+    final names = _bookNames ?? const <int, String>{};
+    final label = verseLabelFor(names, verseId);
+    _labelCache[verseId] = label;
+    return label;
+  }
+
   final List<_NoteUndo> _undo = [];
   final List<BookmarkRow> _bookmarkUndo = [];
   final List<HighlightRow> _highlightUndo = [];
@@ -129,6 +149,7 @@ abstract class _HighlightStore with Store {
       final names = bookNames ?? await _bookNamesForLabels();
       _bookNames = names;
       verseLabels.clear();
+      _labelCache.clear();
       for (final n in notes) {
         if (n.verseId > 0) {
           verseLabels[n.verseId] = verseLabelFor(names, n.verseId);
@@ -245,7 +266,7 @@ abstract class _HighlightStore with Store {
     int? refEndVerseId,
     List<int> tagIds = const [],
   }) async {
-    await db.saveNote(
+    final noteId = await db.saveNote(
       id: id,
       verseId: verseId,
       body: body,
@@ -253,7 +274,28 @@ abstract class _HighlightStore with Store {
       refEndVerseId: refEndVerseId,
       tagIds: tagIds,
     );
-    await load();
+    // Muat ulang hanya catatan yang berubah beserta tag-nya; catatan lain,
+    // lampiran, referensi, bookmark, dan sorotan tidak perlu ditarik ulang.
+    final row = await db.note(noteId);
+    if (row != null) {
+      notes.removeWhere((n) => n.id == noteId);
+      notes.add(row);
+      notes.sort((a, b) {
+        final c = b.updatedAt.compareTo(a.updatedAt);
+        if (c != 0) return c;
+        return a.id.compareTo(b.id);
+      });
+    }
+    final noteTags = await db.tagsOf(noteId);
+    if (noteTags.isEmpty) {
+      tagsByNote.remove(noteId);
+    } else {
+      tagsByNote[noteId] = noteTags;
+    }
+    if (row != null && row.verseId > 0) {
+      final names = await _bookNamesForLabels();
+      verseLabels[row.verseId] = verseLabelFor(names, row.verseId);
+    }
   }
 
   /// Bookmark yang mencakup [verseId] (awal atau salah satu ayat rentang).
@@ -335,19 +377,44 @@ abstract class _HighlightStore with Store {
   @action
   Future<void> setTag(int noteId, List<int> tagIds) async {
     await db.setTagLinks(noteId, tagIds);
-    await load();
+    // Hanya peta tag catatan yang terpengaruh; catatan, lampiran, referensi,
+    // dan daftar kitab tidak perlu dimuat ulang.
+    final byId = {for (final t in tags) t.id: t};
+    final next = tagIds
+        .map((id) => byId[id])
+        .whereType<TagRow>()
+        .toList();
+    if (next.isEmpty) {
+      tagsByNote.remove(noteId);
+    } else {
+      tagsByNote[noteId] = next;
+    }
   }
 
   @action
   Future<void> setVerseTags(int verseId, List<int> tagIds) async {
     await db.setVerseTagLinks(verseId, tagIds);
-    await load();
+    // Hanya peta tag ayat yang terpengaruh; catatan dan daftar lain tidak
+    // perlu dimuat ulang.
+    final byId = {for (final t in tags) t.id: t};
+    final next = tagIds
+        .map((id) => byId[id])
+        .whereType<TagRow>()
+        .toList();
+    if (next.isEmpty) {
+      tagsByVerse.remove(verseId);
+    } else {
+      tagsByVerse[verseId] = next;
+    }
   }
 
   @action
   Future<int> createTag(String name) async {
     final id = await db.createTag(name);
-    await load();
+    // Daftar tag saja yang berubah; muat ulang penuh tidak diperlukan.
+    tags
+      ..clear()
+      ..addAll(await db.allTags());
     return id;
   }
 
@@ -428,7 +495,13 @@ abstract class _HighlightStore with Store {
     }
     await db.deleteNotes(ids);
     clearSelection();
-    await load();
+    // Hapus dari daftar in-memory agar tidak perlu load() penuh.
+    for (final id in ids) {
+      notes.removeWhere((n) => n.id == id);
+      tagsByNote.remove(id);
+      attachmentsByNote.remove(id);
+      referencesByNote.remove(id);
+    }
   }
 
   @action
@@ -461,7 +534,7 @@ abstract class _HighlightStore with Store {
       });
     await db.deleteBookmarks(ids);
     clearSelection();
-    await load();
+    await _reloadVerseMarks();
   }
 
   @action
@@ -477,7 +550,7 @@ abstract class _HighlightStore with Store {
     for (final e in tagLinks.entries) {
       await db.setVerseTagLinks(e.key, e.value);
     }
-    await load();
+    await _reloadVerseMarks();
   }
 
   @action
@@ -500,7 +573,7 @@ abstract class _HighlightStore with Store {
       await db.clearHighlight(h.verseId);
     }
     clearSelection();
-    await load();
+    await _reloadVerseMarks();
   }
 
   @action
@@ -516,7 +589,7 @@ abstract class _HighlightStore with Store {
     for (final e in tagLinks.entries) {
       await db.setVerseTagLinks(e.key, e.value);
     }
-    await load();
+    await _reloadVerseMarks();
   }
 
   bool get canUndo =>

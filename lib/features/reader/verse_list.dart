@@ -163,6 +163,10 @@ class _VerseListState extends State<VerseList> {
   /// geometri semantics tidak valid.
   bool _revealPending = false;
 
+  /// True selama proses reveal/fokus berlangsung; posisi baca tidak dilapor
+  /// sampai reveal selesai agar laporan awal yang keliru tidak tersimpan.
+  bool _revealing = false;
+
   /// Request reveal terbaru; hasil yang lebih lama diabaikan.
   int _revealId = 0;
 
@@ -281,8 +285,11 @@ class _VerseListState extends State<VerseList> {
 
   void _scheduleReveal() {
     final id = ++_revealId;
+    _revealing = true;
+    _positionTimer?.cancel();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || id != _revealId) return;
+      try {
       final focusId = widget.verses
           .where(
             (v) =>
@@ -314,6 +321,12 @@ class _VerseListState extends State<VerseList> {
       }
       if (mounted && id == _revealId && _revealPending) {
         setState(() => _revealPending = false);
+      }
+      } finally {
+        if (mounted && id == _revealId) {
+          _revealing = false;
+          _schedulePositionReport();
+        }
       }
     });
   }
@@ -408,8 +421,11 @@ class _VerseListState extends State<VerseList> {
   void _scheduleActiveReveal() {
     if (_activeVerse <= 0) return;
     final revealId = ++_revealId;
+    _revealing = true;
+    _positionTimer?.cancel();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted || revealId != _revealId) return;
+      try {
       if (!_followAudio) return;
       final id = widget.verses
           .where(
@@ -444,6 +460,12 @@ class _VerseListState extends State<VerseList> {
       if (mounted && revealId == _revealId && _revealPending) {
         setState(() => _revealPending = false);
       }
+      } finally {
+        if (mounted && revealId == _revealId) {
+          _revealing = false;
+          _schedulePositionReport();
+        }
+      }
     });
   }
 
@@ -466,7 +488,9 @@ class _VerseListState extends State<VerseList> {
     _reportVisibleChapterThrottled();
     if (notification is ScrollEndNotification) {
       _reportVisibleChapterThrottled(force: true);
-      _schedulePositionReport();
+      if (!_revealing) {
+        _schedulePositionReport();
+      }
     }
     if (widget.onLoadPrevious != null &&
         notification.metrics.extentBefore <= 0 &&
@@ -520,18 +544,23 @@ class _VerseListState extends State<VerseList> {
     widget.onChapterVisible?.call(bookId, chapter);
   }
 
+  int _positionReportId = 0;
+
   /// Hitung ulang ayat teratas setelah guliran tenang, lalu simpan posisinya.
-  /// Ditunda supaya tulis prefs tidak menahan animasi fling.
+  /// Dilaporkan pada frame berikutnya supaya layout sudah mutakhir, tanpa
+  /// menahan animasi fling.
   void _schedulePositionReport() {
+    final id = ++_positionReportId;
     _positionTimer?.cancel();
-    _positionTimer = Timer(const Duration(milliseconds: 300), () {
-      if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || id != _positionReportId) return;
       _reportVisibleChapter();
       final position = _visiblePosition;
       if (position != null) {
         widget.onReadingPosition?.call(position.$1, position.$2, position.$3);
       }
     });
+    WidgetsBinding.instance.scheduleFrame();
   }
 
   Future<void> _requestMore() async {
